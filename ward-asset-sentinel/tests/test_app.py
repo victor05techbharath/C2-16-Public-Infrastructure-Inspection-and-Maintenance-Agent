@@ -1,0 +1,136 @@
+import io
+from datetime import date, timedelta
+
+import pytest
+from PIL import Image
+
+from seed import seed
+from ward import agent, db, risk, service
+from ward.app import create_app
+
+H = {"X-Ward": "1"}
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    app = create_app(tmp_path, ai_in_background=False)
+    con = db.connect(app.config["DB"])
+    seed(con)
+    con.commit()
+    con.close()
+    return app
+
+
+def login(app, username):
+    client = app.test_client()
+    password = "tech12345" if username in ("electric", "civil", "pump") else f"{username}123"
+    assert client.post("/api/login", json={"username": username, "password": password}, headers=H).status_code == 200
+    return client
+
+
+def photo():
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 40), "green").save(buf, "PNG")
+    buf.seek(0)
+    return (buf, "proof.png")
+
+
+def test_risk_score_matches_the_published_weights():
+    today = date(2026, 1, 1)
+    asset = {"type": "Streetlight", "condition": 1, "criticality": 5, "exposed": 1,
+             "installed_on": "2000-01-01", "last_inspected": "2020-01-01"}
+    result = risk.score(asset, [today] * 3, [today] * 3, today)
+    assert result["score"] == 100 and result["recurring"] and result["band"] == "Critical"
+    assert not risk.score(asset, [today - timedelta(days=200)] * 3, [], today)["recurring"]
+
+
+def test_roles_are_enforced(app):
+    assert app.test_client().get("/api/assets").status_code == 401
+    citizen = login(app, "citizen")
+    assert citizen.get("/api/assets").status_code == 403
+    assert citizen.get("/api/users").status_code == 403
+    assert login(app, "officer").post("/api/agent/run", json={}, headers=H).status_code == 403
+    assert citizen.post("/api/complaints", json={"asset_id": "SL-014", "text": "x"}).status_code == 403  # no CSRF header
+    citizen.post("/api/register", json={"username": "second", "name": "Second", "password": "password99"}, headers=H)
+    assert citizen.get("/api/complaints").get_json() == []
+
+
+def test_repeated_wrong_passwords_are_throttled(app):
+    client = app.test_client()
+    codes = [client.post("/api/login", json={"username": "admin", "password": "no"}, headers=H).status_code for _ in range(6)]
+    assert codes == [401] * 5 + [429]
+
+
+def test_full_lifecycle(app):
+    admin, citizen, tech, officer = (login(app, u) for u in ("admin", "citizen", "electric", "officer"))
+    admin.post("/api/agent/run", json={}, headers=H)
+    first = citizen.post("/api/complaints", data={"asset_id": "SL-014", "text": "Off again", "photo": photo()}, headers=H)
+    assert first.status_code == 201
+    mine = [o for o in admin.get("/api/orders").get_json() if o["asset_id"] == "SL-014"]
+    assert len(mine) == 1 and mine[0]["kind"] == risk.KINDS[3]  # merged, and recurring
+    order = mine[0]["id"]
+    assert tech.post(f"/api/orders/{order}/submit", data={"note": "done"}, headers=H).status_code == 400  # no photo
+    assert login(app, "civil").post(f"/api/orders/{order}/submit", data={"note": "x", "photo": photo()}, headers=H).status_code == 400
+    assert tech.post(f"/api/orders/{order}/submit", data={"note": "New driver", "photo": photo()}, headers=H).status_code == 200
+    officer.post(f"/api/orders/{order}/verify", json={"approved": False, "comment": "Still dark"}, headers=H)
+    assert tech.post(f"/api/orders/{order}/submit", data={"note": "Replaced", "photo": photo()}, headers=H).status_code == 200
+    officer.post(f"/api/orders/{order}/verify", json={"approved": True, "replaced": True}, headers=H)
+    asset = officer.get("/api/assets/SL-014").get_json()
+    assert asset["order"] is None and asset["risk"]["score"] < 35 and not asset["risk"]["recurring"]
+    assert {c["status"] for c in citizen.get("/api/complaints").get_json() if c["asset_id"] == "SL-014"} == {"Resolved"}
+
+
+def test_bad_photo_is_rejected(app):
+    res = login(app, "citizen").post("/api/complaints", headers=H,
+                                     data={"asset_id": "SL-014", "text": "x", "photo": (io.BytesIO(b"not an image"), "a.jpg")})
+    assert res.status_code == 400
+
+
+def test_agent_calls_tools_but_cannot_weaken_rules(app, monkeypatch):
+    def use(i, name, **args):
+        return {"type": "tool_use", "id": str(i), "name": name, "input": args}
+    replies = iter([
+        {"content": [use(1, "get_asset_history", asset_id="SL-014"),
+                     use(2, "create_or_update_work_order", asset_id="SL-014", kind=risk.KINDS[0], days=30, reason="minor"),
+                     use(3, "assign_team", order_id=999, team="Nobody")]},
+        {"content": [{"type": "text", "text": "Done."}]},
+    ])
+    monkeypatch.setattr(agent, "call_model", lambda *a, **k: next(replies))
+    con = db.connect(app.config["DB"])
+    assert agent.run(con, "go") == "Done."
+    order = service.open_order(con, "SL-014")
+    assert order["kind"] == risk.KINDS[3]  # recurring assets are never downgraded
+    assert order["due_on"] <= (date.today() + timedelta(days=3)).isoformat()
+
+
+def test_ai_failure_does_not_block_a_complaint(app, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    def boom(*a, **k):
+        raise RuntimeError("offline")
+    monkeypatch.setattr(agent, "call_model", boom)
+    res = login(app, "citizen").post("/api/complaints", json={"asset_id": "SL-022", "text": "Dim"}, headers=H)
+    assert res.status_code == 201
+    log = login(app, "admin").get("/api/log").get_json()
+    assert any("AI unavailable" in row["message"] for row in log)
+
+
+def test_analytics_chat_and_geo_fields(app, monkeypatch):
+    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "test-map-key")
+    me = app.test_client().get("/api/me").get_json()
+    assert me["maps_key"] == "test-map-key"
+    assert login(app, "citizen").get("/api/analytics").status_code == 403
+    admin = login(app, "admin")
+    analytics = admin.get("/api/analytics").get_json()
+    assert analytics["assets_total"] == 10 and len(analytics["trend"]) == 6
+    assets = admin.get("/api/assets").get_json()
+    assert all("lat" in a and "lng" in a for a in assets)
+    chat_res = admin.post("/api/agent/chat", json={"message": "Top risks?"}, headers=H)
+    assert chat_res.status_code == 200 and "SL-014" in chat_res.get_json()["reply"]
+    contents = agent._to_gemini_contents([
+        {"role": "user", "content": "hi"},
+        {"role": "assistant", "content": [{"type": "tool_use", "id": "1", "name": "get_asset_history", "input": {"asset_id": "SL-014"}}]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "1", "content": "{\"ok\":true}"}]},
+    ])
+    assert contents[1]["parts"][0]["functionCall"]["name"] == "get_asset_history"
+    assert contents[2]["parts"][0]["functionResponse"]["name"] == "get_asset_history"

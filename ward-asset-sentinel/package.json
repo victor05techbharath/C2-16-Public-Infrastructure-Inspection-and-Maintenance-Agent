@@ -1,0 +1,9 @@
+{
+  "name": "ward-asset-sentinel",
+  "private": true,
+  "scripts": {
+    "build": "esbuild frontend/src/main.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=static/app.js"
+  },
+  "dependencies": { "react": "19.2.8", "react-dom": "19.2.8" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}
