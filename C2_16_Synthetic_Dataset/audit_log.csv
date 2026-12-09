@@ -1,0 +1,301 @@
+audit_id,actor_id,action,target_id,timestamp,reason
+AUD-00001,USR-0003,duplicate_linked,WO-00504,2026-08-12T00:00,Citizen report received
+AUD-00002,USR-0009,work_order_assigned,CMP-000512,2026-05-25T00:00,Supervisor review and approval
+AUD-00003,USR-0002,risk_recalculated,CMP-000859,2026-11-27T00:00,Supervisor review and approval
+AUD-00004,USR-0036,inspection_logged,DR-0083,2026-08-29T00:00,Routine data correction
+AUD-00005,USR-0003,duplicate_linked,CMP-000321,2026-02-14T00:00,Supervisor review and approval
+AUD-00006,USR-0001,work_order_assigned,WO-00388,2026-10-29T00:00,Routine data correction
+AUD-00007,USR-0024,complaint_classified,CMP-000664,2026-08-23T00:00,Citizen report received
+AUD-00008,USR-0035,asset_created,WO-00236,2026-01-25T00:00,Inspection finding submitted
+AUD-00009,USR-0018,work_order_assigned,CMP-000897,2026-05-25T00:00,Citizen report received
+AUD-00010,USR-0013,risk_recalculated,CMP-000536,2026-08-31T00:00,Inspection finding submitted
+AUD-00011,USR-0017,resolution_verified,CMP-000095,2026-01-10T00:00,Inspection finding submitted
+AUD-00012,USR-0029,asset_created,CMP-000763,2026-02-04T00:00,Routine data correction
+AUD-00013,USR-0050,resolution_verified,CMP-000270,2026-09-06T00:00,Scheduled workflow
+AUD-00014,USR-0003,resolution_verified,CMP-000069,2026-08-26T00:00,Citizen report received
+AUD-00015,USR-0049,risk_recalculated,WO-00363,2025-12-29T00:00,Citizen report received
+AUD-00016,USR-0038,risk_recalculated,CMP-000590,2026-04-16T00:00,Scheduled workflow
+AUD-00017,USR-0042,duplicate_linked,WO-00111,2026-08-02T00:00,Citizen report received
+AUD-00018,USR-0033,asset_created,CMP-000485,2026-12-03T00:00,Citizen report received
+AUD-00019,USR-0012,work_order_assigned,CMP-000273,2026-03-29T00:00,Supervisor review and approval
+AUD-00020,USR-0047,work_order_assigned,CMP-000788,2026-05-23T00:00,Routine data correction
+AUD-00021,USR-0049,complaint_classified,CMP-000857,2026-04-08T00:00,Routine data correction
+AUD-00022,USR-0039,risk_recalculated,WO-00317,2026-08-04T00:00,Scheduled workflow
+AUD-00023,USR-0040,inspection_logged,SL-0001,2026-11-24T00:00,Routine data correction
+AUD-00024,USR-0004,asset_created,CMP-000412,2026-12-09T00:00,Inspection finding submitted
+AUD-00025,USR-0029,resolution_verified,WO-00443,2026-02-22T00:00,Citizen report received
+AUD-00026,USR-0007,asset_created,CMP-000604,2026-08-21T00:00,Citizen report received
+AUD-00027,USR-0028,work_order_assigned,CMP-000006,2026-07-19T00:00,Supervisor review and approval
+AUD-00028,USR-0042,asset_created,CMP-000460,2026-11-22T00:00,Scheduled workflow
+AUD-00029,USR-0020,complaint_classified,CMP-000389,2026-04-20T00:00,Citizen report received
+AUD-00030,USR-0008,asset_created,CMP-000826,2026-09-11T00:00,Scheduled workflow
+AUD-00031,USR-0008,inspection_logged,WO-00435,2026-08-11T00:00,Supervisor review and approval
+AUD-00032,USR-0038,risk_recalculated,CMP-000404,2026-11-28T00:00,Routine data correction
+AUD-00033,USR-0031,inspection_logged,WO-00448,2025-12-20T00:00,Citizen report received
+AUD-00034,USR-0014,inspection_logged,CMP-000665,2025-12-27T00:00,Supervisor review and approval
+AUD-00035,USR-0002,asset_created,CMP-000869,2026-05-02T00:00,Supervisor review and approval
+AUD-00036,USR-0027,complaint_classified,RD-0028,2026-02-17T00:00,Scheduled workflow
+AUD-00037,USR-0043,inspection_logged,CMP-000426,2025-12-11T00:00,Inspection finding submitted
+AUD-00038,USR-0047,priority_overridden,CMP-000266,2026-07-26T00:00,Scheduled workflow
+AUD-00039,USR-0043,risk_recalculated,CMP-000236,2026-08-11T00:00,Supervisor review and approval
+AUD-00040,USR-0052,asset_created,WO-00282,2026-11-17T00:00,Routine data correction
+AUD-00041,USR-0028,priority_overridden,CMP-000325,2026-11-15T00:00,Inspection finding submitted
+AUD-00042,USR-0024,inspection_logged,WO-00175,2026-06-04T00:00,Supervisor review and approval
+AUD-00043,USR-0053,priority_overridden,WO-00066,2026-09-17T00:00,Inspection finding submitted
+AUD-00044,USR-0043,work_order_assigned,WO-00438,2026-03-02T00:00,Routine data correction
+AUD-00045,USR-0010,work_order_assigned,WO-00456,2026-01-16T00:00,Inspection finding submitted
+AUD-00046,USR-0027,complaint_classified,WO-00139,2026-05-18T00:00,Inspection finding submitted
+AUD-00047,USR-0030,work_order_assigned,CMP-000449,2026-09-25T00:00,Supervisor review and approval
+AUD-00048,USR-0044,resolution_verified,CMP-000588,2026-05-02T00:00,Scheduled workflow
+AUD-00049,USR-0039,risk_recalculated,CMP-000132,2026-06-22T00:00,Inspection finding submitted
+AUD-00050,USR-0042,priority_overridden,CMP-000774,2026-03-08T00:00,Citizen report received
+AUD-00051,USR-0003,work_order_assigned,CMP-000888,2026-01-23T00:00,Citizen report received
+AUD-00052,USR-0039,work_order_assigned,WO-00057,2026-01-20T00:00,Citizen report received
+AUD-00053,USR-0052,complaint_classified,CMP-000272,2025-12-20T00:00,Supervisor review and approval
+AUD-00054,USR-0006,resolution_verified,CMP-000080,2026-03-28T00:00,Routine data correction
+AUD-00055,USR-0003,inspection_logged,WO-00129,2026-12-07T00:00,Inspection finding submitted
+AUD-00056,USR-0036,complaint_classified,WO-00465,2026-08-15T00:00,Inspection finding submitted
+AUD-00057,USR-0032,inspection_logged,CMP-000517,2026-06-01T00:00,Routine data correction
+AUD-00058,USR-0026,resolution_verified,CMP-000299,2026-02-17T00:00,Inspection finding submitted
+AUD-00059,USR-0048,resolution_verified,WO-00359,2026-10-16T00:00,Citizen report received
+AUD-00060,USR-0041,priority_overridden,CMP-000169,2025-12-19T00:00,Citizen report received
+AUD-00061,USR-0046,asset_created,CMP-000884,2026-10-15T00:00,Supervisor review and approval
+AUD-00062,USR-0010,inspection_logged,WO-00374,2026-07-06T00:00,Citizen report received
+AUD-00063,USR-0049,resolution_verified,CMP-000471,2026-08-24T00:00,Routine data correction
+AUD-00064,USR-0041,inspection_logged,CMP-000242,2026-11-27T00:00,Scheduled workflow
+AUD-00065,USR-0002,risk_recalculated,CMP-000098,2026-08-25T00:00,Citizen report received
+AUD-00066,USR-0053,inspection_logged,WP-0138,2026-08-02T00:00,Supervisor review and approval
+AUD-00067,USR-0008,resolution_verified,CMP-000583,2026-01-05T00:00,Supervisor review and approval
+AUD-00068,USR-0001,risk_recalculated,CMP-000553,2026-05-25T00:00,Inspection finding submitted
+AUD-00069,USR-0014,risk_recalculated,CMP-000728,2026-01-26T00:00,Routine data correction
+AUD-00070,USR-0031,asset_created,WO-00341,2026-04-02T00:00,Scheduled workflow
+AUD-00071,USR-0032,work_order_assigned,CMP-000570,2026-11-24T00:00,Inspection finding submitted
+AUD-00072,USR-0045,priority_overridden,CMP-000636,2026-03-09T00:00,Scheduled workflow
+AUD-00073,USR-0028,work_order_assigned,WO-00353,2026-04-02T00:00,Scheduled workflow
+AUD-00074,USR-0025,asset_created,CMP-000849,2026-10-26T00:00,Supervisor review and approval
+AUD-00075,USR-0017,inspection_logged,CMP-000020,2026-08-06T00:00,Scheduled workflow
+AUD-00076,USR-0030,resolution_verified,WO-00485,2026-06-20T00:00,Citizen report received
+AUD-00077,USR-0039,priority_overridden,PE-0071,2026-06-27T00:00,Inspection finding submitted
+AUD-00078,USR-0036,priority_overridden,CMP-000294,2026-01-29T00:00,Supervisor review and approval
+AUD-00079,USR-0007,asset_created,WO-00351,2026-10-05T00:00,Routine data correction
+AUD-00080,USR-0044,asset_created,CMP-000887,2026-04-26T00:00,Scheduled workflow
+AUD-00081,USR-0033,complaint_classified,CMP-000799,2026-07-22T00:00,Routine data correction
+AUD-00082,USR-0025,asset_created,CMP-000369,2026-02-13T00:00,Scheduled workflow
+AUD-00083,USR-0045,priority_overridden,CMP-000207,2026-04-22T00:00,Inspection finding submitted
+AUD-00084,USR-0011,asset_created,CMP-000445,2026-02-05T00:00,Inspection finding submitted
+AUD-00085,USR-0028,inspection_logged,WO-00357,2026-09-21T00:00,Scheduled workflow
+AUD-00086,USR-0013,priority_overridden,CMP-000846,2026-08-04T00:00,Scheduled workflow
+AUD-00087,USR-0025,complaint_classified,CMP-000622,2026-11-17T00:00,Inspection finding submitted
+AUD-00088,USR-0012,duplicate_linked,CMP-000547,2025-12-25T00:00,Routine data correction
+AUD-00089,USR-0032,duplicate_linked,WO-00412,2026-04-26T00:00,Scheduled workflow
+AUD-00090,USR-0007,complaint_classified,CMP-000136,2026-10-03T00:00,Routine data correction
+AUD-00091,USR-0037,asset_created,CMP-000748,2026-03-30T00:00,Inspection finding submitted
+AUD-00092,USR-0051,resolution_verified,DR-0043,2025-12-12T00:00,Routine data correction
+AUD-00093,USR-0045,work_order_assigned,WO-00251,2026-03-06T00:00,Scheduled workflow
+AUD-00094,USR-0027,priority_overridden,PT-0069,2026-07-20T00:00,Supervisor review and approval
+AUD-00095,USR-0036,resolution_verified,WP-0138,2026-11-06T00:00,Scheduled workflow
+AUD-00096,USR-0017,work_order_assigned,CMP-000823,2026-05-18T00:00,Routine data correction
+AUD-00097,USR-0016,complaint_classified,CMP-000098,2026-11-27T00:00,Citizen report received
+AUD-00098,USR-0006,complaint_classified,WO-00312,2026-08-31T00:00,Supervisor review and approval
+AUD-00099,USR-0043,work_order_assigned,WO-00092,2026-07-28T00:00,Supervisor review and approval
+AUD-00100,USR-0005,complaint_classified,WO-00143,2026-05-12T00:00,Scheduled workflow
+AUD-00101,USR-0036,asset_created,CMP-000326,2026-08-28T00:00,Citizen report received
+AUD-00102,USR-0020,complaint_classified,WO-00480,2025-12-15T00:00,Supervisor review and approval
+AUD-00103,USR-0001,work_order_assigned,DR-0123,2026-03-23T00:00,Scheduled workflow
+AUD-00104,USR-0008,risk_recalculated,WO-00150,2026-03-13T00:00,Scheduled workflow
+AUD-00105,USR-0020,complaint_classified,CMP-000505,2026-08-07T00:00,Supervisor review and approval
+AUD-00106,USR-0052,duplicate_linked,CMP-000237,2026-01-04T00:00,Supervisor review and approval
+AUD-00107,USR-0031,priority_overridden,CMP-000289,2026-10-20T00:00,Citizen report received
+AUD-00108,USR-0025,inspection_logged,CMP-000150,2026-01-02T00:00,Citizen report received
+AUD-00109,USR-0033,complaint_classified,WO-00508,2026-11-05T00:00,Supervisor review and approval
+AUD-00110,USR-0033,inspection_logged,WO-00110,2026-09-16T00:00,Citizen report received
+AUD-00111,USR-0041,resolution_verified,WO-00232,2026-06-07T00:00,Citizen report received
+AUD-00112,USR-0053,risk_recalculated,CMP-000683,2026-11-09T00:00,Supervisor review and approval
+AUD-00113,USR-0003,work_order_assigned,CMP-000659,2026-11-25T00:00,Citizen report received
+AUD-00114,USR-0043,work_order_assigned,CMP-000651,2026-04-23T00:00,Routine data correction
+AUD-00115,USR-0015,complaint_classified,CMP-000832,2026-01-29T00:00,Routine data correction
+AUD-00116,USR-0027,complaint_classified,CMP-000345,2026-02-06T00:00,Routine data correction
+AUD-00117,USR-0019,priority_overridden,CMP-000004,2026-05-02T00:00,Routine data correction
+AUD-00118,USR-0002,resolution_verified,FS-0136,2026-02-25T00:00,Scheduled workflow
+AUD-00119,USR-0046,complaint_classified,WO-00264,2026-11-19T00:00,Inspection finding submitted
+AUD-00120,USR-0018,resolution_verified,CMP-000426,2026-04-16T00:00,Inspection finding submitted
+AUD-00121,USR-0020,work_order_assigned,CMP-000482,2026-04-13T00:00,Routine data correction
+AUD-00122,USR-0032,resolution_verified,WO-00502,2025-12-22T00:00,Routine data correction
+AUD-00123,USR-0045,complaint_classified,CMP-000812,2026-06-20T00:00,Scheduled workflow
+AUD-00124,USR-0045,priority_overridden,CMP-000552,2026-03-12T00:00,Routine data correction
+AUD-00125,USR-0040,inspection_logged,CMP-000366,2026-01-21T00:00,Inspection finding submitted
+AUD-00126,USR-0018,risk_recalculated,WO-00168,2026-03-22T00:00,Citizen report received
+AUD-00127,USR-0021,work_order_assigned,CMP-000341,2026-02-23T00:00,Citizen report received
+AUD-00128,USR-0023,risk_recalculated,CMP-000243,2026-06-21T00:00,Routine data correction
+AUD-00129,USR-0044,resolution_verified,CMP-000421,2026-07-27T00:00,Routine data correction
+AUD-00130,USR-0028,duplicate_linked,WO-00206,2026-09-29T00:00,Inspection finding submitted
+AUD-00131,USR-0013,work_order_assigned,WO-00410,2026-03-07T00:00,Routine data correction
+AUD-00132,USR-0021,duplicate_linked,CMP-000798,2026-02-15T00:00,Routine data correction
+AUD-00133,USR-0012,inspection_logged,WO-00434,2026-07-13T00:00,Citizen report received
+AUD-00134,USR-0014,work_order_assigned,CMP-000225,2026-01-12T00:00,Supervisor review and approval
+AUD-00135,USR-0024,duplicate_linked,CMP-000653,2026-04-06T00:00,Inspection finding submitted
+AUD-00136,USR-0037,priority_overridden,WO-00051,2026-06-18T00:00,Citizen report received
+AUD-00137,USR-0017,inspection_logged,CMP-000368,2026-10-07T00:00,Supervisor review and approval
+AUD-00138,USR-0053,resolution_verified,PE-0007,2026-11-05T00:00,Citizen report received
+AUD-00139,USR-0052,risk_recalculated,CMP-000864,2026-04-21T00:00,Routine data correction
+AUD-00140,USR-0038,risk_recalculated,CMP-000897,2026-02-22T00:00,Supervisor review and approval
+AUD-00141,USR-0013,risk_recalculated,SL-0105,2026-05-05T00:00,Supervisor review and approval
+AUD-00142,USR-0039,inspection_logged,CMP-000826,2026-04-30T00:00,Supervisor review and approval
+AUD-00143,USR-0021,inspection_logged,CMP-000137,2026-09-08T00:00,Scheduled workflow
+AUD-00144,USR-0024,asset_created,PT-0085,2026-11-04T00:00,Inspection finding submitted
+AUD-00145,USR-0007,risk_recalculated,CMP-000111,2026-10-21T00:00,Supervisor review and approval
+AUD-00146,USR-0014,asset_created,WO-00303,2026-02-22T00:00,Scheduled workflow
+AUD-00147,USR-0001,inspection_logged,CMP-000542,2026-01-24T00:00,Inspection finding submitted
+AUD-00148,USR-0019,resolution_verified,CMP-000343,2026-08-13T00:00,Citizen report received
+AUD-00149,USR-0040,risk_recalculated,WO-00082,2026-06-11T00:00,Citizen report received
+AUD-00150,USR-0010,asset_created,WO-00084,2026-02-13T00:00,Inspection finding submitted
+AUD-00151,USR-0049,duplicate_linked,CMP-000202,2026-05-27T00:00,Citizen report received
+AUD-00152,USR-0035,asset_created,CMP-000179,2026-10-24T00:00,Routine data correction
+AUD-00153,USR-0048,risk_recalculated,CMP-000846,2026-10-07T00:00,Scheduled workflow
+AUD-00154,USR-0016,resolution_verified,CMP-000303,2026-08-08T00:00,Supervisor review and approval
+AUD-00155,USR-0040,complaint_classified,CMP-000206,2026-08-19T00:00,Inspection finding submitted
+AUD-00156,USR-0007,asset_created,CMP-000340,2025-12-31T00:00,Inspection finding submitted
+AUD-00157,USR-0028,resolution_verified,CMP-000764,2026-08-22T00:00,Citizen report received
+AUD-00158,USR-0007,inspection_logged,CMP-000687,2025-12-10T00:00,Supervisor review and approval
+AUD-00159,USR-0029,complaint_classified,WO-00464,2026-05-27T00:00,Routine data correction
+AUD-00160,USR-0049,resolution_verified,FS-0048,2026-03-07T00:00,Inspection finding submitted
+AUD-00161,USR-0014,priority_overridden,CMP-000745,2026-03-16T00:00,Inspection finding submitted
+AUD-00162,USR-0021,asset_created,CMP-000873,2026-03-25T00:00,Routine data correction
+AUD-00163,USR-0025,priority_overridden,WO-00193,2026-08-26T00:00,Inspection finding submitted
+AUD-00164,USR-0010,inspection_logged,WO-00181,2025-12-17T00:00,Supervisor review and approval
+AUD-00165,USR-0011,resolution_verified,CMP-000275,2026-08-20T00:00,Inspection finding submitted
+AUD-00166,USR-0023,resolution_verified,CMP-000412,2026-08-04T00:00,Inspection finding submitted
+AUD-00167,USR-0015,resolution_verified,WO-00180,2026-04-13T00:00,Scheduled workflow
+AUD-00168,USR-0044,duplicate_linked,WO-00272,2025-12-17T00:00,Scheduled workflow
+AUD-00169,USR-0029,asset_created,CMP-000647,2026-02-20T00:00,Inspection finding submitted
+AUD-00170,USR-0024,resolution_verified,WP-0042,2026-04-02T00:00,Supervisor review and approval
+AUD-00171,USR-0047,priority_overridden,CMP-000719,2026-10-25T00:00,Supervisor review and approval
+AUD-00172,USR-0017,work_order_assigned,CMP-000319,2026-07-25T00:00,Inspection finding submitted
+AUD-00173,USR-0017,priority_overridden,CMP-000174,2026-09-14T00:00,Citizen report received
+AUD-00174,USR-0038,duplicate_linked,DR-0075,2026-05-28T00:00,Inspection finding submitted
+AUD-00175,USR-0004,duplicate_linked,CMP-000035,2025-12-12T00:00,Citizen report received
+AUD-00176,USR-0006,asset_created,CMP-000363,2026-10-30T00:00,Routine data correction
+AUD-00177,USR-0017,priority_overridden,CMP-000156,2026-07-12T00:00,Citizen report received
+AUD-00178,USR-0028,risk_recalculated,CMP-000231,2026-08-14T00:00,Supervisor review and approval
+AUD-00179,USR-0020,complaint_classified,WO-00017,2026-11-05T00:00,Citizen report received
+AUD-00180,USR-0006,asset_created,WO-00123,2026-01-08T00:00,Citizen report received
+AUD-00181,USR-0019,priority_overridden,CMP-000717,2026-09-15T00:00,Citizen report received
+AUD-00182,USR-0002,duplicate_linked,WO-00185,2025-12-10T00:00,Scheduled workflow
+AUD-00183,USR-0005,inspection_logged,CMP-000402,2026-09-09T00:00,Routine data correction
+AUD-00184,USR-0008,priority_overridden,WO-00084,2026-06-04T00:00,Citizen report received
+AUD-00185,USR-0010,complaint_classified,CMP-000354,2026-12-05T00:00,Inspection finding submitted
+AUD-00186,USR-0011,risk_recalculated,WO-00002,2026-11-29T00:00,Routine data correction
+AUD-00187,USR-0033,asset_created,CMP-000657,2026-10-01T00:00,Citizen report received
+AUD-00188,USR-0004,priority_overridden,CMP-000170,2026-10-03T00:00,Citizen report received
+AUD-00189,USR-0039,work_order_assigned,WO-00126,2026-07-20T00:00,Supervisor review and approval
+AUD-00190,USR-0016,priority_overridden,CMP-000209,2025-12-11T00:00,Scheduled workflow
+AUD-00191,USR-0046,duplicate_linked,CMP-000182,2026-01-16T00:00,Routine data correction
+AUD-00192,USR-0049,asset_created,WP-0138,2026-05-30T00:00,Citizen report received
+AUD-00193,USR-0001,risk_recalculated,CMP-000794,2026-03-14T00:00,Supervisor review and approval
+AUD-00194,USR-0044,resolution_verified,WO-00078,2026-03-07T00:00,Supervisor review and approval
+AUD-00195,USR-0034,priority_overridden,WO-00276,2026-03-18T00:00,Inspection finding submitted
+AUD-00196,USR-0051,resolution_verified,WO-00490,2026-08-03T00:00,Routine data correction
+AUD-00197,USR-0027,complaint_classified,CMP-000881,2026-03-29T00:00,Citizen report received
+AUD-00198,USR-0052,asset_created,CMP-000274,2026-11-02T00:00,Routine data correction
+AUD-00199,USR-0024,risk_recalculated,CMP-000087,2026-02-03T00:00,Supervisor review and approval
+AUD-00200,USR-0025,resolution_verified,CMP-000464,2026-06-01T00:00,Scheduled workflow
+AUD-00201,USR-0021,priority_overridden,CMP-000257,2026-12-01T00:00,Citizen report received
+AUD-00202,USR-0028,complaint_classified,CMP-000772,2026-02-10T00:00,Citizen report received
+AUD-00203,USR-0042,risk_recalculated,CMP-000662,2026-08-06T00:00,Citizen report received
+AUD-00204,USR-0002,duplicate_linked,CMP-000750,2026-08-02T00:00,Supervisor review and approval
+AUD-00205,USR-0026,priority_overridden,WO-00410,2026-04-15T00:00,Inspection finding submitted
+AUD-00206,USR-0014,priority_overridden,CMP-000118,2026-05-11T00:00,Scheduled workflow
+AUD-00207,USR-0016,complaint_classified,WO-00261,2026-10-19T00:00,Inspection finding submitted
+AUD-00208,USR-0024,asset_created,CMP-000568,2026-04-15T00:00,Supervisor review and approval
+AUD-00209,USR-0042,resolution_verified,CMP-000010,2026-02-06T00:00,Inspection finding submitted
+AUD-00210,USR-0023,priority_overridden,DR-0083,2026-04-08T00:00,Scheduled workflow
+AUD-00211,USR-0023,work_order_assigned,CMP-000247,2026-07-04T00:00,Routine data correction
+AUD-00212,USR-0011,asset_created,CMP-000058,2026-09-26T00:00,Routine data correction
+AUD-00213,USR-0018,asset_created,DR-0051,2026-03-24T00:00,Citizen report received
+AUD-00214,USR-0041,work_order_assigned,WP-0050,2026-04-24T00:00,Supervisor review and approval
+AUD-00215,USR-0022,priority_overridden,CMP-000561,2026-01-25T00:00,Inspection finding submitted
+AUD-00216,USR-0019,work_order_assigned,SL-0105,2026-03-20T00:00,Routine data correction
+AUD-00217,USR-0008,priority_overridden,WO-00504,2026-04-04T00:00,Supervisor review and approval
+AUD-00218,USR-0049,asset_created,WO-00315,2026-03-04T00:00,Routine data correction
+AUD-00219,USR-0033,inspection_logged,CMP-000165,2026-05-30T00:00,Inspection finding submitted
+AUD-00220,USR-0043,priority_overridden,WO-00449,2026-01-18T00:00,Inspection finding submitted
+AUD-00221,USR-0010,complaint_classified,WO-00511,2026-08-31T00:00,Scheduled workflow
+AUD-00222,USR-0040,resolution_verified,CMP-000415,2026-05-22T00:00,Citizen report received
+AUD-00223,USR-0003,asset_created,CMP-000471,2026-12-03T00:00,Citizen report received
+AUD-00224,USR-0013,resolution_verified,WO-00116,2026-09-01T00:00,Supervisor review and approval
+AUD-00225,USR-0052,complaint_classified,CMP-000725,2026-03-04T00:00,Routine data correction
+AUD-00226,USR-0017,duplicate_linked,WP-0002,2026-11-06T00:00,Citizen report received
+AUD-00227,USR-0003,risk_recalculated,WO-00440,2026-04-06T00:00,Scheduled workflow
+AUD-00228,USR-0015,priority_overridden,CMP-000190,2025-12-30T00:00,Supervisor review and approval
+AUD-00229,USR-0008,inspection_logged,WO-00321,2026-04-18T00:00,Inspection finding submitted
+AUD-00230,USR-0040,work_order_assigned,CMP-000811,2026-07-30T00:00,Routine data correction
+AUD-00231,USR-0036,work_order_assigned,WO-00244,2026-01-03T00:00,Inspection finding submitted
+AUD-00232,USR-0034,complaint_classified,WO-00318,2025-12-25T00:00,Routine data correction
+AUD-00233,USR-0034,risk_recalculated,WO-00167,2026-08-06T00:00,Citizen report received
+AUD-00234,USR-0053,asset_created,CMP-000739,2026-04-06T00:00,Inspection finding submitted
+AUD-00235,USR-0022,risk_recalculated,CMP-000872,2026-05-16T00:00,Scheduled workflow
+AUD-00236,USR-0038,risk_recalculated,CMP-000378,2026-10-16T00:00,Citizen report received
+AUD-00237,USR-0036,duplicate_linked,CMP-000299,2026-08-04T00:00,Supervisor review and approval
+AUD-00238,USR-0010,inspection_logged,WO-00379,2026-03-07T00:00,Routine data correction
+AUD-00239,USR-0024,resolution_verified,WO-00471,2026-05-19T00:00,Supervisor review and approval
+AUD-00240,USR-0037,work_order_assigned,CMP-000463,2026-10-29T00:00,Citizen report received
+AUD-00241,USR-0011,priority_overridden,WO-00308,2026-11-06T00:00,Inspection finding submitted
+AUD-00242,USR-0004,resolution_verified,CMP-000682,2026-05-02T00:00,Citizen report received
+AUD-00243,USR-0027,priority_overridden,PE-0063,2026-06-22T00:00,Inspection finding submitted
+AUD-00244,USR-0008,risk_recalculated,CMP-000333,2026-04-04T00:00,Supervisor review and approval
+AUD-00245,USR-0026,duplicate_linked,CMP-000681,2026-05-03T00:00,Citizen report received
+AUD-00246,USR-0019,duplicate_linked,WO-00201,2026-09-16T00:00,Inspection finding submitted
+AUD-00247,USR-0011,work_order_assigned,WO-00166,2026-05-31T00:00,Scheduled workflow
+AUD-00248,USR-0007,inspection_logged,CMP-000019,2026-12-05T00:00,Citizen report received
+AUD-00249,USR-0035,resolution_verified,CMP-000859,2026-10-23T00:00,Citizen report received
+AUD-00250,USR-0004,asset_created,CMP-000816,2026-09-10T00:00,Scheduled workflow
+AUD-00251,USR-0009,risk_recalculated,CMP-000602,2025-12-27T00:00,Inspection finding submitted
+AUD-00252,USR-0043,inspection_logged,DR-0083,2026-09-16T00:00,Inspection finding submitted
+AUD-00253,USR-0022,inspection_logged,FS-0080,2026-02-14T00:00,Scheduled workflow
+AUD-00254,USR-0003,asset_created,CMP-000244,2026-09-13T00:00,Supervisor review and approval
+AUD-00255,USR-0053,priority_overridden,CMP-000071,2026-07-26T00:00,Routine data correction
+AUD-00256,USR-0019,inspection_logged,WO-00205,2026-07-17T00:00,Citizen report received
+AUD-00257,USR-0005,priority_overridden,WO-00192,2026-07-29T00:00,Citizen report received
+AUD-00258,USR-0042,inspection_logged,CMP-000867,2026-02-02T00:00,Citizen report received
+AUD-00259,USR-0045,risk_recalculated,WP-0066,2026-05-22T00:00,Inspection finding submitted
+AUD-00260,USR-0043,complaint_classified,WO-00374,2026-04-11T00:00,Supervisor review and approval
+AUD-00261,USR-0023,risk_recalculated,CMP-000452,2026-01-09T00:00,Supervisor review and approval
+AUD-00262,USR-0027,duplicate_linked,CMP-000484,2026-01-02T00:00,Inspection finding submitted
+AUD-00263,USR-0014,duplicate_linked,CMP-000795,2026-09-24T00:00,Citizen report received
+AUD-00264,USR-0003,inspection_logged,SL-0121,2026-02-12T00:00,Scheduled workflow
+AUD-00265,USR-0010,inspection_logged,CMP-000770,2026-10-06T00:00,Citizen report received
+AUD-00266,USR-0047,inspection_logged,CMP-000429,2026-06-22T00:00,Inspection finding submitted
+AUD-00267,USR-0038,duplicate_linked,WO-00422,2026-04-07T00:00,Supervisor review and approval
+AUD-00268,USR-0027,inspection_logged,WO-00270,2026-01-01T00:00,Routine data correction
+AUD-00269,USR-0047,risk_recalculated,WO-00403,2026-08-24T00:00,Supervisor review and approval
+AUD-00270,USR-0042,asset_created,CMP-000596,2026-09-20T00:00,Supervisor review and approval
+AUD-00271,USR-0013,work_order_assigned,FS-0136,2026-11-14T00:00,Scheduled workflow
+AUD-00272,USR-0052,risk_recalculated,CMP-000648,2026-09-05T00:00,Supervisor review and approval
+AUD-00273,USR-0030,resolution_verified,WO-00403,2026-06-27T00:00,Supervisor review and approval
+AUD-00274,USR-0009,work_order_assigned,WO-00477,2025-12-12T00:00,Supervisor review and approval
+AUD-00275,USR-0043,work_order_assigned,WO-00490,2026-02-22T00:00,Citizen report received
+AUD-00276,USR-0001,complaint_classified,CMP-000364,2026-05-11T00:00,Scheduled workflow
+AUD-00277,USR-0032,work_order_assigned,CMP-000154,2026-11-18T00:00,Citizen report received
+AUD-00278,USR-0016,priority_overridden,CMP-000420,2026-08-28T00:00,Citizen report received
+AUD-00279,USR-0027,asset_created,DR-0019,2026-01-20T00:00,Inspection finding submitted
+AUD-00280,USR-0046,work_order_assigned,WO-00210,2026-06-02T00:00,Inspection finding submitted
+AUD-00281,USR-0001,inspection_logged,CMP-000839,2026-03-28T00:00,Citizen report received
+AUD-00282,USR-0014,complaint_classified,CMP-000531,2025-12-26T00:00,Routine data correction
+AUD-00283,USR-0018,resolution_verified,WO-00033,2026-02-10T00:00,Routine data correction
+AUD-00284,USR-0040,duplicate_linked,CMP-000741,2026-11-19T00:00,Supervisor review and approval
+AUD-00285,USR-0047,risk_recalculated,WO-00054,2026-04-20T00:00,Scheduled workflow
+AUD-00286,USR-0019,work_order_assigned,PT-0037,2026-05-15T00:00,Routine data correction
+AUD-00287,USR-0041,inspection_logged,CMP-000822,2026-05-10T00:00,Supervisor review and approval
+AUD-00288,USR-0039,duplicate_linked,CMP-000496,2026-02-10T00:00,Citizen report received
+AUD-00289,USR-0029,risk_recalculated,CMP-000465,2026-01-10T00:00,Scheduled workflow
+AUD-00290,USR-0053,duplicate_linked,WO-00319,2026-02-16T00:00,Inspection finding submitted
+AUD-00291,USR-0026,risk_recalculated,SL-0009,2026-03-13T00:00,Citizen report received
+AUD-00292,USR-0003,duplicate_linked,CMP-000771,2026-08-09T00:00,Supervisor review and approval
+AUD-00293,USR-0001,resolution_verified,WP-0098,2026-11-01T00:00,Inspection finding submitted
+AUD-00294,USR-0035,resolution_verified,WP-0034,2026-03-28T00:00,Inspection finding submitted
+AUD-00295,USR-0050,asset_created,CMP-000868,2026-02-15T00:00,Citizen report received
+AUD-00296,USR-0035,risk_recalculated,CMP-000088,2026-08-11T00:00,Supervisor review and approval
+AUD-00297,USR-0036,work_order_assigned,CMP-000213,2026-03-05T00:00,Citizen report received
+AUD-00298,USR-0001,resolution_verified,CMP-000014,2026-06-24T00:00,Citizen report received
+AUD-00299,USR-0031,asset_created,CMP-000054,2026-10-04T00:00,Inspection finding submitted
+AUD-00300,USR-0011,risk_recalculated,WO-00326,2026-07-31T00:00,Supervisor review and approval

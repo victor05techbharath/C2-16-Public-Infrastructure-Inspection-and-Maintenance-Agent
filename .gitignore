@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local databases and frontend dependencies
+data/
+*.db
+*.sqlite
+node_modules/
+

@@ -1,0 +1,901 @@
+complaint_id,citizen_id,asset_id,category,description,location_name,ward,latitude,longitude,reported_at,status,duplicate_of_complaint_id,matching_confidence,safety_hazard
+CMP-000001,USR-0005,SL-0001,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 8,17.816891,83.356932,2026-10-31T00:00,under_review,,0.97,False
+CMP-000002,USR-0014,SL-0001,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 8,17.816891,83.356932,2026-10-23T00:00,under_review,,0.89,False
+CMP-000003,USR-0017,SL-0001,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 8,17.816891,83.356932,2026-06-29T00:00,resolved,,0.97,False
+CMP-000004,USR-0018,WP-0002,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 15,17.766892,83.206414,2026-10-04T00:00,open,,0.92,False
+CMP-000005,USR-0002,WP-0002,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 15,17.766892,83.206414,2026-10-27T00:00,in_progress,,0.97,False
+CMP-000006,USR-0004,WP-0002,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 15,17.766892,83.206414,2026-08-08T00:00,under_review,,0.96,False
+CMP-000007,USR-0012,DR-0003,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 7,17.783724,83.381254,2026-09-06T00:00,resolved,,0.92,True
+CMP-000008,USR-0004,DR-0003,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 7,17.783724,83.381254,2026-08-24T00:00,resolved,,0.98,True
+CMP-000009,USR-0007,DR-0003,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 7,17.783724,83.381254,2026-07-05T00:00,in_progress,,0.99,True
+CMP-000010,USR-0011,SL-0009,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 4,17.75083,83.227457,2026-09-08T00:00,under_review,,0.97,True
+CMP-000011,USR-0003,SL-0009,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 4,17.75083,83.227457,2026-08-15T00:00,under_review,,0.95,True
+CMP-000012,USR-0005,SL-0009,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 4,17.75083,83.227457,2026-08-11T00:00,in_progress,,0.95,True
+CMP-000013,USR-0013,WP-0010,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 11,17.709599,83.325578,2026-08-22T00:00,open,,0.89,False
+CMP-000014,USR-0008,WP-0010,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 11,17.709599,83.325578,2026-09-11T00:00,duplicate,CMP-000013,0.91,False
+CMP-000015,USR-0009,WP-0010,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 11,17.709599,83.325578,2026-09-24T00:00,duplicate,CMP-000014,0.91,False
+CMP-000016,USR-0017,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-09-06T00:00,under_review,,0.93,False
+CMP-000017,USR-0001,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-10-21T00:00,in_progress,,0.96,False
+CMP-000018,USR-0003,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-10-04T00:00,in_progress,,0.9,False
+CMP-000019,USR-0003,SL-0017,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 15,17.762307,83.204036,2026-11-13T00:00,under_review,,0.94,False
+CMP-000020,USR-0013,SL-0017,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 15,17.762307,83.204036,2026-12-01T00:00,open,,0.89,False
+CMP-000021,USR-0005,SL-0017,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 15,17.762307,83.204036,2026-07-02T00:00,open,,0.95,False
+CMP-000022,USR-0008,WP-0018,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.784505,83.382757,2026-09-19T00:00,in_progress,,0.96,False
+CMP-000023,USR-0005,WP-0018,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.784505,83.382757,2026-08-16T00:00,in_progress,,0.94,False
+CMP-000024,USR-0001,WP-0018,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.784505,83.382757,2026-10-25T00:00,open,,0.95,False
+CMP-000025,USR-0015,DR-0019,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 14,17.747832,83.221257,2026-08-08T00:00,resolved,,0.94,True
+CMP-000026,USR-0018,DR-0019,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 14,17.747832,83.221257,2026-11-03T00:00,in_progress,,0.94,True
+CMP-000027,USR-0014,DR-0019,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 14,17.747832,83.221257,2026-08-13T00:00,resolved,,0.98,True
+CMP-000028,USR-0008,SL-0025,pole_damage,Streetlight pole appears damaged and unstable.,Beach Road,Ward 11,17.712548,83.324246,2026-07-22T00:00,open,,0.93,False
+CMP-000029,USR-0014,SL-0025,pole_damage,Streetlight pole appears damaged and unstable.,Beach Road,Ward 11,17.712548,83.324246,2026-09-05T00:00,resolved,,0.9,False
+CMP-000030,USR-0001,SL-0025,pole_damage,Streetlight pole appears damaged and unstable.,Beach Road,Ward 11,17.712548,83.324246,2026-12-05T00:00,duplicate,CMP-000029,0.92,False
+CMP-000031,USR-0001,WP-0026,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.82102,83.357337,2026-07-24T00:00,under_review,,0.98,False
+CMP-000032,USR-0010,WP-0026,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.82102,83.357337,2026-08-07T00:00,duplicate,CMP-000031,0.96,False
+CMP-000033,USR-0008,WP-0026,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.82102,83.357337,2026-09-24T00:00,open,,0.94,False
+CMP-000034,USR-0018,DR-0027,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.764078,83.205767,2026-08-24T00:00,under_review,,0.92,False
+CMP-000035,USR-0013,DR-0027,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.764078,83.205767,2026-10-27T00:00,under_review,,0.9,False
+CMP-000036,USR-0014,DR-0027,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.764078,83.205767,2026-11-17T00:00,in_progress,,0.94,False
+CMP-000037,USR-0018,SL-0033,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 7,17.781388,83.386112,2026-09-26T00:00,resolved,,0.93,True
+CMP-000038,USR-0006,SL-0033,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 7,17.781388,83.386112,2026-11-20T00:00,in_progress,,0.91,True
+CMP-000039,USR-0015,SL-0033,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 7,17.781388,83.386112,2026-06-27T00:00,under_review,,0.91,True
+CMP-000040,USR-0011,WP-0034,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 14,17.748991,83.222292,2026-10-20T00:00,open,,0.9,False
+CMP-000041,USR-0001,WP-0034,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 14,17.748991,83.222292,2026-07-24T00:00,in_progress,,0.99,False
+CMP-000042,USR-0009,WP-0034,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 14,17.748991,83.222292,2026-09-26T00:00,in_progress,,0.96,False
+CMP-000043,USR-0003,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2026-10-09T00:00,in_progress,,0.88,False
+CMP-000044,USR-0011,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2026-10-13T00:00,under_review,,0.91,False
+CMP-000045,USR-0012,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2026-08-02T00:00,under_review,,0.96,False
+CMP-000046,USR-0003,SL-0041,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 3,17.823431,83.357042,2026-09-14T00:00,in_progress,,0.89,False
+CMP-000047,USR-0003,SL-0041,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 3,17.823431,83.357042,2026-08-29T00:00,under_review,,0.9,False
+CMP-000048,USR-0013,SL-0041,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 3,17.823431,83.357042,2026-10-04T00:00,open,,0.89,False
+CMP-000049,USR-0015,WP-0042,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 10,17.764192,83.206373,2026-08-31T00:00,in_progress,,0.96,False
+CMP-000050,USR-0007,WP-0042,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 10,17.764192,83.206373,2026-11-29T00:00,under_review,,0.96,False
+CMP-000051,USR-0017,WP-0042,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 10,17.764192,83.206373,2026-11-13T00:00,in_progress,,0.93,False
+CMP-000052,USR-0006,DR-0043,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 2,17.782612,83.382983,2026-09-16T00:00,open,,0.96,True
+CMP-000053,USR-0017,DR-0043,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 2,17.782612,83.382983,2026-07-20T00:00,open,,0.91,True
+CMP-000054,USR-0010,DR-0043,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 2,17.782612,83.382983,2026-06-27T00:00,in_progress,,0.92,True
+CMP-000055,USR-0004,CC-0014,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 9,17.748224,83.226085,2026-04-30T00:00,in_progress,,0.87,False
+CMP-000056,USR-0009,RD-0084,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 4,17.749438,83.221335,2026-06-21T00:00,open,,0.78,False
+CMP-000057,USR-0016,PE-0063,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 7,17.780259,83.388686,2026-10-27T00:00,in_progress,,0.78,False
+CMP-000058,USR-0016,PE-0023,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.783312,83.386976,2026-07-01T00:00,open,,0.88,False
+CMP-000059,USR-0002,PE-0087,unsafe_surface,Park walking surface is uneven and unsafe.,Gopalapatnam,Ward 10,17.766996,83.208406,2026-10-09T00:00,resolved,,0.87,False
+CMP-000060,USR-0016,WP-0138,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 7,17.781615,83.38709,2026-08-03T00:00,in_progress,,0.76,False
+CMP-000061,USR-0015,PE-0143,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.782788,83.381915,2025-12-19T00:00,in_progress,,0.66,False
+CMP-000062,USR-0009,SL-0097,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 5,17.761923,83.208763,2026-07-25T00:00,open,,0.82,True
+CMP-000063,USR-0016,SL-0113,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 12,17.786871,83.38589,2025-06-02T00:00,in_progress,,0.84,True
+CMP-000064,USR-0015,RD-0140,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 6,17.709017,83.325815,2026-01-12T00:00,resolved,,0.95,False
+CMP-000065,USR-0017,CC-0142,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-09-30T00:00,in_progress,,0.8,False
+CMP-000066,USR-0001,RD-0068,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 12,17.780909,83.384166,2025-09-01T00:00,under_review,,0.9,False
+CMP-000067,USR-0008,PT-0005,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 6,17.714211,83.321556,2025-12-02T00:00,resolved,,0.9,False
+CMP-000068,USR-0017,WP-0138,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.781615,83.38709,2026-05-29T00:00,under_review,,0.91,False
+CMP-000069,USR-0011,FS-0040,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 11,17.709921,83.322421,2026-02-23T00:00,under_review,,0.87,True
+CMP-000070,USR-0003,PT-0029,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751454,83.225296,2025-06-22T00:00,open,,0.93,False
+CMP-000071,USR-0007,WP-0034,low_water_pressure,Water pressure from the public pump is very low.,NAD Junction,Ward 14,17.748991,83.222292,2026-11-07T00:00,open,,0.82,False
+CMP-000072,USR-0013,WP-0026,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 3,17.82102,83.357337,2025-05-04T00:00,under_review,,0.83,False
+CMP-000073,USR-0008,WP-0066,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 13,17.816318,83.351656,2025-11-29T00:00,open,,0.65,False
+CMP-000074,USR-0003,CC-0054,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 4,17.752996,83.221603,2025-07-24T00:00,under_review,,0.92,False
+CMP-000075,USR-0014,FS-0016,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816571,83.35608,2025-05-17T00:00,resolved,,0.92,False
+CMP-000076,USR-0017,PE-0015,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.711442,83.323561,2026-03-12T00:00,open,,0.9,False
+CMP-000077,USR-0017,CC-0078,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 7,17.783043,83.383009,2026-05-02T00:00,open,,0.68,False
+CMP-000078,USR-0007,RD-0060,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 1,17.713895,83.322093,2026-05-29T00:00,in_progress,,0.84,False
+CMP-000079,USR-0014,CC-0046,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 8,17.822877,83.351567,2025-05-17T00:00,open,,0.91,False
+CMP-000080,USR-0015,RD-0148,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.779608,83.386525,2025-01-18T00:00,under_review,,0.95,False
+CMP-000081,USR-0013,DR-0043,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.782612,83.382983,2025-05-25T00:00,resolved,,0.87,False
+CMP-000082,USR-0011,SL-0137,pole_damage,Streetlight pole appears damaged and unstable.,Gopalapatnam,Ward 15,17.762454,83.203081,2025-12-14T00:00,resolved,,0.94,False
+CMP-000083,USR-0008,WP-0106,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 8,17.821419,83.358222,2026-01-12T00:00,in_progress,,0.78,False
+CMP-000084,USR-0012,PT-0141,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 13,17.82225,83.356214,2026-03-24T00:00,under_review,,0.8,False
+CMP-000085,USR-0010,CC-0102,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 10,17.762576,83.20445,2026-11-04T00:00,open,,0.83,False
+CMP-000086,USR-0008,CC-0078,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 7,17.783043,83.383009,2026-02-05T00:00,in_progress,,0.94,False
+CMP-000087,USR-0018,CC-0006,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.822475,83.351052,2026-03-02T00:00,in_progress,,0.68,False
+CMP-000088,USR-0005,CC-0118,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 2,17.779402,83.382994,2026-07-03T00:00,resolved,,0.77,False
+CMP-000089,USR-0009,CC-0150,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 1,17.71497,83.322727,2026-04-15T00:00,resolved,,0.68,False
+CMP-000090,USR-0003,PE-0103,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 2,17.783985,83.386307,2026-05-01T00:00,resolved,,0.92,False
+CMP-000091,USR-0004,PT-0045,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 1,17.714263,83.318671,2025-01-02T00:00,resolved,,0.66,False
+CMP-000092,USR-0002,RD-0148,cracked_road,Several cracks are visible along the road.,Rushikonda,Ward 2,17.779608,83.386525,2026-09-20T00:00,resolved,,0.77,False
+CMP-000093,USR-0008,FS-0112,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 5,17.762797,83.202593,2026-08-08T00:00,open,,0.87,False
+CMP-000094,USR-0017,WP-0098,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 12,17.779306,83.385773,2026-01-31T00:00,open,,0.76,False
+CMP-000095,USR-0017,SL-0145,flickering_light,Streetlight flickers repeatedly during the evening.,Beach Road,Ward 11,17.71631,83.323947,2026-01-09T00:00,in_progress,,0.7,False
+CMP-000096,USR-0017,PT-0101,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 3,17.823405,83.355308,2025-04-09T00:00,open,,0.73,False
+CMP-000097,USR-0005,DR-0075,foul_smell,Strong foul smell is coming from the drainage line.,Beach Road,Ward 1,17.709429,83.325225,2026-07-11T00:00,resolved,,0.68,False
+CMP-000098,USR-0013,DR-0147,blocked_drain,Drain is blocked and wastewater is not flowing.,Gopalapatnam,Ward 10,17.765606,83.208264,2025-05-27T00:00,resolved,,0.68,False
+CMP-000099,USR-0005,SL-0129,pole_damage,Streetlight pole appears damaged and unstable.,NAD Junction,Ward 4,17.753568,83.221156,2024-12-25T00:00,in_progress,,0.81,False
+CMP-000100,USR-0007,DR-0051,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 13,17.823873,83.351787,2025-10-31T00:00,in_progress,,0.73,False
+CMP-000101,USR-0003,PT-0069,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 4,17.749658,83.228432,2026-01-12T00:00,open,,0.88,False
+CMP-000102,USR-0007,PT-0109,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 14,17.749534,83.226405,2025-12-18T00:00,resolved,,0.77,False
+CMP-000103,USR-0012,PE-0007,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 5,17.763722,83.202244,2026-06-19T00:00,under_review,,0.86,False
+CMP-000104,USR-0007,SL-0113,light_not_working,Streetlight is not turning on after sunset.,Rushikonda,Ward 12,17.786871,83.38589,2026-04-14T00:00,resolved,,0.7,False
+CMP-000105,USR-0008,CC-0022,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.764671,83.203119,2026-10-15T00:00,in_progress,,0.95,False
+CMP-000106,USR-0004,WP-0074,pump_not_working,Community water pump is not starting.,NAD Junction,Ward 9,17.750232,83.226343,2025-12-23T00:00,resolved,,0.8,False
+CMP-000107,USR-0018,CC-0006,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 13,17.822475,83.351052,2026-05-09T00:00,in_progress,,0.72,False
+CMP-000108,USR-0016,CC-0134,poor_video_quality,CCTV footage is blurry and difficult to review.,NAD Junction,Ward 9,17.751793,83.227724,2025-05-27T00:00,in_progress,,0.89,False
+CMP-000109,USR-0017,PT-0005,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.714211,83.321556,2025-04-22T00:00,open,,0.74,False
+CMP-000110,USR-0009,FS-0016,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816571,83.35608,2026-05-18T00:00,open,,0.81,False
+CMP-000111,USR-0009,DR-0003,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 7,17.783724,83.381254,2025-11-07T00:00,resolved,,0.94,False
+CMP-000112,USR-0013,PT-0005,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.714211,83.321556,2025-02-13T00:00,in_progress,,0.98,False
+CMP-000113,USR-0016,DR-0131,blocked_drain,Drain is blocked and wastewater is not flowing.,Madhurawada,Ward 3,17.822828,83.358627,2026-01-20T00:00,open,,0.71,False
+CMP-000114,USR-0001,SL-0129,pole_damage,Streetlight pole appears damaged and unstable.,NAD Junction,Ward 4,17.753568,83.221156,2025-05-14T00:00,open,,0.73,False
+CMP-000115,USR-0016,FS-0136,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816217,83.356142,2026-01-02T00:00,under_review,,0.9,False
+CMP-000116,USR-0012,PT-0005,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.714211,83.321556,2025-01-08T00:00,resolved,,0.86,False
+CMP-000117,USR-0002,PT-0061,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 8,17.82375,83.355633,2026-03-02T00:00,resolved,,0.95,False
+CMP-000118,USR-0008,FS-0008,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 12,17.779818,83.384039,2026-02-26T00:00,in_progress,,0.77,True
+CMP-000119,USR-0003,PT-0101,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 3,17.823405,83.355308,2026-07-22T00:00,under_review,,0.83,False
+CMP-000120,USR-0005,DR-0059,foul_smell,Strong foul smell is coming from the drainage line.,NAD Junction,Ward 9,17.748282,83.226573,2026-04-07T00:00,under_review,,0.98,False
+CMP-000121,USR-0005,PT-0085,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 11,17.715791,83.319881,2025-06-02T00:00,in_progress,,0.87,False
+CMP-000122,USR-0007,PT-0149,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751578,83.223413,2025-01-08T00:00,in_progress,,0.76,False
+CMP-000123,USR-0005,PE-0135,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 1,17.712873,83.325455,2025-09-25T00:00,in_progress,,0.76,False
+CMP-000124,USR-0006,PE-0143,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.782788,83.381915,2026-08-10T00:00,resolved,,0.94,False
+CMP-000125,USR-0011,CC-0038,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 12,17.779685,83.384888,2026-11-09T00:00,under_review,,0.98,False
+CMP-000126,USR-0009,CC-0078,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 7,17.783043,83.383009,2025-02-25T00:00,in_progress,,0.91,False
+CMP-000127,USR-0001,RD-0028,road_surface_damage,Road surface is cracked and breaking apart.,Rushikonda,Ward 2,17.786769,83.387886,2026-06-03T00:00,resolved,,0.86,False
+CMP-000128,USR-0001,RD-0060,road_surface_damage,Road surface is cracked and breaking apart.,Beach Road,Ward 1,17.713895,83.322093,2026-04-17T00:00,resolved,,0.68,False
+CMP-000129,USR-0016,DR-0123,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 7,17.781074,83.382978,2025-07-13T00:00,resolved,,0.71,False
+CMP-000130,USR-0005,RD-0100,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 11,17.710121,83.318555,2025-08-11T00:00,in_progress,,0.72,False
+CMP-000131,USR-0009,SL-0009,pole_damage,Streetlight pole appears damaged and unstable.,NAD Junction,Ward 4,17.75083,83.227457,2026-11-24T00:00,under_review,,0.73,False
+CMP-000132,USR-0006,RD-0052,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 5,17.767405,83.201874,2026-10-03T00:00,under_review,,0.94,False
+CMP-000133,USR-0015,CC-0126,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.817107,83.35285,2026-01-11T00:00,in_progress,,0.8,False
+CMP-000134,USR-0013,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-01-23T00:00,open,,0.83,False
+CMP-000135,USR-0008,RD-0116,cracked_road,Several cracks are visible along the road.,Madhurawada,Ward 3,17.823141,83.357884,2026-10-27T00:00,under_review,,0.98,False
+CMP-000136,USR-0002,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2025-06-29T00:00,in_progress,,0.75,False
+CMP-000137,USR-0015,CC-0102,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 10,17.762576,83.20445,2026-02-20T00:00,in_progress,,0.79,False
+CMP-000138,USR-0005,CC-0014,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 9,17.748224,83.226085,2025-06-28T00:00,under_review,,0.93,False
+CMP-000139,USR-0004,RD-0116,pothole,A deep pothole is creating a risk for road users.,Madhurawada,Ward 3,17.823141,83.357884,2025-07-15T00:00,in_progress,,0.91,False
+CMP-000140,USR-0014,RD-0140,road_surface_damage,Road surface is cracked and breaking apart.,Beach Road,Ward 6,17.709017,83.325815,2025-11-02T00:00,resolved,,0.8,False
+CMP-000141,USR-0007,CC-0046,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 8,17.822877,83.351567,2025-04-14T00:00,under_review,,0.68,False
+CMP-000142,USR-0003,DR-0083,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 12,17.783365,83.387677,2026-08-05T00:00,open,,0.89,False
+CMP-000143,USR-0013,PT-0093,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 7,17.781797,83.387564,2025-06-21T00:00,in_progress,,0.78,False
+CMP-000144,USR-0011,WP-0098,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 12,17.779306,83.385773,2026-06-18T00:00,in_progress,,0.71,False
+CMP-000145,USR-0002,CC-0038,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 12,17.779685,83.384888,2024-12-10T00:00,under_review,,0.75,False
+CMP-000146,USR-0006,DR-0115,open_drain,"Drain cover is missing, creating a safety hazard.",Beach Road,Ward 11,17.712555,83.320152,2025-03-08T00:00,open,,0.96,True
+CMP-000147,USR-0009,RD-0052,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 5,17.767405,83.201874,2025-03-12T00:00,open,,0.81,False
+CMP-000148,USR-0016,FS-0128,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 12,17.779498,83.387663,2026-12-04T00:00,in_progress,,0.72,True
+CMP-000149,USR-0015,WP-0122,unusual_noise,Water pump is making an unusual grinding noise.,Gopalapatnam,Ward 15,17.764567,83.202273,2025-10-16T00:00,open,,0.85,False
+CMP-000150,USR-0009,WP-0002,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.766892,83.206414,2025-05-28T00:00,in_progress,,0.67,False
+CMP-000151,USR-0012,CC-0038,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 12,17.779685,83.384888,2025-02-09T00:00,open,,0.7,False
+CMP-000152,USR-0003,SL-0009,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 4,17.75083,83.227457,2026-01-04T00:00,duplicate,CMP-000012,0.69,True
+CMP-000153,USR-0010,CC-0046,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 8,17.822877,83.351567,2025-01-20T00:00,in_progress,,0.98,False
+CMP-000154,USR-0003,PT-0149,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 9,17.751578,83.223413,2026-11-03T00:00,resolved,,0.76,False
+CMP-000155,USR-0018,WP-0098,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 12,17.779306,83.385773,2025-09-28T00:00,duplicate,CMP-000094,0.75,False
+CMP-000156,USR-0009,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2024-12-28T00:00,resolved,,0.83,False
+CMP-000157,USR-0007,PE-0135,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 1,17.712873,83.325455,2024-12-27T00:00,open,,0.69,False
+CMP-000158,USR-0010,FS-0136,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 8,17.816217,83.356142,2025-08-01T00:00,under_review,,0.86,False
+CMP-000159,USR-0012,WP-0082,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 5,17.761895,83.20856,2025-06-19T00:00,in_progress,,0.86,False
+CMP-000160,USR-0016,FS-0128,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 12,17.779498,83.387663,2025-03-02T00:00,under_review,,0.92,True
+CMP-000161,USR-0001,RD-0060,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 1,17.713895,83.322093,2026-05-25T00:00,open,,0.66,False
+CMP-000162,USR-0014,PE-0031,unsafe_surface,Park walking surface is uneven and unsafe.,Madhurawada,Ward 8,17.823631,83.358007,2026-05-11T00:00,under_review,,0.67,False
+CMP-000163,USR-0007,WP-0090,low_water_pressure,Water pressure from the public pump is very low.,Beach Road,Ward 1,17.715018,83.325113,2026-11-28T00:00,resolved,,0.74,False
+CMP-000164,USR-0017,WP-0018,water_leakage,Water is leaking around the pump connection.,Rushikonda,Ward 7,17.784505,83.382757,2026-02-05T00:00,resolved,,0.91,False
+CMP-000165,USR-0011,CC-0030,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 1,17.711321,83.320548,2026-01-02T00:00,under_review,,0.9,False
+CMP-000166,USR-0011,FS-0008,fire_alarm_fault,Fire alarm is not functioning during the test.,Rushikonda,Ward 12,17.779818,83.384039,2026-05-25T00:00,resolved,,0.96,False
+CMP-000167,USR-0005,DR-0123,foul_smell,Strong foul smell is coming from the drainage line.,Rushikonda,Ward 7,17.781074,83.382978,2026-11-03T00:00,under_review,,0.7,False
+CMP-000168,USR-0015,CC-0118,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 2,17.779402,83.382994,2025-12-31T00:00,under_review,,0.97,False
+CMP-000169,USR-0011,PE-0015,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.711442,83.323561,2026-02-06T00:00,open,,0.72,False
+CMP-000170,USR-0005,PT-0085,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 11,17.715791,83.319881,2026-10-03T00:00,duplicate,CMP-000121,0.94,False
+CMP-000171,USR-0018,PE-0087,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 10,17.766996,83.208406,2025-03-08T00:00,in_progress,,0.84,False
+CMP-000172,USR-0004,RD-0100,road_surface_damage,Road surface is cracked and breaking apart.,Beach Road,Ward 11,17.710121,83.318555,2025-04-09T00:00,resolved,,0.89,False
+CMP-000173,USR-0014,SL-0081,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 13,17.82193,83.355413,2026-03-06T00:00,open,,0.82,False
+CMP-000174,USR-0010,PT-0061,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 8,17.82375,83.355633,2025-09-03T00:00,in_progress,,0.83,False
+CMP-000175,USR-0002,PT-0045,water_supply_issue,Public toilet has no running water.,Beach Road,Ward 1,17.714263,83.318671,2025-11-21T00:00,in_progress,,0.96,False
+CMP-000176,USR-0017,WP-0114,pump_not_working,Community water pump is not starting.,NAD Junction,Ward 4,17.749316,83.226038,2025-08-02T00:00,in_progress,,0.71,False
+CMP-000177,USR-0005,RD-0124,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 14,17.749877,83.222914,2026-01-08T00:00,open,,0.93,False
+CMP-000178,USR-0007,PT-0133,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 2,17.782487,83.381232,2026-07-27T00:00,open,,0.81,False
+CMP-000179,USR-0010,CC-0134,camera_offline,CCTV camera is not transmitting video.,NAD Junction,Ward 9,17.751793,83.227724,2026-12-05T00:00,open,,0.88,False
+CMP-000180,USR-0002,PE-0023,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 12,17.783312,83.386976,2025-08-18T00:00,open,,0.83,False
+CMP-000181,USR-0010,FS-0080,fire_alarm_fault,Fire alarm is not functioning during the test.,Beach Road,Ward 6,17.711268,83.319247,2025-04-27T00:00,in_progress,,0.76,False
+CMP-000182,USR-0018,WP-0050,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 6,17.711889,83.325111,2026-03-01T00:00,resolved,,0.91,False
+CMP-000183,USR-0006,PE-0031,damaged_bench,A public park bench is damaged.,Madhurawada,Ward 8,17.823631,83.358007,2026-07-10T00:00,resolved,,0.69,False
+CMP-000184,USR-0007,FS-0144,blocked_fire_exit,The fire exit is blocked by stored materials.,NAD Junction,Ward 4,17.751596,83.227135,2026-08-27T00:00,resolved,,0.84,True
+CMP-000185,USR-0010,CC-0070,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 11,17.712266,83.326188,2024-12-18T00:00,in_progress,,0.71,False
+CMP-000186,USR-0018,FS-0080,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 6,17.711268,83.319247,2025-12-28T00:00,under_review,,0.67,True
+CMP-000187,USR-0002,FS-0008,extinguisher_missing,Fire extinguisher is missing from its marked location.,Rushikonda,Ward 12,17.779818,83.384039,2025-01-17T00:00,open,,0.78,False
+CMP-000188,USR-0006,PE-0023,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 12,17.783312,83.386976,2025-11-03T00:00,duplicate,CMP-000180,0.86,False
+CMP-000189,USR-0018,FS-0080,extinguisher_missing,Fire extinguisher is missing from its marked location.,Beach Road,Ward 6,17.711268,83.319247,2026-05-21T00:00,open,,0.98,False
+CMP-000190,USR-0003,FS-0120,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 1,17.713364,83.3258,2026-07-28T00:00,under_review,,0.68,True
+CMP-000191,USR-0015,FS-0080,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 6,17.711268,83.319247,2025-02-18T00:00,under_review,,0.73,True
+CMP-000192,USR-0009,WP-0058,low_water_pressure,Water pressure from the public pump is very low.,Rushikonda,Ward 2,17.780317,83.381017,2025-03-18T00:00,resolved,,0.78,False
+CMP-000193,USR-0016,PT-0085,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 11,17.715791,83.319881,2025-09-01T00:00,open,,0.67,False
+CMP-000194,USR-0015,PT-0029,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 9,17.751454,83.225296,2025-08-06T00:00,in_progress,,0.75,False
+CMP-000195,USR-0004,WP-0090,low_water_pressure,Water pressure from the public pump is very low.,Beach Road,Ward 1,17.715018,83.325113,2025-07-07T00:00,under_review,,0.93,False
+CMP-000196,USR-0003,RD-0028,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.786769,83.387886,2025-05-19T00:00,resolved,,0.83,False
+CMP-000197,USR-0008,PE-0103,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 2,17.783985,83.386307,2025-10-12T00:00,in_progress,,0.84,False
+CMP-000198,USR-0011,RD-0124,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 14,17.749877,83.222914,2026-10-03T00:00,in_progress,,0.93,False
+CMP-000199,USR-0011,PE-0111,damaged_bench,A public park bench is damaged.,Madhurawada,Ward 13,17.818682,83.357547,2025-05-08T00:00,in_progress,,0.71,False
+CMP-000200,USR-0015,RD-0020,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 6,17.70913,83.325505,2026-08-14T00:00,resolved,,0.84,False
+CMP-000201,USR-0013,WP-0114,low_water_pressure,Water pressure from the public pump is very low.,NAD Junction,Ward 4,17.749316,83.226038,2026-01-28T00:00,open,,0.85,False
+CMP-000202,USR-0002,WP-0098,water_leakage,Water is leaking around the pump connection.,Rushikonda,Ward 12,17.779306,83.385773,2025-07-21T00:00,open,,0.72,False
+CMP-000203,USR-0005,RD-0036,pothole,A deep pothole is creating a risk for road users.,Madhurawada,Ward 13,17.823433,83.35803,2026-07-12T00:00,under_review,,0.83,False
+CMP-000204,USR-0007,RD-0100,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 11,17.710121,83.318555,2026-05-23T00:00,resolved,,0.75,False
+CMP-000205,USR-0003,CC-0078,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 7,17.783043,83.383009,2025-12-22T00:00,open,,0.86,False
+CMP-000206,USR-0010,DR-0131,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822828,83.358627,2026-08-01T00:00,open,,0.78,False
+CMP-000207,USR-0018,PT-0141,water_supply_issue,Public toilet has no running water.,Madhurawada,Ward 13,17.82225,83.356214,2026-12-09T00:00,resolved,,0.69,False
+CMP-000208,USR-0014,SL-0073,light_not_working,Streetlight is not turning on after sunset.,Rushikonda,Ward 2,17.782505,83.385346,2026-04-13T00:00,under_review,,0.86,False
+CMP-000209,USR-0014,WP-0098,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 12,17.779306,83.385773,2025-11-14T00:00,in_progress,,0.88,False
+CMP-000210,USR-0018,WP-0122,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.764567,83.202273,2026-05-31T00:00,under_review,,0.94,False
+CMP-000211,USR-0010,PT-0093,cleanliness_issue,Public toilet requires cleaning and maintenance.,Rushikonda,Ward 7,17.781797,83.387564,2026-07-05T00:00,in_progress,,0.7,False
+CMP-000212,USR-0016,DR-0019,blocked_drain,Drain is blocked and wastewater is not flowing.,NAD Junction,Ward 14,17.747832,83.221257,2026-07-15T00:00,under_review,,0.98,False
+CMP-000213,USR-0014,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2026-07-22T00:00,under_review,,0.95,False
+CMP-000214,USR-0015,PT-0109,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 14,17.749534,83.226405,2026-06-08T00:00,under_review,,0.84,False
+CMP-000215,USR-0008,RD-0116,cracked_road,Several cracks are visible along the road.,Madhurawada,Ward 3,17.823141,83.357884,2025-12-11T00:00,in_progress,,0.79,False
+CMP-000216,USR-0017,WP-0002,unusual_noise,Water pump is making an unusual grinding noise.,Gopalapatnam,Ward 15,17.766892,83.206414,2026-04-11T00:00,resolved,,0.79,False
+CMP-000217,USR-0002,RD-0140,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 6,17.709017,83.325815,2026-11-05T00:00,under_review,,0.89,False
+CMP-000218,USR-0003,PT-0029,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751454,83.225296,2025-08-03T00:00,in_progress,,0.9,False
+CMP-000219,USR-0017,PE-0135,damaged_bench,A public park bench is damaged.,Beach Road,Ward 1,17.712873,83.325455,2025-08-20T00:00,open,,0.83,False
+CMP-000220,USR-0003,PE-0023,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.783312,83.386976,2025-08-13T00:00,resolved,,0.86,False
+CMP-000221,USR-0016,FS-0088,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 2,17.78681,83.387486,2026-11-28T00:00,under_review,,0.82,True
+CMP-000222,USR-0012,SL-0121,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Madhurawada,Ward 8,17.82252,83.358136,2025-10-04T00:00,resolved,,0.75,True
+CMP-000223,USR-0009,WP-0010,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 11,17.709599,83.325578,2025-05-11T00:00,open,,0.86,False
+CMP-000224,USR-0002,PT-0149,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751578,83.223413,2025-05-02T00:00,resolved,,0.93,False
+CMP-000225,USR-0003,PE-0007,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 5,17.763722,83.202244,2025-07-31T00:00,in_progress,,0.82,False
+CMP-000226,USR-0009,FS-0072,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 10,17.768047,83.208034,2026-07-27T00:00,resolved,,0.94,False
+CMP-000227,USR-0006,RD-0004,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 14,17.750043,83.221212,2025-03-31T00:00,in_progress,,0.87,False
+CMP-000228,USR-0008,PE-0095,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 6,17.716335,83.320433,2026-03-17T00:00,under_review,,0.71,False
+CMP-000229,USR-0003,FS-0136,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 8,17.816217,83.356142,2025-12-23T00:00,in_progress,,0.85,False
+CMP-000230,USR-0013,FS-0040,extinguisher_missing,Fire extinguisher is missing from its marked location.,Beach Road,Ward 11,17.709921,83.322421,2025-10-13T00:00,in_progress,,0.87,False
+CMP-000231,USR-0012,DR-0043,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.782612,83.382983,2025-04-27T00:00,open,,0.87,False
+CMP-000232,USR-0015,CC-0030,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 1,17.711321,83.320548,2026-06-21T00:00,under_review,,0.81,False
+CMP-000233,USR-0013,WP-0122,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.764567,83.202273,2025-11-16T00:00,under_review,,0.74,False
+CMP-000234,USR-0010,FS-0136,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816217,83.356142,2026-11-27T00:00,duplicate,CMP-000115,0.78,False
+CMP-000235,USR-0018,SL-0081,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 13,17.82193,83.355413,2026-09-01T00:00,resolved,,0.98,False
+CMP-000236,USR-0009,PE-0111,unsafe_surface,Park walking surface is uneven and unsafe.,Madhurawada,Ward 13,17.818682,83.357547,2025-02-10T00:00,resolved,,0.74,False
+CMP-000237,USR-0013,WP-0026,water_leakage,Water is leaking around the pump connection.,Madhurawada,Ward 3,17.82102,83.357337,2025-02-07T00:00,under_review,,0.91,False
+CMP-000238,USR-0007,CC-0062,damaged_camera,CCTV housing appears damaged.,Gopalapatnam,Ward 15,17.761457,83.205673,2025-01-20T00:00,resolved,,0.88,False
+CMP-000239,USR-0001,PE-0047,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 15,17.764883,83.205314,2025-05-28T00:00,open,,0.93,False
+CMP-000240,USR-0017,RD-0004,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 14,17.750043,83.221212,2026-08-31T00:00,open,,0.88,False
+CMP-000241,USR-0009,WP-0090,low_water_pressure,Water pressure from the public pump is very low.,Beach Road,Ward 1,17.715018,83.325113,2026-02-22T00:00,in_progress,,0.66,False
+CMP-000242,USR-0007,FS-0024,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 4,17.749195,83.222755,2025-04-10T00:00,open,,0.89,False
+CMP-000243,USR-0005,PE-0031,broken_play_equipment,Children's play equipment is broken.,Madhurawada,Ward 8,17.823631,83.358007,2025-03-30T00:00,under_review,,0.87,False
+CMP-000244,USR-0006,SL-0145,flickering_light,Streetlight flickers repeatedly during the evening.,Beach Road,Ward 11,17.71631,83.323947,2026-08-18T00:00,resolved,,0.75,False
+CMP-000245,USR-0014,RD-0020,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 6,17.70913,83.325505,2026-03-01T00:00,resolved,,0.74,False
+CMP-000246,USR-0013,DR-0019,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 14,17.747832,83.221257,2026-10-07T00:00,under_review,,0.76,True
+CMP-000247,USR-0006,FS-0016,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816571,83.35608,2026-03-13T00:00,duplicate,CMP-000110,0.67,False
+CMP-000248,USR-0016,RD-0052,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 5,17.767405,83.201874,2026-06-10T00:00,open,,0.7,False
+CMP-000249,USR-0004,PE-0111,broken_play_equipment,Children's play equipment is broken.,Madhurawada,Ward 13,17.818682,83.357547,2025-03-21T00:00,under_review,,0.89,False
+CMP-000250,USR-0003,DR-0027,blocked_drain,Drain is blocked and wastewater is not flowing.,Gopalapatnam,Ward 10,17.764078,83.205767,2026-09-26T00:00,resolved,,0.91,False
+CMP-000251,USR-0001,PT-0005,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.714211,83.321556,2026-07-10T00:00,open,,0.88,False
+CMP-000252,USR-0011,PT-0069,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 4,17.749658,83.228432,2024-12-23T00:00,under_review,,0.85,False
+CMP-000253,USR-0014,RD-0132,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 10,17.767399,83.208182,2025-08-07T00:00,under_review,,0.94,False
+CMP-000254,USR-0013,WP-0018,low_water_pressure,Water pressure from the public pump is very low.,Rushikonda,Ward 7,17.784505,83.382757,2026-12-06T00:00,under_review,,0.69,False
+CMP-000255,USR-0010,WP-0138,water_leakage,Water is leaking around the pump connection.,Rushikonda,Ward 7,17.781615,83.38709,2026-01-02T00:00,under_review,,0.67,False
+CMP-000256,USR-0011,FS-0024,extinguisher_missing,Fire extinguisher is missing from its marked location.,NAD Junction,Ward 4,17.749195,83.222755,2025-06-10T00:00,open,,0.94,False
+CMP-000257,USR-0018,DR-0075,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 1,17.709429,83.325225,2026-06-12T00:00,open,,0.98,False
+CMP-000258,USR-0013,SL-0049,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 14,17.747523,83.221775,2024-12-27T00:00,open,,0.86,True
+CMP-000259,USR-0015,RD-0092,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 15,17.767869,83.202779,2026-09-14T00:00,in_progress,,0.7,False
+CMP-000260,USR-0008,WP-0050,pump_not_working,Community water pump is not starting.,Beach Road,Ward 6,17.711889,83.325111,2025-04-11T00:00,under_review,,0.78,False
+CMP-000261,USR-0018,DR-0139,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 14,17.748018,83.221655,2025-07-16T00:00,under_review,,0.98,True
+CMP-000262,USR-0002,PT-0005,water_supply_issue,Public toilet has no running water.,Beach Road,Ward 6,17.714211,83.321556,2025-12-27T00:00,resolved,,0.92,False
+CMP-000263,USR-0007,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-08-10T00:00,under_review,,0.97,False
+CMP-000264,USR-0008,WP-0138,low_water_pressure,Water pressure from the public pump is very low.,Rushikonda,Ward 7,17.781615,83.38709,2025-04-25T00:00,open,,0.66,False
+CMP-000265,USR-0001,PT-0037,cleanliness_issue,Public toilet requires cleaning and maintenance.,Gopalapatnam,Ward 5,17.762916,83.202927,2025-02-08T00:00,under_review,,0.96,False
+CMP-000266,USR-0005,RD-0012,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 10,17.762538,83.201556,2024-12-21T00:00,open,,0.71,False
+CMP-000267,USR-0015,PT-0013,cleanliness_issue,Public toilet requires cleaning and maintenance.,Rushikonda,Ward 2,17.786882,83.387843,2026-09-01T00:00,in_progress,,0.93,False
+CMP-000268,USR-0016,SL-0017,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 15,17.762307,83.204036,2026-08-15T00:00,in_progress,,0.67,False
+CMP-000269,USR-0013,RD-0052,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 5,17.767405,83.201874,2025-12-29T00:00,resolved,,0.69,False
+CMP-000270,USR-0007,RD-0148,road_surface_damage,Road surface is cracked and breaking apart.,Rushikonda,Ward 2,17.779608,83.386525,2026-01-14T00:00,open,,0.85,False
+CMP-000271,USR-0009,CC-0086,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 3,17.818829,83.355479,2026-08-08T00:00,in_progress,,0.91,False
+CMP-000272,USR-0006,RD-0044,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 9,17.750706,83.222841,2025-05-22T00:00,under_review,,0.73,False
+CMP-000273,USR-0004,PT-0149,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751578,83.223413,2026-07-26T00:00,under_review,,0.91,False
+CMP-000274,USR-0001,PT-0005,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.714211,83.321556,2026-09-18T00:00,open,,0.71,False
+CMP-000275,USR-0010,PE-0023,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.783312,83.386976,2025-02-10T00:00,under_review,,0.89,False
+CMP-000276,USR-0005,WP-0122,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.764567,83.202273,2026-05-12T00:00,resolved,,0.83,False
+CMP-000277,USR-0002,WP-0106,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 8,17.821419,83.358222,2026-06-14T00:00,in_progress,,0.89,False
+CMP-000278,USR-0012,PE-0023,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.783312,83.386976,2026-02-04T00:00,duplicate,CMP-000275,0.65,False
+CMP-000279,USR-0017,PT-0061,water_supply_issue,Public toilet has no running water.,Madhurawada,Ward 8,17.82375,83.355633,2026-08-11T00:00,open,,0.86,False
+CMP-000280,USR-0007,DR-0139,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 14,17.748018,83.221655,2025-08-21T00:00,resolved,,0.67,False
+CMP-000281,USR-0016,PT-0029,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751454,83.225296,2025-01-07T00:00,under_review,,0.71,False
+CMP-000282,USR-0012,RD-0012,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.762538,83.201556,2025-02-17T00:00,resolved,,0.72,False
+CMP-000283,USR-0015,SL-0065,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Beach Road,Ward 6,17.709559,83.325322,2025-03-18T00:00,open,,0.69,True
+CMP-000284,USR-0006,CC-0014,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 9,17.748224,83.226085,2026-06-12T00:00,open,,0.81,False
+CMP-000285,USR-0015,CC-0030,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 1,17.711321,83.320548,2026-04-13T00:00,resolved,,0.79,False
+CMP-000286,USR-0011,RD-0084,road_surface_damage,Road surface is cracked and breaking apart.,NAD Junction,Ward 4,17.749438,83.221335,2026-08-19T00:00,in_progress,,0.68,False
+CMP-000287,USR-0008,WP-0106,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 8,17.821419,83.358222,2025-11-20T00:00,open,,0.81,False
+CMP-000288,USR-0005,PT-0125,water_supply_issue,Public toilet has no running water.,Beach Road,Ward 6,17.710476,83.320887,2025-09-19T00:00,in_progress,,0.97,False
+CMP-000289,USR-0012,PT-0117,water_supply_issue,Public toilet has no running water.,Gopalapatnam,Ward 10,17.762751,83.207433,2025-11-08T00:00,in_progress,,0.81,False
+CMP-000290,USR-0007,WP-0050,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 6,17.711889,83.325111,2026-03-08T00:00,duplicate,CMP-000182,0.69,False
+CMP-000291,USR-0005,WP-0146,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 3,17.823718,83.351865,2026-02-25T00:00,open,,0.94,False
+CMP-000292,USR-0011,CC-0118,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 2,17.779402,83.382994,2026-06-17T00:00,in_progress,,0.95,False
+CMP-000293,USR-0018,SL-0041,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 3,17.823431,83.357042,2025-04-27T00:00,in_progress,,0.68,False
+CMP-000294,USR-0016,CC-0134,poor_video_quality,CCTV footage is blurry and difficult to review.,NAD Junction,Ward 9,17.751793,83.227724,2026-05-02T00:00,under_review,,0.74,False
+CMP-000295,USR-0008,CC-0110,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 6,17.713871,83.32047,2026-04-01T00:00,resolved,,0.8,False
+CMP-000296,USR-0001,SL-0057,flickering_light,Streetlight flickers repeatedly during the evening.,Gopalapatnam,Ward 10,17.764251,83.204851,2025-05-01T00:00,under_review,,0.98,False
+CMP-000297,USR-0002,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2025-07-11T00:00,under_review,,0.83,False
+CMP-000298,USR-0016,DR-0123,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 7,17.781074,83.382978,2025-09-02T00:00,in_progress,,0.68,False
+CMP-000299,USR-0005,RD-0004,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 14,17.750043,83.221212,2026-04-30T00:00,resolved,,0.75,False
+CMP-000300,USR-0010,FS-0024,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 4,17.749195,83.222755,2025-08-05T00:00,in_progress,,0.89,False
+CMP-000301,USR-0015,DR-0147,blocked_drain,Drain is blocked and wastewater is not flowing.,Gopalapatnam,Ward 10,17.765606,83.208264,2025-08-31T00:00,in_progress,,0.95,False
+CMP-000302,USR-0015,FS-0104,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 9,17.750057,83.226335,2025-11-25T00:00,open,,0.94,False
+CMP-000303,USR-0011,DR-0019,foul_smell,Strong foul smell is coming from the drainage line.,NAD Junction,Ward 14,17.747832,83.221257,2025-01-01T00:00,open,,0.75,False
+CMP-000304,USR-0018,CC-0070,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 11,17.712266,83.326188,2025-03-22T00:00,in_progress,,0.92,False
+CMP-000305,USR-0002,PT-0021,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 13,17.817701,83.354994,2025-12-31T00:00,resolved,,0.95,False
+CMP-000306,USR-0015,PT-0029,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 9,17.751454,83.225296,2025-11-30T00:00,open,,0.77,False
+CMP-000307,USR-0003,PT-0045,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 1,17.714263,83.318671,2025-05-16T00:00,in_progress,,0.7,False
+CMP-000308,USR-0004,CC-0086,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 3,17.818829,83.355479,2025-06-05T00:00,duplicate,CMP-000271,0.9,False
+CMP-000309,USR-0008,PT-0149,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751578,83.223413,2026-05-09T00:00,resolved,,0.77,False
+CMP-000310,USR-0014,PT-0069,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 4,17.749658,83.228432,2025-01-12T00:00,resolved,,0.67,False
+CMP-000311,USR-0016,FS-0096,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 13,17.821436,83.357749,2025-09-02T00:00,open,,0.81,False
+CMP-000312,USR-0012,SL-0137,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 15,17.762454,83.203081,2025-09-03T00:00,open,,0.71,True
+CMP-000313,USR-0013,CC-0118,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 2,17.779402,83.382994,2026-09-18T00:00,in_progress,,0.75,False
+CMP-000314,USR-0009,RD-0020,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 6,17.70913,83.325505,2026-06-24T00:00,open,,0.89,False
+CMP-000315,USR-0017,FS-0128,fire_alarm_fault,Fire alarm is not functioning during the test.,Rushikonda,Ward 12,17.779498,83.387663,2026-05-14T00:00,open,,0.75,False
+CMP-000316,USR-0012,DR-0139,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 14,17.748018,83.221655,2025-08-11T00:00,under_review,,0.8,False
+CMP-000317,USR-0003,CC-0006,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 13,17.822475,83.351052,2026-05-30T00:00,open,,0.95,False
+CMP-000318,USR-0011,RD-0060,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 1,17.713895,83.322093,2025-10-14T00:00,resolved,,0.82,False
+CMP-000319,USR-0015,FS-0136,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 8,17.816217,83.356142,2025-09-10T00:00,resolved,,0.84,True
+CMP-000320,USR-0008,PE-0079,broken_play_equipment,Children's play equipment is broken.,NAD Junction,Ward 14,17.746738,83.224389,2026-03-18T00:00,under_review,,0.78,False
+CMP-000321,USR-0012,WP-0074,pump_not_working,Community water pump is not starting.,NAD Junction,Ward 9,17.750232,83.226343,2026-07-11T00:00,resolved,,0.81,False
+CMP-000322,USR-0018,DR-0043,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.782612,83.382983,2024-12-11T00:00,duplicate,CMP-000081,0.71,False
+CMP-000323,USR-0005,PT-0045,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 1,17.714263,83.318671,2024-12-30T00:00,in_progress,,0.73,False
+CMP-000324,USR-0005,DR-0011,open_drain,"Drain cover is missing, creating a safety hazard.",Madhurawada,Ward 3,17.822635,83.355948,2025-04-30T00:00,under_review,,0.74,True
+CMP-000325,USR-0002,FS-0048,fire_alarm_fault,Fire alarm is not functioning during the test.,Rushikonda,Ward 7,17.78361,83.382944,2025-05-13T00:00,resolved,,0.98,False
+CMP-000326,USR-0018,CC-0038,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 12,17.779685,83.384888,2025-09-06T00:00,in_progress,,0.83,False
+CMP-000327,USR-0016,FS-0032,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 15,17.767096,83.205061,2025-10-21T00:00,in_progress,,0.97,False
+CMP-000328,USR-0018,WP-0082,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 5,17.761895,83.20856,2026-12-05T00:00,resolved,,0.87,False
+CMP-000329,USR-0005,RD-0076,cracked_road,Several cracks are visible along the road.,Madhurawada,Ward 8,17.821939,83.352244,2026-02-16T00:00,under_review,,0.77,False
+CMP-000330,USR-0002,PT-0029,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751454,83.225296,2025-08-06T00:00,in_progress,,0.88,False
+CMP-000331,USR-0013,CC-0030,poor_video_quality,CCTV footage is blurry and difficult to review.,Beach Road,Ward 1,17.711321,83.320548,2026-11-14T00:00,in_progress,,0.8,False
+CMP-000332,USR-0007,FS-0024,extinguisher_missing,Fire extinguisher is missing from its marked location.,NAD Junction,Ward 4,17.749195,83.222755,2026-10-14T00:00,in_progress,,0.92,False
+CMP-000333,USR-0003,FS-0072,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 10,17.768047,83.208034,2026-11-16T00:00,under_review,,0.88,False
+CMP-000334,USR-0007,PE-0023,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.783312,83.386976,2025-11-01T00:00,under_review,,0.76,False
+CMP-000335,USR-0012,DR-0131,blocked_drain,Drain is blocked and wastewater is not flowing.,Madhurawada,Ward 3,17.822828,83.358627,2025-01-26T00:00,under_review,,0.7,False
+CMP-000336,USR-0012,CC-0110,poor_video_quality,CCTV footage is blurry and difficult to review.,Beach Road,Ward 6,17.713871,83.32047,2025-11-09T00:00,open,,0.75,False
+CMP-000337,USR-0018,WP-0090,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 1,17.715018,83.325113,2025-09-09T00:00,open,,0.72,False
+CMP-000338,USR-0010,WP-0114,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 4,17.749316,83.226038,2025-09-12T00:00,in_progress,,0.92,False
+CMP-000339,USR-0005,PT-0109,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 14,17.749534,83.226405,2025-10-11T00:00,open,,0.7,False
+CMP-000340,USR-0011,CC-0078,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 7,17.783043,83.383009,2025-06-20T00:00,open,,0.97,False
+CMP-000341,USR-0014,SL-0097,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 5,17.761923,83.208763,2026-12-03T00:00,resolved,,0.79,False
+CMP-000342,USR-0005,PE-0143,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 12,17.782788,83.381915,2024-12-12T00:00,in_progress,,0.71,False
+CMP-000343,USR-0016,WP-0098,water_leakage,Water is leaking around the pump connection.,Rushikonda,Ward 12,17.779306,83.385773,2025-05-21T00:00,open,,0.93,False
+CMP-000344,USR-0016,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2026-02-01T00:00,under_review,,0.73,False
+CMP-000345,USR-0010,SL-0001,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 8,17.816891,83.356932,2026-03-16T00:00,duplicate,CMP-000001,0.69,False
+CMP-000346,USR-0016,WP-0074,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 9,17.750232,83.226343,2026-06-09T00:00,in_progress,,0.66,False
+CMP-000347,USR-0012,PE-0071,damaged_bench,A public park bench is damaged.,Madhurawada,Ward 3,17.820301,83.355047,2026-10-02T00:00,under_review,,0.84,False
+CMP-000348,USR-0004,DR-0067,foul_smell,Strong foul smell is coming from the drainage line.,Gopalapatnam,Ward 5,17.765182,83.208478,2024-12-29T00:00,resolved,,0.82,False
+CMP-000349,USR-0006,RD-0148,pothole,A deep pothole is creating a risk for road users.,Rushikonda,Ward 2,17.779608,83.386525,2026-03-19T00:00,open,,0.7,False
+CMP-000350,USR-0012,PE-0119,unsafe_surface,Park walking surface is uneven and unsafe.,NAD Junction,Ward 9,17.747067,83.224717,2026-07-24T00:00,in_progress,,0.67,False
+CMP-000351,USR-0012,PT-0093,cleanliness_issue,Public toilet requires cleaning and maintenance.,Rushikonda,Ward 7,17.781797,83.387564,2025-02-26T00:00,open,,0.75,False
+CMP-000352,USR-0017,FS-0136,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 8,17.816217,83.356142,2026-09-22T00:00,in_progress,,0.91,True
+CMP-000353,USR-0006,PE-0047,broken_play_equipment,Children's play equipment is broken.,Gopalapatnam,Ward 15,17.764883,83.205314,2025-04-05T00:00,resolved,,0.95,False
+CMP-000354,USR-0012,CC-0078,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 7,17.783043,83.383009,2025-01-07T00:00,open,,0.83,False
+CMP-000355,USR-0005,DR-0091,waterlogging,Water is collecting on the road after rainfall.,Madhurawada,Ward 8,17.817274,83.35661,2026-11-26T00:00,resolved,,0.78,False
+CMP-000356,USR-0006,PT-0125,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.710476,83.320887,2025-12-26T00:00,open,,0.72,False
+CMP-000357,USR-0018,SL-0129,flickering_light,Streetlight flickers repeatedly during the evening.,NAD Junction,Ward 4,17.753568,83.221156,2026-05-31T00:00,open,,0.79,False
+CMP-000358,USR-0001,RD-0020,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 6,17.70913,83.325505,2026-07-28T00:00,under_review,,0.77,False
+CMP-000359,USR-0017,PT-0093,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 7,17.781797,83.387564,2025-09-13T00:00,resolved,,0.71,False
+CMP-000360,USR-0008,CC-0078,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 7,17.783043,83.383009,2026-08-10T00:00,in_progress,,0.94,False
+CMP-000361,USR-0010,PT-0037,broken_fixture,A fixture inside the public toilet is broken.,Gopalapatnam,Ward 5,17.762916,83.202927,2026-04-21T00:00,in_progress,,0.72,False
+CMP-000362,USR-0004,PT-0021,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 13,17.817701,83.354994,2025-01-01T00:00,open,,0.66,False
+CMP-000363,USR-0007,RD-0124,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 14,17.749877,83.222914,2026-10-27T00:00,open,,0.66,False
+CMP-000364,USR-0004,RD-0132,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.767399,83.208182,2025-08-16T00:00,resolved,,0.66,False
+CMP-000365,USR-0004,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2026-11-29T00:00,open,,0.96,False
+CMP-000366,USR-0006,PT-0053,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 12,17.782589,83.384375,2026-05-19T00:00,resolved,,0.66,False
+CMP-000367,USR-0012,CC-0038,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 12,17.779685,83.384888,2026-02-28T00:00,resolved,,0.7,False
+CMP-000368,USR-0003,SL-0129,flickering_light,Streetlight flickers repeatedly during the evening.,NAD Junction,Ward 4,17.753568,83.221156,2025-07-10T00:00,open,,0.93,False
+CMP-000369,USR-0010,RD-0004,road_surface_damage,Road surface is cracked and breaking apart.,NAD Junction,Ward 14,17.750043,83.221212,2026-05-27T00:00,in_progress,,0.96,False
+CMP-000370,USR-0007,WP-0138,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 7,17.781615,83.38709,2026-08-30T00:00,under_review,,0.77,False
+CMP-000371,USR-0004,FS-0048,extinguisher_missing,Fire extinguisher is missing from its marked location.,Rushikonda,Ward 7,17.78361,83.382944,2025-01-19T00:00,in_progress,,0.93,False
+CMP-000372,USR-0017,WP-0098,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 12,17.779306,83.385773,2026-05-04T00:00,in_progress,,0.79,False
+CMP-000373,USR-0004,SL-0081,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 13,17.82193,83.355413,2025-08-19T00:00,duplicate,CMP-000235,0.82,False
+CMP-000374,USR-0018,PT-0093,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 7,17.781797,83.387564,2026-02-17T00:00,open,,0.68,False
+CMP-000375,USR-0010,PE-0127,broken_play_equipment,Children's play equipment is broken.,Gopalapatnam,Ward 5,17.761514,83.204261,2025-11-10T00:00,under_review,,0.85,False
+CMP-000376,USR-0008,FS-0080,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 6,17.711268,83.319247,2025-09-11T00:00,duplicate,CMP-000186,0.75,True
+CMP-000377,USR-0016,CC-0110,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 6,17.713871,83.32047,2026-09-29T00:00,resolved,,0.71,False
+CMP-000378,USR-0013,CC-0126,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.817107,83.35285,2026-08-24T00:00,under_review,,0.83,False
+CMP-000379,USR-0013,CC-0022,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.764671,83.203119,2026-07-16T00:00,under_review,,0.89,False
+CMP-000380,USR-0012,DR-0027,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.764078,83.205767,2026-10-04T00:00,in_progress,,0.77,False
+CMP-000381,USR-0014,FS-0104,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 9,17.750057,83.226335,2026-04-15T00:00,under_review,,0.74,False
+CMP-000382,USR-0013,PT-0149,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751578,83.223413,2026-03-05T00:00,duplicate,CMP-000122,0.81,False
+CMP-000383,USR-0009,FS-0104,extinguisher_missing,Fire extinguisher is missing from its marked location.,NAD Junction,Ward 9,17.750057,83.226335,2025-07-04T00:00,in_progress,,0.91,False
+CMP-000384,USR-0016,RD-0028,pothole,A deep pothole is creating a risk for road users.,Rushikonda,Ward 2,17.786769,83.387886,2026-03-28T00:00,under_review,,0.73,False
+CMP-000385,USR-0002,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2026-08-30T00:00,open,,0.82,False
+CMP-000386,USR-0011,PE-0007,broken_play_equipment,Children's play equipment is broken.,Gopalapatnam,Ward 5,17.763722,83.202244,2025-11-13T00:00,in_progress,,0.75,False
+CMP-000387,USR-0017,SL-0025,light_not_working,Streetlight is not turning on after sunset.,Beach Road,Ward 11,17.712548,83.324246,2025-02-01T00:00,under_review,,0.92,False
+CMP-000388,USR-0016,RD-0052,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 5,17.767405,83.201874,2025-01-31T00:00,under_review,,0.82,False
+CMP-000389,USR-0018,DR-0139,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 14,17.748018,83.221655,2025-06-04T00:00,open,,0.97,True
+CMP-000390,USR-0013,SL-0009,pole_damage,Streetlight pole appears damaged and unstable.,NAD Junction,Ward 4,17.75083,83.227457,2026-08-10T00:00,under_review,,0.76,False
+CMP-000391,USR-0002,SL-0097,pole_damage,Streetlight pole appears damaged and unstable.,Gopalapatnam,Ward 5,17.761923,83.208763,2025-08-26T00:00,open,,0.71,False
+CMP-000392,USR-0016,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2026-06-24T00:00,under_review,,0.7,False
+CMP-000393,USR-0016,RD-0100,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 11,17.710121,83.318555,2026-08-19T00:00,under_review,,0.81,False
+CMP-000394,USR-0009,SL-0041,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 3,17.823431,83.357042,2025-11-04T00:00,under_review,,0.85,False
+CMP-000395,USR-0011,SL-0097,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 5,17.761923,83.208763,2026-02-21T00:00,open,,0.66,True
+CMP-000396,USR-0012,RD-0012,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 10,17.762538,83.201556,2025-11-29T00:00,open,,0.91,False
+CMP-000397,USR-0014,FS-0088,extinguisher_missing,Fire extinguisher is missing from its marked location.,Rushikonda,Ward 2,17.78681,83.387486,2026-09-01T00:00,resolved,,0.99,False
+CMP-000398,USR-0008,WP-0106,water_leakage,Water is leaking around the pump connection.,Madhurawada,Ward 8,17.821419,83.358222,2026-10-13T00:00,in_progress,,0.73,False
+CMP-000399,USR-0003,FS-0080,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 6,17.711268,83.319247,2026-09-14T00:00,resolved,,0.69,True
+CMP-000400,USR-0011,RD-0044,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 9,17.750706,83.222841,2025-06-06T00:00,open,,0.81,False
+CMP-000401,USR-0014,PT-0109,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 14,17.749534,83.226405,2025-06-30T00:00,resolved,,0.66,False
+CMP-000402,USR-0013,SL-0121,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 8,17.82252,83.358136,2026-01-19T00:00,under_review,,0.76,False
+CMP-000403,USR-0007,WP-0026,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.82102,83.357337,2026-08-29T00:00,duplicate,CMP-000031,0.82,False
+CMP-000404,USR-0010,PE-0087,broken_play_equipment,Children's play equipment is broken.,Gopalapatnam,Ward 10,17.766996,83.208406,2025-03-20T00:00,resolved,,0.98,False
+CMP-000405,USR-0003,RD-0052,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 5,17.767405,83.201874,2025-02-27T00:00,in_progress,,0.75,False
+CMP-000406,USR-0013,PT-0013,cleanliness_issue,Public toilet requires cleaning and maintenance.,Rushikonda,Ward 2,17.786882,83.387843,2025-05-01T00:00,in_progress,,0.86,False
+CMP-000407,USR-0004,FS-0024,blocked_fire_exit,The fire exit is blocked by stored materials.,NAD Junction,Ward 4,17.749195,83.222755,2025-04-26T00:00,resolved,,0.74,True
+CMP-000408,USR-0007,WP-0146,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.823718,83.351865,2025-09-28T00:00,resolved,,0.92,False
+CMP-000409,USR-0014,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2026-02-05T00:00,resolved,,0.72,False
+CMP-000410,USR-0017,PE-0103,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 2,17.783985,83.386307,2025-03-10T00:00,under_review,,0.88,False
+CMP-000411,USR-0017,PT-0141,water_supply_issue,Public toilet has no running water.,Madhurawada,Ward 13,17.82225,83.356214,2026-11-20T00:00,in_progress,,0.85,False
+CMP-000412,USR-0009,PE-0055,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 11,17.709383,83.323417,2025-08-18T00:00,under_review,,0.97,False
+CMP-000413,USR-0012,FS-0016,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 8,17.816571,83.35608,2026-05-18T00:00,under_review,,0.7,True
+CMP-000414,USR-0010,PE-0039,unsafe_surface,Park walking surface is uneven and unsafe.,NAD Junction,Ward 4,17.752127,83.222027,2025-01-07T00:00,under_review,,0.79,False
+CMP-000415,USR-0009,SL-0017,flickering_light,Streetlight flickers repeatedly during the evening.,Gopalapatnam,Ward 15,17.762307,83.204036,2025-10-13T00:00,resolved,,0.87,False
+CMP-000416,USR-0008,WP-0066,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 13,17.816318,83.351656,2025-10-20T00:00,open,,0.7,False
+CMP-000417,USR-0015,FS-0008,fire_alarm_fault,Fire alarm is not functioning during the test.,Rushikonda,Ward 12,17.779818,83.384039,2026-01-26T00:00,under_review,,0.84,False
+CMP-000418,USR-0002,FS-0112,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 5,17.762797,83.202593,2025-02-15T00:00,in_progress,,0.7,False
+CMP-000419,USR-0009,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2026-03-20T00:00,in_progress,,0.87,False
+CMP-000420,USR-0002,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-11-19T00:00,open,,0.76,False
+CMP-000421,USR-0012,PT-0077,water_supply_issue,Public toilet has no running water.,Gopalapatnam,Ward 15,17.766741,83.202629,2025-10-19T00:00,open,,0.78,False
+CMP-000422,USR-0017,RD-0036,road_surface_damage,Road surface is cracked and breaking apart.,Madhurawada,Ward 13,17.823433,83.35803,2026-08-17T00:00,open,,0.83,False
+CMP-000423,USR-0016,PT-0149,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751578,83.223413,2026-03-27T00:00,duplicate,CMP-000309,0.73,False
+CMP-000424,USR-0013,FS-0032,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 15,17.767096,83.205061,2026-01-06T00:00,in_progress,,0.97,False
+CMP-000425,USR-0006,FS-0056,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 3,17.823752,83.358411,2026-08-22T00:00,in_progress,,0.98,False
+CMP-000426,USR-0002,SL-0113,pole_damage,Streetlight pole appears damaged and unstable.,Rushikonda,Ward 12,17.786871,83.38589,2026-03-24T00:00,under_review,,0.83,False
+CMP-000427,USR-0014,PT-0029,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 9,17.751454,83.225296,2025-05-30T00:00,under_review,,0.88,False
+CMP-000428,USR-0016,FS-0072,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 10,17.768047,83.208034,2025-12-03T00:00,duplicate,CMP-000333,0.93,False
+CMP-000429,USR-0002,CC-0006,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.822475,83.351052,2025-03-29T00:00,open,,0.88,False
+CMP-000430,USR-0013,CC-0062,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 15,17.761457,83.205673,2025-05-23T00:00,resolved,,0.87,False
+CMP-000431,USR-0018,PT-0093,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 7,17.781797,83.387564,2026-08-07T00:00,in_progress,,0.94,False
+CMP-000432,USR-0009,RD-0100,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 11,17.710121,83.318555,2025-11-02T00:00,resolved,,0.68,False
+CMP-000433,USR-0006,PT-0061,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 8,17.82375,83.355633,2026-05-08T00:00,under_review,,0.86,False
+CMP-000434,USR-0003,SL-0105,light_not_working,Streetlight is not turning on after sunset.,Beach Road,Ward 1,17.713035,83.319735,2026-03-04T00:00,under_review,,0.81,False
+CMP-000435,USR-0004,WP-0106,water_leakage,Water is leaking around the pump connection.,Madhurawada,Ward 8,17.821419,83.358222,2025-10-03T00:00,duplicate,CMP-000398,0.89,False
+CMP-000436,USR-0014,WP-0130,pump_not_working,Community water pump is not starting.,Beach Road,Ward 11,17.711643,83.318247,2025-12-14T00:00,resolved,,0.8,False
+CMP-000437,USR-0006,FS-0008,fire_alarm_fault,Fire alarm is not functioning during the test.,Rushikonda,Ward 12,17.779818,83.384039,2025-02-21T00:00,under_review,,0.92,False
+CMP-000438,USR-0007,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2025-10-25T00:00,resolved,,0.76,False
+CMP-000439,USR-0008,CC-0022,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.764671,83.203119,2026-07-01T00:00,in_progress,,0.94,False
+CMP-000440,USR-0016,WP-0106,water_leakage,Water is leaking around the pump connection.,Madhurawada,Ward 8,17.821419,83.358222,2025-09-03T00:00,in_progress,,0.74,False
+CMP-000441,USR-0003,RD-0084,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 4,17.749438,83.221335,2026-05-20T00:00,under_review,,0.77,False
+CMP-000442,USR-0008,PT-0101,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 3,17.823405,83.355308,2025-05-04T00:00,open,,0.97,False
+CMP-000443,USR-0008,PE-0143,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.782788,83.381915,2025-03-23T00:00,open,,0.98,False
+CMP-000444,USR-0006,DR-0051,open_drain,"Drain cover is missing, creating a safety hazard.",Madhurawada,Ward 13,17.823873,83.351787,2024-12-21T00:00,open,,0.79,True
+CMP-000445,USR-0005,CC-0110,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 6,17.713871,83.32047,2026-03-18T00:00,open,,0.98,False
+CMP-000446,USR-0017,RD-0044,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 9,17.750706,83.222841,2026-11-25T00:00,under_review,,0.91,False
+CMP-000447,USR-0004,PT-0117,broken_fixture,A fixture inside the public toilet is broken.,Gopalapatnam,Ward 10,17.762751,83.207433,2025-07-21T00:00,in_progress,,0.89,False
+CMP-000448,USR-0016,SL-0049,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 14,17.747523,83.221775,2026-02-18T00:00,under_review,,0.69,True
+CMP-000449,USR-0010,PT-0053,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 12,17.782589,83.384375,2026-05-03T00:00,in_progress,,0.79,False
+CMP-000450,USR-0010,SL-0105,flickering_light,Streetlight flickers repeatedly during the evening.,Beach Road,Ward 1,17.713035,83.319735,2026-11-10T00:00,resolved,,0.73,False
+CMP-000451,USR-0015,RD-0116,road_surface_damage,Road surface is cracked and breaking apart.,Madhurawada,Ward 3,17.823141,83.357884,2025-11-26T00:00,open,,0.65,False
+CMP-000452,USR-0013,DR-0035,open_drain,"Drain cover is missing, creating a safety hazard.",Beach Road,Ward 6,17.715948,83.322992,2024-12-30T00:00,in_progress,,0.89,True
+CMP-000453,USR-0009,PT-0109,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 14,17.749534,83.226405,2025-04-07T00:00,open,,0.68,False
+CMP-000454,USR-0008,FS-0016,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 8,17.816571,83.35608,2026-01-03T00:00,under_review,,0.96,False
+CMP-000455,USR-0017,RD-0012,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.762538,83.201556,2026-03-25T00:00,under_review,,0.75,False
+CMP-000456,USR-0005,CC-0102,damaged_camera,CCTV housing appears damaged.,Gopalapatnam,Ward 10,17.762576,83.20445,2025-11-25T00:00,open,,0.85,False
+CMP-000457,USR-0016,DR-0067,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 5,17.765182,83.208478,2025-07-12T00:00,resolved,,0.95,False
+CMP-000458,USR-0017,WP-0034,pump_not_working,Community water pump is not starting.,NAD Junction,Ward 14,17.748991,83.222292,2026-01-19T00:00,under_review,,0.7,False
+CMP-000459,USR-0005,CC-0030,poor_video_quality,CCTV footage is blurry and difficult to review.,Beach Road,Ward 1,17.711321,83.320548,2026-10-25T00:00,under_review,,0.95,False
+CMP-000460,USR-0014,FS-0072,blocked_fire_exit,The fire exit is blocked by stored materials.,Gopalapatnam,Ward 10,17.768047,83.208034,2025-12-05T00:00,resolved,,0.96,True
+CMP-000461,USR-0011,RD-0068,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 12,17.780909,83.384166,2025-06-28T00:00,under_review,,0.95,False
+CMP-000462,USR-0018,SL-0081,pole_damage,Streetlight pole appears damaged and unstable.,Madhurawada,Ward 13,17.82193,83.355413,2026-07-08T00:00,under_review,,0.67,False
+CMP-000463,USR-0006,PE-0039,broken_play_equipment,Children's play equipment is broken.,NAD Junction,Ward 4,17.752127,83.222027,2026-04-18T00:00,open,,0.81,False
+CMP-000464,USR-0004,WP-0042,unusual_noise,Water pump is making an unusual grinding noise.,Gopalapatnam,Ward 10,17.764192,83.206373,2025-09-19T00:00,under_review,,0.66,False
+CMP-000465,USR-0016,RD-0092,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 15,17.767869,83.202779,2025-08-28T00:00,open,,0.94,False
+CMP-000466,USR-0003,CC-0038,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 12,17.779685,83.384888,2025-12-17T00:00,in_progress,,0.95,False
+CMP-000467,USR-0009,PE-0047,broken_play_equipment,Children's play equipment is broken.,Gopalapatnam,Ward 15,17.764883,83.205314,2025-07-07T00:00,duplicate,CMP-000353,0.85,False
+CMP-000468,USR-0003,WP-0002,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.766892,83.206414,2025-10-09T00:00,in_progress,,0.91,False
+CMP-000469,USR-0010,SL-0025,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Beach Road,Ward 11,17.712548,83.324246,2026-11-13T00:00,open,,0.78,True
+CMP-000470,USR-0001,RD-0028,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.786769,83.387886,2026-07-05T00:00,open,,0.81,False
+CMP-000471,USR-0009,DR-0123,foul_smell,Strong foul smell is coming from the drainage line.,Rushikonda,Ward 7,17.781074,83.382978,2025-03-06T00:00,open,,0.76,False
+CMP-000472,USR-0005,RD-0012,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 10,17.762538,83.201556,2026-01-11T00:00,in_progress,,0.94,False
+CMP-000473,USR-0003,SL-0073,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 2,17.782505,83.385346,2026-10-14T00:00,under_review,,0.68,True
+CMP-000474,USR-0013,WP-0066,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 13,17.816318,83.351656,2026-04-08T00:00,open,,0.66,False
+CMP-000475,USR-0013,CC-0054,camera_offline,CCTV camera is not transmitting video.,NAD Junction,Ward 4,17.752996,83.221603,2025-11-07T00:00,resolved,,0.87,False
+CMP-000476,USR-0016,FS-0040,fire_alarm_fault,Fire alarm is not functioning during the test.,Beach Road,Ward 11,17.709921,83.322421,2026-02-07T00:00,under_review,,0.9,False
+CMP-000477,USR-0005,FS-0080,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 6,17.711268,83.319247,2025-04-01T00:00,resolved,,0.88,True
+CMP-000478,USR-0016,PE-0095,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 6,17.716335,83.320433,2026-05-19T00:00,under_review,,0.95,False
+CMP-000479,USR-0014,WP-0122,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 15,17.764567,83.202273,2025-05-12T00:00,open,,0.91,False
+CMP-000480,USR-0014,PE-0095,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 6,17.716335,83.320433,2026-06-02T00:00,under_review,,0.68,False
+CMP-000481,USR-0008,RD-0132,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.767399,83.208182,2025-08-22T00:00,in_progress,,0.97,False
+CMP-000482,USR-0017,PE-0135,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.712873,83.325455,2025-02-15T00:00,open,,0.75,False
+CMP-000483,USR-0010,FS-0112,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 5,17.762797,83.202593,2025-08-07T00:00,in_progress,,0.98,False
+CMP-000484,USR-0014,PT-0077,water_supply_issue,Public toilet has no running water.,Gopalapatnam,Ward 15,17.766741,83.202629,2025-06-22T00:00,resolved,,0.84,False
+CMP-000485,USR-0017,CC-0142,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-10-24T00:00,open,,0.82,False
+CMP-000486,USR-0009,WP-0106,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 8,17.821419,83.358222,2025-08-21T00:00,resolved,,0.74,False
+CMP-000487,USR-0004,PT-0021,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 13,17.817701,83.354994,2026-11-23T00:00,under_review,,0.71,False
+CMP-000488,USR-0003,PE-0047,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 15,17.764883,83.205314,2026-10-24T00:00,under_review,,0.95,False
+CMP-000489,USR-0015,PT-0077,cleanliness_issue,Public toilet requires cleaning and maintenance.,Gopalapatnam,Ward 15,17.766741,83.202629,2025-04-17T00:00,under_review,,0.86,False
+CMP-000490,USR-0007,RD-0068,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 12,17.780909,83.384166,2026-06-01T00:00,duplicate,CMP-000066,0.68,False
+CMP-000491,USR-0018,DR-0067,blocked_drain,Drain is blocked and wastewater is not flowing.,Gopalapatnam,Ward 5,17.765182,83.208478,2025-09-21T00:00,open,,0.65,False
+CMP-000492,USR-0016,CC-0030,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 1,17.711321,83.320548,2026-06-17T00:00,under_review,,0.89,False
+CMP-000493,USR-0012,PT-0125,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 6,17.710476,83.320887,2025-03-16T00:00,under_review,,0.92,False
+CMP-000494,USR-0001,PE-0023,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.783312,83.386976,2026-07-24T00:00,in_progress,,0.69,False
+CMP-000495,USR-0001,PT-0005,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 6,17.714211,83.321556,2026-05-31T00:00,in_progress,,0.81,False
+CMP-000496,USR-0014,CC-0038,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 12,17.779685,83.384888,2026-04-06T00:00,in_progress,,0.68,False
+CMP-000497,USR-0014,PE-0119,broken_play_equipment,Children's play equipment is broken.,NAD Junction,Ward 9,17.747067,83.224717,2025-08-11T00:00,open,,0.69,False
+CMP-000498,USR-0015,FS-0040,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 11,17.709921,83.322421,2024-12-20T00:00,under_review,,0.81,True
+CMP-000499,USR-0010,RD-0116,road_surface_damage,Road surface is cracked and breaking apart.,Madhurawada,Ward 3,17.823141,83.357884,2026-05-17T00:00,under_review,,0.67,False
+CMP-000500,USR-0014,DR-0003,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 7,17.783724,83.381254,2025-03-04T00:00,under_review,,0.94,False
+CMP-000501,USR-0010,PT-0149,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 9,17.751578,83.223413,2025-05-21T00:00,open,,0.82,False
+CMP-000502,USR-0016,PT-0125,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 6,17.710476,83.320887,2025-04-13T00:00,in_progress,,0.89,False
+CMP-000503,USR-0011,FS-0136,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 8,17.816217,83.356142,2025-10-03T00:00,open,,0.74,False
+CMP-000504,USR-0016,DR-0107,foul_smell,Strong foul smell is coming from the drainage line.,Gopalapatnam,Ward 15,17.764249,83.20767,2026-08-12T00:00,resolved,,0.8,False
+CMP-000505,USR-0010,FS-0112,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 5,17.762797,83.202593,2026-06-27T00:00,in_progress,,0.81,False
+CMP-000506,USR-0008,SL-0113,flickering_light,Streetlight flickers repeatedly during the evening.,Rushikonda,Ward 12,17.786871,83.38589,2025-07-08T00:00,resolved,,0.96,False
+CMP-000507,USR-0013,FS-0120,fire_alarm_fault,Fire alarm is not functioning during the test.,Beach Road,Ward 1,17.713364,83.3258,2026-02-12T00:00,under_review,,0.93,False
+CMP-000508,USR-0007,PT-0093,cleanliness_issue,Public toilet requires cleaning and maintenance.,Rushikonda,Ward 7,17.781797,83.387564,2026-06-27T00:00,resolved,,0.88,False
+CMP-000509,USR-0005,PE-0023,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.783312,83.386976,2025-08-02T00:00,in_progress,,0.72,False
+CMP-000510,USR-0016,CC-0126,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 13,17.817107,83.35285,2025-10-10T00:00,resolved,,0.73,False
+CMP-000511,USR-0012,PE-0143,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.782788,83.381915,2026-11-21T00:00,resolved,,0.77,False
+CMP-000512,USR-0002,SL-0041,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 3,17.823431,83.357042,2025-07-12T00:00,open,,0.76,False
+CMP-000513,USR-0004,CC-0030,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 1,17.711321,83.320548,2026-04-21T00:00,in_progress,,0.82,False
+CMP-000514,USR-0018,FS-0088,extinguisher_missing,Fire extinguisher is missing from its marked location.,Rushikonda,Ward 2,17.78681,83.387486,2026-10-23T00:00,resolved,,0.95,False
+CMP-000515,USR-0002,RD-0132,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.767399,83.208182,2024-12-16T00:00,duplicate,CMP-000364,0.92,False
+CMP-000516,USR-0004,PT-0029,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751454,83.225296,2025-03-24T00:00,open,,0.82,False
+CMP-000517,USR-0012,DR-0043,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 2,17.782612,83.382983,2026-05-13T00:00,in_progress,,0.9,False
+CMP-000518,USR-0005,WP-0114,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 4,17.749316,83.226038,2026-08-30T00:00,resolved,,0.76,False
+CMP-000519,USR-0015,RD-0036,pothole,A deep pothole is creating a risk for road users.,Madhurawada,Ward 13,17.823433,83.35803,2026-05-17T00:00,under_review,,0.91,False
+CMP-000520,USR-0011,WP-0002,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.766892,83.206414,2025-08-11T00:00,resolved,,0.82,False
+CMP-000521,USR-0014,CC-0022,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.764671,83.203119,2025-11-23T00:00,resolved,,0.86,False
+CMP-000522,USR-0014,PE-0063,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 7,17.780259,83.388686,2025-06-15T00:00,in_progress,,0.7,False
+CMP-000523,USR-0015,CC-0110,poor_video_quality,CCTV footage is blurry and difficult to review.,Beach Road,Ward 6,17.713871,83.32047,2025-10-16T00:00,resolved,,0.97,False
+CMP-000524,USR-0017,WP-0114,low_water_pressure,Water pressure from the public pump is very low.,NAD Junction,Ward 4,17.749316,83.226038,2026-11-29T00:00,open,,0.68,False
+CMP-000525,USR-0014,SL-0081,pole_damage,Streetlight pole appears damaged and unstable.,Madhurawada,Ward 13,17.82193,83.355413,2026-06-24T00:00,open,,0.78,False
+CMP-000526,USR-0002,WP-0010,low_water_pressure,Water pressure from the public pump is very low.,Beach Road,Ward 11,17.709599,83.325578,2025-04-30T00:00,resolved,,0.79,False
+CMP-000527,USR-0012,CC-0142,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-01-22T00:00,open,,0.93,False
+CMP-000528,USR-0013,FS-0136,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 8,17.816217,83.356142,2026-07-12T00:00,under_review,,0.87,True
+CMP-000529,USR-0012,RD-0140,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 6,17.709017,83.325815,2024-12-25T00:00,under_review,,0.91,False
+CMP-000530,USR-0018,CC-0078,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 7,17.783043,83.383009,2026-11-02T00:00,resolved,,0.78,False
+CMP-000531,USR-0003,SL-0033,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 7,17.781388,83.386112,2026-05-05T00:00,resolved,,0.83,True
+CMP-000532,USR-0018,SL-0041,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 3,17.823431,83.357042,2026-11-11T00:00,resolved,,0.73,False
+CMP-000533,USR-0017,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2025-10-03T00:00,open,,0.9,False
+CMP-000534,USR-0017,FS-0096,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 13,17.821436,83.357749,2025-03-07T00:00,resolved,,0.69,False
+CMP-000535,USR-0001,FS-0032,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 15,17.767096,83.205061,2026-02-07T00:00,under_review,,0.77,False
+CMP-000536,USR-0018,PT-0061,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 8,17.82375,83.355633,2025-04-23T00:00,duplicate,CMP-000117,0.77,False
+CMP-000537,USR-0017,SL-0073,flickering_light,Streetlight flickers repeatedly during the evening.,Rushikonda,Ward 2,17.782505,83.385346,2025-11-18T00:00,in_progress,,0.69,False
+CMP-000538,USR-0012,PT-0133,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 2,17.782487,83.381232,2026-05-26T00:00,under_review,,0.68,False
+CMP-000539,USR-0003,PT-0109,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 14,17.749534,83.226405,2026-09-17T00:00,open,,0.79,False
+CMP-000540,USR-0015,WP-0034,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 14,17.748991,83.222292,2026-05-04T00:00,open,,0.78,False
+CMP-000541,USR-0018,PE-0135,damaged_bench,A public park bench is damaged.,Beach Road,Ward 1,17.712873,83.325455,2025-04-16T00:00,under_review,,0.95,False
+CMP-000542,USR-0014,CC-0150,poor_video_quality,CCTV footage is blurry and difficult to review.,Beach Road,Ward 1,17.71497,83.322727,2025-02-26T00:00,under_review,,0.88,False
+CMP-000543,USR-0006,CC-0126,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.817107,83.35285,2025-10-09T00:00,in_progress,,0.82,False
+CMP-000544,USR-0005,PT-0125,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 6,17.710476,83.320887,2025-08-28T00:00,open,,0.89,False
+CMP-000545,USR-0006,PT-0117,cleanliness_issue,Public toilet requires cleaning and maintenance.,Gopalapatnam,Ward 10,17.762751,83.207433,2026-11-06T00:00,resolved,,0.96,False
+CMP-000546,USR-0004,PE-0031,unsafe_surface,Park walking surface is uneven and unsafe.,Madhurawada,Ward 8,17.823631,83.358007,2025-10-17T00:00,open,,0.78,False
+CMP-000547,USR-0005,DR-0075,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 1,17.709429,83.325225,2025-06-22T00:00,open,,0.78,False
+CMP-000548,USR-0016,FS-0096,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 13,17.821436,83.357749,2026-02-11T00:00,open,,0.92,False
+CMP-000549,USR-0002,PT-0037,broken_fixture,A fixture inside the public toilet is broken.,Gopalapatnam,Ward 5,17.762916,83.202927,2025-10-04T00:00,resolved,,0.95,False
+CMP-000550,USR-0001,FS-0056,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 3,17.823752,83.358411,2025-07-27T00:00,open,,0.84,False
+CMP-000551,USR-0016,WP-0018,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 7,17.784505,83.382757,2025-10-08T00:00,resolved,,0.84,False
+CMP-000552,USR-0005,PE-0087,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 10,17.766996,83.208406,2025-08-10T00:00,in_progress,,0.82,False
+CMP-000553,USR-0015,CC-0118,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 2,17.779402,83.382994,2025-01-25T00:00,in_progress,,0.94,False
+CMP-000554,USR-0014,RD-0084,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 4,17.749438,83.221335,2025-03-10T00:00,under_review,,0.73,False
+CMP-000555,USR-0002,CC-0102,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 10,17.762576,83.20445,2025-06-04T00:00,under_review,,0.9,False
+CMP-000556,USR-0001,PE-0023,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.783312,83.386976,2024-12-15T00:00,duplicate,CMP-000494,0.84,False
+CMP-000557,USR-0003,FS-0032,blocked_fire_exit,The fire exit is blocked by stored materials.,Gopalapatnam,Ward 15,17.767096,83.205061,2025-05-16T00:00,in_progress,,0.97,True
+CMP-000558,USR-0017,DR-0139,blocked_drain,Drain is blocked and wastewater is not flowing.,NAD Junction,Ward 14,17.748018,83.221655,2025-05-05T00:00,in_progress,,0.91,False
+CMP-000559,USR-0018,SL-0129,light_not_working,Streetlight is not turning on after sunset.,NAD Junction,Ward 4,17.753568,83.221156,2026-08-08T00:00,in_progress,,0.98,False
+CMP-000560,USR-0015,PE-0071,broken_play_equipment,Children's play equipment is broken.,Madhurawada,Ward 3,17.820301,83.355047,2026-04-02T00:00,open,,0.92,False
+CMP-000561,USR-0002,DR-0083,foul_smell,Strong foul smell is coming from the drainage line.,Rushikonda,Ward 12,17.783365,83.387677,2025-04-15T00:00,under_review,,0.94,False
+CMP-000562,USR-0006,CC-0006,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 13,17.822475,83.351052,2025-09-18T00:00,under_review,,0.66,False
+CMP-000563,USR-0009,FS-0136,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816217,83.356142,2025-11-13T00:00,open,,0.69,False
+CMP-000564,USR-0005,WP-0026,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 3,17.82102,83.357337,2026-02-20T00:00,in_progress,,0.74,False
+CMP-000565,USR-0014,PE-0023,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.783312,83.386976,2026-01-29T00:00,in_progress,,0.67,False
+CMP-000566,USR-0002,RD-0084,road_surface_damage,Road surface is cracked and breaking apart.,NAD Junction,Ward 4,17.749438,83.221335,2026-11-12T00:00,resolved,,0.78,False
+CMP-000567,USR-0011,WP-0082,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 5,17.761895,83.20856,2025-10-13T00:00,resolved,,0.78,False
+CMP-000568,USR-0008,PE-0031,broken_play_equipment,Children's play equipment is broken.,Madhurawada,Ward 8,17.823631,83.358007,2026-05-16T00:00,in_progress,,0.82,False
+CMP-000569,USR-0009,WP-0130,unusual_noise,Water pump is making an unusual grinding noise.,Beach Road,Ward 11,17.711643,83.318247,2026-08-14T00:00,open,,0.76,False
+CMP-000570,USR-0016,CC-0142,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-10-03T00:00,open,,0.79,False
+CMP-000571,USR-0018,RD-0060,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 1,17.713895,83.322093,2026-03-09T00:00,open,,0.73,False
+CMP-000572,USR-0010,PE-0143,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 12,17.782788,83.381915,2026-08-03T00:00,under_review,,0.8,False
+CMP-000573,USR-0012,SL-0129,flickering_light,Streetlight flickers repeatedly during the evening.,NAD Junction,Ward 4,17.753568,83.221156,2026-07-17T00:00,in_progress,,0.92,False
+CMP-000574,USR-0015,WP-0138,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.781615,83.38709,2025-05-20T00:00,duplicate,CMP-000068,0.65,False
+CMP-000575,USR-0006,PE-0119,unsafe_surface,Park walking surface is uneven and unsafe.,NAD Junction,Ward 9,17.747067,83.224717,2026-02-16T00:00,open,,0.67,False
+CMP-000576,USR-0009,RD-0124,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 14,17.749877,83.222914,2025-04-06T00:00,under_review,,0.99,False
+CMP-000577,USR-0010,PE-0055,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 11,17.709383,83.323417,2025-07-05T00:00,open,,0.7,False
+CMP-000578,USR-0003,SL-0137,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 15,17.762454,83.203081,2026-02-05T00:00,under_review,,0.89,False
+CMP-000579,USR-0007,RD-0036,waterlogging,Water is collecting on the road after rainfall.,Madhurawada,Ward 13,17.823433,83.35803,2025-09-23T00:00,resolved,,0.95,False
+CMP-000580,USR-0015,FS-0088,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 2,17.78681,83.387486,2026-03-17T00:00,resolved,,0.73,True
+CMP-000581,USR-0015,DR-0083,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 12,17.783365,83.387677,2026-05-08T00:00,resolved,,0.66,True
+CMP-000582,USR-0016,DR-0035,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 6,17.715948,83.322992,2025-03-26T00:00,open,,0.96,False
+CMP-000583,USR-0016,PT-0045,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 1,17.714263,83.318671,2025-05-19T00:00,under_review,,0.83,False
+CMP-000584,USR-0015,RD-0020,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 6,17.70913,83.325505,2025-01-21T00:00,duplicate,CMP-000358,0.77,False
+CMP-000585,USR-0006,SL-0097,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 5,17.761923,83.208763,2025-11-08T00:00,open,,0.69,True
+CMP-000586,USR-0001,PE-0095,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 6,17.716335,83.320433,2025-09-10T00:00,in_progress,,0.9,False
+CMP-000587,USR-0012,FS-0072,blocked_fire_exit,The fire exit is blocked by stored materials.,Gopalapatnam,Ward 10,17.768047,83.208034,2024-12-13T00:00,duplicate,CMP-000460,0.68,True
+CMP-000588,USR-0008,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2026-04-27T00:00,under_review,,0.98,False
+CMP-000589,USR-0007,WP-0010,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 11,17.709599,83.325578,2025-07-23T00:00,open,,0.72,False
+CMP-000590,USR-0017,CC-0102,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 10,17.762576,83.20445,2026-02-28T00:00,under_review,,0.71,False
+CMP-000591,USR-0005,WP-0050,low_water_pressure,Water pressure from the public pump is very low.,Beach Road,Ward 6,17.711889,83.325111,2026-10-04T00:00,open,,0.69,False
+CMP-000592,USR-0009,WP-0146,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 3,17.823718,83.351865,2025-06-22T00:00,in_progress,,0.94,False
+CMP-000593,USR-0018,CC-0006,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.822475,83.351052,2025-01-14T00:00,resolved,,0.88,False
+CMP-000594,USR-0002,PT-0117,water_supply_issue,Public toilet has no running water.,Gopalapatnam,Ward 10,17.762751,83.207433,2025-09-28T00:00,resolved,,0.8,False
+CMP-000595,USR-0017,SL-0105,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Beach Road,Ward 1,17.713035,83.319735,2026-08-07T00:00,under_review,,0.82,True
+CMP-000596,USR-0002,PT-0133,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 2,17.782487,83.381232,2026-04-24T00:00,resolved,,0.96,False
+CMP-000597,USR-0001,SL-0137,pole_damage,Streetlight pole appears damaged and unstable.,Gopalapatnam,Ward 15,17.762454,83.203081,2026-01-20T00:00,duplicate,CMP-000082,0.72,False
+CMP-000598,USR-0008,PT-0021,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 13,17.817701,83.354994,2026-11-14T00:00,under_review,,0.98,False
+CMP-000599,USR-0011,FS-0064,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 14,17.746548,83.221544,2026-06-24T00:00,resolved,,0.67,False
+CMP-000600,USR-0014,SL-0025,light_not_working,Streetlight is not turning on after sunset.,Beach Road,Ward 11,17.712548,83.324246,2025-08-05T00:00,open,,0.85,False
+CMP-000601,USR-0004,CC-0086,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 3,17.818829,83.355479,2026-03-31T00:00,under_review,,0.73,False
+CMP-000602,USR-0017,FS-0088,fire_alarm_fault,Fire alarm is not functioning during the test.,Rushikonda,Ward 2,17.78681,83.387486,2026-01-02T00:00,in_progress,,0.97,False
+CMP-000603,USR-0015,SL-0113,light_not_working,Streetlight is not turning on after sunset.,Rushikonda,Ward 12,17.786871,83.38589,2025-03-09T00:00,open,,0.68,False
+CMP-000604,USR-0011,FS-0016,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 8,17.816571,83.35608,2025-11-18T00:00,open,,0.92,False
+CMP-000605,USR-0010,FS-0016,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 8,17.816571,83.35608,2026-10-14T00:00,under_review,,0.67,False
+CMP-000606,USR-0010,PE-0015,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.711442,83.323561,2026-10-17T00:00,under_review,,0.79,False
+CMP-000607,USR-0001,WP-0106,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 8,17.821419,83.358222,2025-04-05T00:00,under_review,,0.78,False
+CMP-000608,USR-0004,CC-0110,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 6,17.713871,83.32047,2025-03-15T00:00,resolved,,0.87,False
+CMP-000609,USR-0011,PE-0007,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 5,17.763722,83.202244,2025-06-28T00:00,in_progress,,0.69,False
+CMP-000610,USR-0007,RD-0004,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 14,17.750043,83.221212,2025-04-11T00:00,duplicate,CMP-000227,0.87,False
+CMP-000611,USR-0016,WP-0066,water_leakage,Water is leaking around the pump connection.,Madhurawada,Ward 13,17.816318,83.351656,2025-10-04T00:00,under_review,,0.71,False
+CMP-000612,USR-0005,RD-0036,pothole,A deep pothole is creating a risk for road users.,Madhurawada,Ward 13,17.823433,83.35803,2026-10-09T00:00,resolved,,0.85,False
+CMP-000613,USR-0018,RD-0132,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.767399,83.208182,2026-01-25T00:00,in_progress,,0.7,False
+CMP-000614,USR-0010,FS-0080,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 6,17.711268,83.319247,2025-12-23T00:00,resolved,,0.98,True
+CMP-000615,USR-0005,PT-0133,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 2,17.782487,83.381232,2025-02-04T00:00,open,,0.73,False
+CMP-000616,USR-0012,FS-0144,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 4,17.751596,83.227135,2025-10-03T00:00,in_progress,,0.98,False
+CMP-000617,USR-0007,RD-0052,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 5,17.767405,83.201874,2025-12-25T00:00,under_review,,0.89,False
+CMP-000618,USR-0011,FS-0120,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 1,17.713364,83.3258,2024-12-30T00:00,resolved,,0.86,True
+CMP-000619,USR-0004,RD-0108,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 7,17.782439,83.38564,2026-06-26T00:00,under_review,,0.95,False
+CMP-000620,USR-0001,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2026-04-29T00:00,duplicate,CMP-000297,0.89,False
+CMP-000621,USR-0008,FS-0120,blocked_fire_exit,The fire exit is blocked by stored materials.,Beach Road,Ward 1,17.713364,83.3258,2026-05-05T00:00,duplicate,CMP-000618,0.9,True
+CMP-000622,USR-0007,PT-0085,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 11,17.715791,83.319881,2025-11-20T00:00,under_review,,0.71,False
+CMP-000623,USR-0003,WP-0002,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 15,17.766892,83.206414,2026-11-29T00:00,resolved,,0.66,False
+CMP-000624,USR-0015,CC-0030,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 1,17.711321,83.320548,2026-02-15T00:00,in_progress,,0.86,False
+CMP-000625,USR-0007,PT-0093,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 7,17.781797,83.387564,2026-11-09T00:00,in_progress,,0.75,False
+CMP-000626,USR-0011,SL-0057,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 10,17.764251,83.204851,2026-06-14T00:00,in_progress,,0.71,True
+CMP-000627,USR-0004,CC-0006,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 13,17.822475,83.351052,2026-03-16T00:00,open,,0.93,False
+CMP-000628,USR-0004,RD-0036,cracked_road,Several cracks are visible along the road.,Madhurawada,Ward 13,17.823433,83.35803,2025-02-07T00:00,resolved,,0.97,False
+CMP-000629,USR-0012,PE-0079,damaged_bench,A public park bench is damaged.,NAD Junction,Ward 14,17.746738,83.224389,2026-04-08T00:00,resolved,,0.87,False
+CMP-000630,USR-0003,PE-0135,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.712873,83.325455,2025-09-21T00:00,open,,0.7,False
+CMP-000631,USR-0018,WP-0034,low_water_pressure,Water pressure from the public pump is very low.,NAD Junction,Ward 14,17.748991,83.222292,2026-05-27T00:00,under_review,,0.89,False
+CMP-000632,USR-0008,WP-0082,unusual_noise,Water pump is making an unusual grinding noise.,Gopalapatnam,Ward 5,17.761895,83.20856,2025-02-26T00:00,open,,0.91,False
+CMP-000633,USR-0011,SL-0049,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 14,17.747523,83.221775,2026-07-10T00:00,in_progress,,0.67,True
+CMP-000634,USR-0016,FS-0072,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 10,17.768047,83.208034,2025-07-07T00:00,in_progress,,0.9,False
+CMP-000635,USR-0017,SL-0121,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 8,17.82252,83.358136,2026-06-21T00:00,duplicate,CMP-000402,0.91,False
+CMP-000636,USR-0017,DR-0131,open_drain,"Drain cover is missing, creating a safety hazard.",Madhurawada,Ward 3,17.822828,83.358627,2025-07-17T00:00,under_review,,0.71,True
+CMP-000637,USR-0016,FS-0096,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 13,17.821436,83.357749,2024-12-28T00:00,under_review,,0.81,True
+CMP-000638,USR-0002,PT-0149,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 9,17.751578,83.223413,2025-02-24T00:00,in_progress,,0.72,False
+CMP-000639,USR-0013,RD-0052,cracked_road,Several cracks are visible along the road.,Gopalapatnam,Ward 5,17.767405,83.201874,2026-04-13T00:00,in_progress,,0.75,False
+CMP-000640,USR-0009,SL-0097,flickering_light,Streetlight flickers repeatedly during the evening.,Gopalapatnam,Ward 5,17.761923,83.208763,2025-11-21T00:00,open,,0.7,False
+CMP-000641,USR-0017,CC-0022,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.764671,83.203119,2025-09-10T00:00,resolved,,0.73,False
+CMP-000642,USR-0011,DR-0011,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 3,17.822635,83.355948,2025-07-03T00:00,under_review,,0.8,False
+CMP-000643,USR-0016,PE-0111,damaged_bench,A public park bench is damaged.,Madhurawada,Ward 13,17.818682,83.357547,2025-11-28T00:00,resolved,,0.74,False
+CMP-000644,USR-0008,PE-0007,broken_play_equipment,Children's play equipment is broken.,Gopalapatnam,Ward 5,17.763722,83.202244,2025-09-13T00:00,resolved,,0.87,False
+CMP-000645,USR-0017,RD-0092,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 15,17.767869,83.202779,2026-02-11T00:00,open,,0.92,False
+CMP-000646,USR-0003,DR-0059,blocked_drain,Drain is blocked and wastewater is not flowing.,NAD Junction,Ward 9,17.748282,83.226573,2026-08-10T00:00,resolved,,0.66,False
+CMP-000647,USR-0011,RD-0052,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 5,17.767405,83.201874,2026-05-22T00:00,resolved,,0.75,False
+CMP-000648,USR-0005,PE-0071,broken_play_equipment,Children's play equipment is broken.,Madhurawada,Ward 3,17.820301,83.355047,2024-12-17T00:00,resolved,,0.65,False
+CMP-000649,USR-0013,PT-0077,cleanliness_issue,Public toilet requires cleaning and maintenance.,Gopalapatnam,Ward 15,17.766741,83.202629,2025-12-20T00:00,under_review,,0.93,False
+CMP-000650,USR-0017,RD-0004,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 14,17.750043,83.221212,2025-02-08T00:00,in_progress,,0.94,False
+CMP-000651,USR-0016,DR-0059,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 9,17.748282,83.226573,2026-05-09T00:00,in_progress,,0.83,False
+CMP-000652,USR-0011,CC-0142,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.762595,83.201163,2025-08-24T00:00,open,,0.76,False
+CMP-000653,USR-0014,SL-0049,pole_damage,Streetlight pole appears damaged and unstable.,NAD Junction,Ward 14,17.747523,83.221775,2024-12-25T00:00,in_progress,,0.8,False
+CMP-000654,USR-0005,PE-0143,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.782788,83.381915,2025-11-21T00:00,in_progress,,0.75,False
+CMP-000655,USR-0012,DR-0003,foul_smell,Strong foul smell is coming from the drainage line.,Rushikonda,Ward 7,17.783724,83.381254,2025-02-03T00:00,resolved,,0.73,False
+CMP-000656,USR-0018,PT-0109,broken_fixture,A fixture inside the public toilet is broken.,NAD Junction,Ward 14,17.749534,83.226405,2025-10-22T00:00,resolved,,0.76,False
+CMP-000657,USR-0005,CC-0006,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.822475,83.351052,2026-11-07T00:00,in_progress,,0.98,False
+CMP-000658,USR-0013,PT-0085,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 11,17.715791,83.319881,2025-03-05T00:00,under_review,,0.72,False
+CMP-000659,USR-0013,PT-0101,water_supply_issue,Public toilet has no running water.,Madhurawada,Ward 3,17.823405,83.355308,2025-06-10T00:00,in_progress,,0.81,False
+CMP-000660,USR-0010,PT-0085,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 11,17.715791,83.319881,2025-09-03T00:00,open,,0.71,False
+CMP-000661,USR-0016,CC-0142,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-11-07T00:00,open,,0.71,False
+CMP-000662,USR-0007,WP-0018,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.784505,83.382757,2026-02-22T00:00,duplicate,CMP-000023,0.75,False
+CMP-000663,USR-0002,PE-0135,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 1,17.712873,83.325455,2025-08-31T00:00,resolved,,0.83,False
+CMP-000664,USR-0013,RD-0044,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 9,17.750706,83.222841,2025-10-15T00:00,duplicate,CMP-000272,0.99,False
+CMP-000665,USR-0003,WP-0034,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 14,17.748991,83.222292,2025-08-07T00:00,under_review,,0.97,False
+CMP-000666,USR-0010,PT-0053,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 12,17.782589,83.384375,2026-05-13T00:00,under_review,,0.93,False
+CMP-000667,USR-0010,WP-0122,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.764567,83.202273,2025-03-31T00:00,in_progress,,0.82,False
+CMP-000668,USR-0001,CC-0118,poor_video_quality,CCTV footage is blurry and difficult to review.,Rushikonda,Ward 2,17.779402,83.382994,2026-05-17T00:00,in_progress,,0.8,False
+CMP-000669,USR-0017,PE-0103,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 2,17.783985,83.386307,2026-04-01T00:00,resolved,,0.96,False
+CMP-000670,USR-0002,CC-0126,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 13,17.817107,83.35285,2025-08-23T00:00,open,,0.75,False
+CMP-000671,USR-0010,PT-0117,cleanliness_issue,Public toilet requires cleaning and maintenance.,Gopalapatnam,Ward 10,17.762751,83.207433,2024-12-22T00:00,under_review,,0.86,False
+CMP-000672,USR-0006,PT-0045,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 1,17.714263,83.318671,2026-03-29T00:00,under_review,,0.81,False
+CMP-000673,USR-0004,PE-0047,unsafe_surface,Park walking surface is uneven and unsafe.,Gopalapatnam,Ward 15,17.764883,83.205314,2025-05-06T00:00,under_review,,0.89,False
+CMP-000674,USR-0009,RD-0012,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 10,17.762538,83.201556,2026-07-01T00:00,resolved,,0.88,False
+CMP-000675,USR-0014,WP-0018,low_water_pressure,Water pressure from the public pump is very low.,Rushikonda,Ward 7,17.784505,83.382757,2025-07-22T00:00,open,,0.99,False
+CMP-000676,USR-0011,RD-0020,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 6,17.70913,83.325505,2025-07-11T00:00,under_review,,0.8,False
+CMP-000677,USR-0002,SL-0065,flickering_light,Streetlight flickers repeatedly during the evening.,Beach Road,Ward 6,17.709559,83.325322,2025-07-09T00:00,under_review,,0.66,False
+CMP-000678,USR-0013,PE-0119,damaged_bench,A public park bench is damaged.,NAD Junction,Ward 9,17.747067,83.224717,2025-12-23T00:00,in_progress,,0.78,False
+CMP-000679,USR-0005,DR-0003,open_drain,"Drain cover is missing, creating a safety hazard.",Rushikonda,Ward 7,17.783724,83.381254,2026-08-14T00:00,resolved,,0.88,True
+CMP-000680,USR-0003,PE-0119,damaged_bench,A public park bench is damaged.,NAD Junction,Ward 9,17.747067,83.224717,2025-08-24T00:00,duplicate,CMP-000678,0.84,False
+CMP-000681,USR-0005,PE-0063,unsafe_surface,Park walking surface is uneven and unsafe.,Rushikonda,Ward 7,17.780259,83.388686,2025-09-17T00:00,under_review,,0.93,False
+CMP-000682,USR-0004,WP-0042,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 10,17.764192,83.206373,2026-11-21T00:00,in_progress,,0.75,False
+CMP-000683,USR-0003,SL-0137,pole_damage,Streetlight pole appears damaged and unstable.,Gopalapatnam,Ward 15,17.762454,83.203081,2026-06-20T00:00,open,,0.88,False
+CMP-000684,USR-0006,FS-0040,extinguisher_missing,Fire extinguisher is missing from its marked location.,Beach Road,Ward 11,17.709921,83.322421,2025-12-08T00:00,in_progress,,0.89,False
+CMP-000685,USR-0002,SL-0137,flickering_light,Streetlight flickers repeatedly during the evening.,Gopalapatnam,Ward 15,17.762454,83.203081,2025-09-13T00:00,open,,0.78,False
+CMP-000686,USR-0001,PE-0079,damaged_bench,A public park bench is damaged.,NAD Junction,Ward 14,17.746738,83.224389,2026-10-17T00:00,open,,0.91,False
+CMP-000687,USR-0008,RD-0052,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 5,17.767405,83.201874,2025-11-21T00:00,in_progress,,0.68,False
+CMP-000688,USR-0011,RD-0108,pothole,A deep pothole is creating a risk for road users.,Rushikonda,Ward 7,17.782439,83.38564,2026-11-25T00:00,in_progress,,0.88,False
+CMP-000689,USR-0006,SL-0017,flickering_light,Streetlight flickers repeatedly during the evening.,Gopalapatnam,Ward 15,17.762307,83.204036,2026-09-02T00:00,in_progress,,0.66,False
+CMP-000690,USR-0011,RD-0132,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.767399,83.208182,2026-01-09T00:00,in_progress,,0.86,False
+CMP-000691,USR-0004,DR-0139,foul_smell,Strong foul smell is coming from the drainage line.,NAD Junction,Ward 14,17.748018,83.221655,2025-09-27T00:00,in_progress,,0.72,False
+CMP-000692,USR-0001,RD-0092,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 15,17.767869,83.202779,2026-06-15T00:00,under_review,,0.87,False
+CMP-000693,USR-0015,RD-0004,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 14,17.750043,83.221212,2026-05-06T00:00,in_progress,,0.67,False
+CMP-000694,USR-0012,FS-0072,blocked_fire_exit,The fire exit is blocked by stored materials.,Gopalapatnam,Ward 10,17.768047,83.208034,2025-03-11T00:00,open,,0.67,True
+CMP-000695,USR-0016,FS-0056,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 3,17.823752,83.358411,2026-02-04T00:00,open,,0.89,False
+CMP-000696,USR-0004,WP-0146,low_water_pressure,Water pressure from the public pump is very low.,Madhurawada,Ward 3,17.823718,83.351865,2026-03-27T00:00,resolved,,0.98,False
+CMP-000697,USR-0006,RD-0100,road_surface_damage,Road surface is cracked and breaking apart.,Beach Road,Ward 11,17.710121,83.318555,2026-01-03T00:00,resolved,,0.98,False
+CMP-000698,USR-0001,RD-0124,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 14,17.749877,83.222914,2025-12-31T00:00,under_review,,0.78,False
+CMP-000699,USR-0001,RD-0060,pothole,A deep pothole is creating a risk for road users.,Beach Road,Ward 1,17.713895,83.322093,2026-04-15T00:00,open,,0.76,False
+CMP-000700,USR-0003,CC-0110,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 6,17.713871,83.32047,2025-03-15T00:00,open,,0.7,False
+CMP-000701,USR-0005,FS-0128,extinguisher_missing,Fire extinguisher is missing from its marked location.,Rushikonda,Ward 12,17.779498,83.387663,2026-05-17T00:00,under_review,,0.72,False
+CMP-000702,USR-0015,WP-0010,low_water_pressure,Water pressure from the public pump is very low.,Beach Road,Ward 11,17.709599,83.325578,2025-04-06T00:00,resolved,,0.7,False
+CMP-000703,USR-0014,WP-0082,pump_not_working,Community water pump is not starting.,Gopalapatnam,Ward 5,17.761895,83.20856,2025-06-24T00:00,resolved,,0.91,False
+CMP-000704,USR-0008,DR-0059,open_drain,"Drain cover is missing, creating a safety hazard.",NAD Junction,Ward 9,17.748282,83.226573,2025-12-24T00:00,in_progress,,0.83,True
+CMP-000705,USR-0008,FS-0064,blocked_fire_exit,The fire exit is blocked by stored materials.,NAD Junction,Ward 14,17.746548,83.221544,2024-12-27T00:00,under_review,,0.83,True
+CMP-000706,USR-0001,PE-0047,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 15,17.764883,83.205314,2025-03-05T00:00,open,,0.95,False
+CMP-000707,USR-0005,WP-0018,low_water_pressure,Water pressure from the public pump is very low.,Rushikonda,Ward 7,17.784505,83.382757,2026-10-17T00:00,in_progress,,0.69,False
+CMP-000708,USR-0007,PT-0045,broken_fixture,A fixture inside the public toilet is broken.,Beach Road,Ward 1,17.714263,83.318671,2025-05-26T00:00,in_progress,,0.82,False
+CMP-000709,USR-0010,CC-0110,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 6,17.713871,83.32047,2025-08-18T00:00,in_progress,,0.9,False
+CMP-000710,USR-0008,PE-0063,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 7,17.780259,83.388686,2026-06-12T00:00,resolved,,0.75,False
+CMP-000711,USR-0016,DR-0115,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 11,17.712555,83.320152,2026-03-06T00:00,open,,0.97,False
+CMP-000712,USR-0006,PT-0093,cleanliness_issue,Public toilet requires cleaning and maintenance.,Rushikonda,Ward 7,17.781797,83.387564,2025-11-18T00:00,under_review,,0.8,False
+CMP-000713,USR-0016,WP-0130,unusual_noise,Water pump is making an unusual grinding noise.,Beach Road,Ward 11,17.711643,83.318247,2026-07-03T00:00,duplicate,CMP-000569,0.91,False
+CMP-000714,USR-0018,CC-0110,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 6,17.713871,83.32047,2026-02-05T00:00,in_progress,,0.84,False
+CMP-000715,USR-0015,PT-0045,cleanliness_issue,Public toilet requires cleaning and maintenance.,Beach Road,Ward 1,17.714263,83.318671,2025-11-15T00:00,resolved,,0.8,False
+CMP-000716,USR-0011,SL-0097,pole_damage,Streetlight pole appears damaged and unstable.,Gopalapatnam,Ward 5,17.761923,83.208763,2026-09-27T00:00,in_progress,,0.89,False
+CMP-000717,USR-0001,DR-0051,waterlogging,Water is collecting on the road after rainfall.,Madhurawada,Ward 13,17.823873,83.351787,2026-05-29T00:00,open,,0.94,False
+CMP-000718,USR-0014,FS-0096,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 13,17.821436,83.357749,2025-10-21T00:00,under_review,,0.98,False
+CMP-000719,USR-0010,FS-0096,extinguisher_missing,Fire extinguisher is missing from its marked location.,Madhurawada,Ward 13,17.821436,83.357749,2025-07-26T00:00,open,,0.79,False
+CMP-000720,USR-0006,WP-0010,pump_not_working,Community water pump is not starting.,Beach Road,Ward 11,17.709599,83.325578,2025-11-10T00:00,in_progress,,0.91,False
+CMP-000721,USR-0016,WP-0066,water_leakage,Water is leaking around the pump connection.,Madhurawada,Ward 13,17.816318,83.351656,2025-07-06T00:00,resolved,,0.89,False
+CMP-000722,USR-0008,DR-0099,foul_smell,Strong foul smell is coming from the drainage line.,NAD Junction,Ward 4,17.749491,83.228874,2026-04-01T00:00,under_review,,0.66,False
+CMP-000723,USR-0001,PT-0093,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 7,17.781797,83.387564,2024-12-16T00:00,in_progress,,0.74,False
+CMP-000724,USR-0009,PT-0117,broken_fixture,A fixture inside the public toilet is broken.,Gopalapatnam,Ward 10,17.762751,83.207433,2026-07-12T00:00,in_progress,,0.85,False
+CMP-000725,USR-0003,WP-0042,pump_not_working,Community water pump is not starting.,Gopalapatnam,Ward 10,17.764192,83.206373,2026-08-12T00:00,under_review,,0.79,False
+CMP-000726,USR-0014,PT-0021,broken_fixture,A fixture inside the public toilet is broken.,Madhurawada,Ward 13,17.817701,83.354994,2026-05-30T00:00,in_progress,,0.93,False
+CMP-000727,USR-0018,SL-0065,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Beach Road,Ward 6,17.709559,83.325322,2025-07-15T00:00,under_review,,0.85,True
+CMP-000728,USR-0012,WP-0106,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 8,17.821419,83.358222,2026-08-20T00:00,duplicate,CMP-000486,0.74,False
+CMP-000729,USR-0010,CC-0054,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 4,17.752996,83.221603,2025-10-28T00:00,open,,0.99,False
+CMP-000730,USR-0003,CC-0126,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 13,17.817107,83.35285,2026-09-01T00:00,duplicate,CMP-000510,0.83,False
+CMP-000731,USR-0006,WP-0074,unusual_noise,Water pump is making an unusual grinding noise.,NAD Junction,Ward 9,17.750232,83.226343,2026-06-18T00:00,resolved,,0.71,False
+CMP-000732,USR-0006,DR-0035,waterlogging,Water is collecting on the road after rainfall.,Beach Road,Ward 6,17.715948,83.322992,2025-07-29T00:00,open,,0.8,False
+CMP-000733,USR-0002,PE-0055,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 11,17.709383,83.323417,2026-05-18T00:00,in_progress,,0.93,False
+CMP-000734,USR-0015,WP-0050,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 6,17.711889,83.325111,2025-10-17T00:00,open,,0.95,False
+CMP-000735,USR-0003,DR-0043,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 2,17.782612,83.382983,2026-02-12T00:00,under_review,,0.69,False
+CMP-000736,USR-0008,SL-0017,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 15,17.762307,83.204036,2026-11-09T00:00,under_review,,0.81,True
+CMP-000737,USR-0009,WP-0026,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 3,17.82102,83.357337,2026-10-08T00:00,open,,0.88,False
+CMP-000738,USR-0017,DR-0011,blocked_drain,Drain is blocked and wastewater is not flowing.,Madhurawada,Ward 3,17.822635,83.355948,2026-05-07T00:00,open,,0.78,False
+CMP-000739,USR-0016,CC-0134,poor_video_quality,CCTV footage is blurry and difficult to review.,NAD Junction,Ward 9,17.751793,83.227724,2025-07-30T00:00,resolved,,0.86,False
+CMP-000740,USR-0011,PE-0087,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 10,17.766996,83.208406,2025-01-10T00:00,resolved,,0.93,False
+CMP-000741,USR-0013,PT-0093,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 7,17.781797,83.387564,2025-10-27T00:00,duplicate,CMP-000431,0.98,False
+CMP-000742,USR-0015,PT-0085,water_supply_issue,Public toilet has no running water.,Beach Road,Ward 11,17.715791,83.319881,2026-12-06T00:00,under_review,,0.9,False
+CMP-000743,USR-0004,RD-0036,pothole,A deep pothole is creating a risk for road users.,Madhurawada,Ward 13,17.823433,83.35803,2025-04-02T00:00,resolved,,0.97,False
+CMP-000744,USR-0016,FS-0064,extinguisher_missing,Fire extinguisher is missing from its marked location.,NAD Junction,Ward 14,17.746548,83.221544,2025-09-03T00:00,under_review,,0.87,False
+CMP-000745,USR-0012,SL-0001,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Madhurawada,Ward 8,17.816891,83.356932,2026-11-22T00:00,open,,0.98,True
+CMP-000746,USR-0016,RD-0084,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 4,17.749438,83.221335,2026-04-14T00:00,under_review,,0.9,False
+CMP-000747,USR-0016,PT-0021,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 13,17.817701,83.354994,2025-09-27T00:00,open,,0.9,False
+CMP-000748,USR-0005,RD-0076,road_surface_damage,Road surface is cracked and breaking apart.,Madhurawada,Ward 8,17.821939,83.352244,2024-12-10T00:00,open,,0.69,False
+CMP-000749,USR-0018,PE-0023,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 12,17.783312,83.386976,2025-01-19T00:00,under_review,,0.71,False
+CMP-000750,USR-0018,DR-0115,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 11,17.712555,83.320152,2025-08-03T00:00,in_progress,,0.73,False
+CMP-000751,USR-0014,RD-0044,pothole,A deep pothole is creating a risk for road users.,NAD Junction,Ward 9,17.750706,83.222841,2026-08-23T00:00,open,,0.7,False
+CMP-000752,USR-0008,RD-0084,cracked_road,Several cracks are visible along the road.,NAD Junction,Ward 4,17.749438,83.221335,2026-02-25T00:00,resolved,,0.88,False
+CMP-000753,USR-0018,FS-0032,blocked_fire_exit,The fire exit is blocked by stored materials.,Gopalapatnam,Ward 15,17.767096,83.205061,2026-07-23T00:00,under_review,,0.68,True
+CMP-000754,USR-0003,CC-0086,camera_offline,CCTV camera is not transmitting video.,Madhurawada,Ward 3,17.818829,83.355479,2025-04-29T00:00,resolved,,0.78,False
+CMP-000755,USR-0008,WP-0098,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 12,17.779306,83.385773,2026-04-15T00:00,resolved,,0.69,False
+CMP-000756,USR-0011,PE-0023,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 12,17.783312,83.386976,2026-09-09T00:00,in_progress,,0.9,False
+CMP-000757,USR-0005,CC-0030,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 1,17.711321,83.320548,2025-11-28T00:00,resolved,,0.97,False
+CMP-000758,USR-0002,RD-0148,pothole,A deep pothole is creating a risk for road users.,Rushikonda,Ward 2,17.779608,83.386525,2026-01-25T00:00,in_progress,,0.94,False
+CMP-000759,USR-0005,PT-0109,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 14,17.749534,83.226405,2025-12-01T00:00,in_progress,,0.69,False
+CMP-000760,USR-0005,DR-0003,foul_smell,Strong foul smell is coming from the drainage line.,Rushikonda,Ward 7,17.783724,83.381254,2026-01-20T00:00,resolved,,0.93,False
+CMP-000761,USR-0005,FS-0128,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 12,17.779498,83.387663,2025-08-30T00:00,resolved,,0.7,True
+CMP-000762,USR-0017,SL-0009,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,NAD Junction,Ward 4,17.75083,83.227457,2026-01-27T00:00,duplicate,CMP-000010,0.74,True
+CMP-000763,USR-0007,DR-0147,foul_smell,Strong foul smell is coming from the drainage line.,Gopalapatnam,Ward 10,17.765606,83.208264,2025-03-03T00:00,under_review,,0.75,False
+CMP-000764,USR-0005,SL-0097,light_not_working,Streetlight is not turning on after sunset.,Gopalapatnam,Ward 5,17.761923,83.208763,2026-01-02T00:00,in_progress,,0.94,False
+CMP-000765,USR-0016,WP-0058,pump_not_working,Community water pump is not starting.,Rushikonda,Ward 2,17.780317,83.381017,2026-06-09T00:00,under_review,,0.75,False
+CMP-000766,USR-0013,SL-0041,light_not_working,Streetlight is not turning on after sunset.,Madhurawada,Ward 3,17.823431,83.357042,2025-05-27T00:00,resolved,,0.79,False
+CMP-000767,USR-0013,WP-0122,water_leakage,Water is leaking around the pump connection.,Gopalapatnam,Ward 15,17.764567,83.202273,2025-11-04T00:00,open,,0.83,False
+CMP-000768,USR-0007,SL-0073,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 2,17.782505,83.385346,2024-12-26T00:00,duplicate,CMP-000473,0.68,True
+CMP-000769,USR-0010,DR-0083,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 12,17.783365,83.387677,2024-12-13T00:00,under_review,,0.87,False
+CMP-000770,USR-0016,RD-0148,road_surface_damage,Road surface is cracked and breaking apart.,Rushikonda,Ward 2,17.779608,83.386525,2025-09-13T00:00,resolved,,0.96,False
+CMP-000771,USR-0001,CC-0054,camera_offline,CCTV camera is not transmitting video.,NAD Junction,Ward 4,17.752996,83.221603,2026-05-23T00:00,duplicate,CMP-000475,0.9,False
+CMP-000772,USR-0005,RD-0148,pothole,A deep pothole is creating a risk for road users.,Rushikonda,Ward 2,17.779608,83.386525,2025-01-14T00:00,under_review,,0.97,False
+CMP-000773,USR-0002,CC-0110,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 6,17.713871,83.32047,2026-06-20T00:00,open,,0.77,False
+CMP-000774,USR-0004,WP-0122,low_water_pressure,Water pressure from the public pump is very low.,Gopalapatnam,Ward 15,17.764567,83.202273,2026-10-17T00:00,resolved,,0.85,False
+CMP-000775,USR-0008,PE-0039,unsafe_surface,Park walking surface is uneven and unsafe.,NAD Junction,Ward 4,17.752127,83.222027,2025-10-22T00:00,open,,0.69,False
+CMP-000776,USR-0006,CC-0102,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 10,17.762576,83.20445,2026-02-03T00:00,under_review,,0.91,False
+CMP-000777,USR-0013,PE-0023,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 12,17.783312,83.386976,2025-02-12T00:00,resolved,,0.86,False
+CMP-000778,USR-0004,WP-0114,water_leakage,Water is leaking around the pump connection.,NAD Junction,Ward 4,17.749316,83.226038,2026-11-28T00:00,open,,0.68,False
+CMP-000779,USR-0017,CC-0126,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 13,17.817107,83.35285,2025-01-24T00:00,in_progress,,0.66,False
+CMP-000780,USR-0004,DR-0147,foul_smell,Strong foul smell is coming from the drainage line.,Gopalapatnam,Ward 10,17.765606,83.208264,2026-03-04T00:00,in_progress,,0.78,False
+CMP-000781,USR-0005,FS-0112,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 5,17.762797,83.202593,2025-05-03T00:00,open,,0.76,False
+CMP-000782,USR-0001,WP-0138,low_water_pressure,Water pressure from the public pump is very low.,Rushikonda,Ward 7,17.781615,83.38709,2025-10-20T00:00,under_review,,0.84,False
+CMP-000783,USR-0017,WP-0138,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.781615,83.38709,2026-10-05T00:00,open,,0.91,False
+CMP-000784,USR-0006,CC-0054,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 4,17.752996,83.221603,2026-08-11T00:00,in_progress,,0.65,False
+CMP-000785,USR-0002,DR-0115,open_drain,"Drain cover is missing, creating a safety hazard.",Beach Road,Ward 11,17.712555,83.320152,2026-08-06T00:00,duplicate,CMP-000146,0.85,True
+CMP-000786,USR-0009,WP-0042,pump_not_working,Community water pump is not starting.,Gopalapatnam,Ward 10,17.764192,83.206373,2025-05-13T00:00,open,,0.68,False
+CMP-000787,USR-0012,FS-0032,blocked_fire_exit,The fire exit is blocked by stored materials.,Gopalapatnam,Ward 15,17.767096,83.205061,2026-02-07T00:00,in_progress,,0.79,True
+CMP-000788,USR-0002,SL-0001,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 8,17.816891,83.356932,2026-02-05T00:00,resolved,,0.87,False
+CMP-000789,USR-0016,WP-0114,low_water_pressure,Water pressure from the public pump is very low.,NAD Junction,Ward 4,17.749316,83.226038,2025-04-28T00:00,resolved,,0.83,False
+CMP-000790,USR-0004,DR-0091,waterlogging,Water is collecting on the road after rainfall.,Madhurawada,Ward 8,17.817274,83.35661,2025-01-04T00:00,open,,0.73,False
+CMP-000791,USR-0007,SL-0049,flickering_light,Streetlight flickers repeatedly during the evening.,NAD Junction,Ward 14,17.747523,83.221775,2026-02-06T00:00,in_progress,,0.85,False
+CMP-000792,USR-0009,FS-0056,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 3,17.823752,83.358411,2025-12-07T00:00,in_progress,,0.9,True
+CMP-000793,USR-0009,PT-0109,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 14,17.749534,83.226405,2025-05-25T00:00,resolved,,0.78,False
+CMP-000794,USR-0003,WP-0042,unusual_noise,Water pump is making an unusual grinding noise.,Gopalapatnam,Ward 10,17.764192,83.206373,2025-08-29T00:00,resolved,,0.88,False
+CMP-000795,USR-0003,PT-0037,broken_fixture,A fixture inside the public toilet is broken.,Gopalapatnam,Ward 5,17.762916,83.202927,2026-05-15T00:00,resolved,,0.99,False
+CMP-000796,USR-0017,WP-0050,water_leakage,Water is leaking around the pump connection.,Beach Road,Ward 6,17.711889,83.325111,2025-05-11T00:00,in_progress,,0.79,False
+CMP-000797,USR-0013,FS-0040,extinguisher_missing,Fire extinguisher is missing from its marked location.,Beach Road,Ward 11,17.709921,83.322421,2025-09-21T00:00,open,,0.98,False
+CMP-000798,USR-0004,FS-0064,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 14,17.746548,83.221544,2026-03-08T00:00,open,,0.88,False
+CMP-000799,USR-0003,SL-0105,light_not_working,Streetlight is not turning on after sunset.,Beach Road,Ward 1,17.713035,83.319735,2026-01-06T00:00,resolved,,0.96,False
+CMP-000800,USR-0009,CC-0070,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 11,17.712266,83.326188,2026-04-22T00:00,open,,0.68,False
+CMP-000801,USR-0004,SL-0057,pole_damage,Streetlight pole appears damaged and unstable.,Gopalapatnam,Ward 10,17.764251,83.204851,2026-08-24T00:00,in_progress,,0.83,False
+CMP-000802,USR-0004,PE-0079,unsafe_surface,Park walking surface is uneven and unsafe.,NAD Junction,Ward 14,17.746738,83.224389,2025-07-26T00:00,resolved,,0.89,False
+CMP-000803,USR-0004,SL-0073,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 2,17.782505,83.385346,2025-03-27T00:00,open,,0.71,True
+CMP-000804,USR-0018,RD-0100,road_surface_damage,Road surface is cracked and breaking apart.,Beach Road,Ward 11,17.710121,83.318555,2025-12-21T00:00,under_review,,0.81,False
+CMP-000805,USR-0017,SL-0033,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 7,17.781388,83.386112,2026-11-30T00:00,in_progress,,0.87,True
+CMP-000806,USR-0009,PT-0037,cleanliness_issue,Public toilet requires cleaning and maintenance.,Gopalapatnam,Ward 5,17.762916,83.202927,2025-05-07T00:00,open,,0.96,False
+CMP-000807,USR-0014,PE-0095,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 6,17.716335,83.320433,2026-03-29T00:00,under_review,,0.71,False
+CMP-000808,USR-0010,DR-0091,foul_smell,Strong foul smell is coming from the drainage line.,Madhurawada,Ward 8,17.817274,83.35661,2025-07-13T00:00,resolved,,0.97,False
+CMP-000809,USR-0010,CC-0134,damaged_camera,CCTV housing appears damaged.,NAD Junction,Ward 9,17.751793,83.227724,2026-04-19T00:00,open,,0.97,False
+CMP-000810,USR-0003,SL-0105,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Beach Road,Ward 1,17.713035,83.319735,2026-09-08T00:00,open,,0.9,True
+CMP-000811,USR-0002,FS-0024,fire_alarm_fault,Fire alarm is not functioning during the test.,NAD Junction,Ward 4,17.749195,83.222755,2025-04-29T00:00,open,,0.9,False
+CMP-000812,USR-0014,CC-0142,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-11-29T00:00,in_progress,,0.81,False
+CMP-000813,USR-0001,RD-0132,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.767399,83.208182,2025-10-20T00:00,in_progress,,0.96,False
+CMP-000814,USR-0018,WP-0002,unusual_noise,Water pump is making an unusual grinding noise.,Gopalapatnam,Ward 15,17.766892,83.206414,2024-12-20T00:00,resolved,,0.73,False
+CMP-000815,USR-0002,FS-0136,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 8,17.816217,83.356142,2025-03-26T00:00,under_review,,0.98,True
+CMP-000816,USR-0003,PE-0135,broken_play_equipment,Children's play equipment is broken.,Beach Road,Ward 1,17.712873,83.325455,2026-06-13T00:00,resolved,,0.94,False
+CMP-000817,USR-0014,RD-0132,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.767399,83.208182,2026-10-18T00:00,under_review,,0.78,False
+CMP-000818,USR-0008,FS-0096,fire_alarm_fault,Fire alarm is not functioning during the test.,Madhurawada,Ward 13,17.821436,83.357749,2025-12-28T00:00,open,,0.75,False
+CMP-000819,USR-0007,RD-0124,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 14,17.749877,83.222914,2026-03-13T00:00,duplicate,CMP-000576,0.9,False
+CMP-000820,USR-0010,WP-0146,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.823718,83.351865,2026-05-01T00:00,open,,0.97,False
+CMP-000821,USR-0001,PT-0125,water_supply_issue,Public toilet has no running water.,Beach Road,Ward 6,17.710476,83.320887,2025-12-10T00:00,under_review,,0.76,False
+CMP-000822,USR-0012,DR-0091,blocked_drain,Drain is blocked and wastewater is not flowing.,Madhurawada,Ward 8,17.817274,83.35661,2026-12-04T00:00,in_progress,,0.79,False
+CMP-000823,USR-0016,DR-0003,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 7,17.783724,83.381254,2025-09-24T00:00,in_progress,,0.68,False
+CMP-000824,USR-0004,RD-0132,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 10,17.767399,83.208182,2025-10-15T00:00,under_review,,0.65,False
+CMP-000825,USR-0013,SL-0065,flickering_light,Streetlight flickers repeatedly during the evening.,Beach Road,Ward 6,17.709559,83.325322,2025-08-15T00:00,resolved,,0.75,False
+CMP-000826,USR-0009,CC-0110,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 6,17.713871,83.32047,2025-06-08T00:00,open,,0.99,False
+CMP-000827,USR-0012,SL-0113,flickering_light,Streetlight flickers repeatedly during the evening.,Rushikonda,Ward 12,17.786871,83.38589,2026-07-19T00:00,under_review,,0.65,False
+CMP-000828,USR-0010,DR-0051,blocked_drain,Drain is blocked and wastewater is not flowing.,Madhurawada,Ward 13,17.823873,83.351787,2026-05-29T00:00,open,,0.7,False
+CMP-000829,USR-0006,RD-0108,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 7,17.782439,83.38564,2026-11-07T00:00,in_progress,,0.97,False
+CMP-000830,USR-0016,PT-0069,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 4,17.749658,83.228432,2025-10-04T00:00,under_review,,0.92,False
+CMP-000831,USR-0017,SL-0033,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 7,17.781388,83.386112,2025-10-26T00:00,under_review,,0.69,True
+CMP-000832,USR-0005,RD-0028,pothole,A deep pothole is creating a risk for road users.,Rushikonda,Ward 2,17.786769,83.387886,2026-08-02T00:00,resolved,,0.82,False
+CMP-000833,USR-0011,PT-0061,water_supply_issue,Public toilet has no running water.,Madhurawada,Ward 8,17.82375,83.355633,2025-01-14T00:00,under_review,,0.98,False
+CMP-000834,USR-0010,DR-0003,foul_smell,Strong foul smell is coming from the drainage line.,Rushikonda,Ward 7,17.783724,83.381254,2025-08-05T00:00,resolved,,0.82,False
+CMP-000835,USR-0005,CC-0110,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 6,17.713871,83.32047,2025-03-17T00:00,duplicate,CMP-000377,0.73,False
+CMP-000836,USR-0008,CC-0030,poor_video_quality,CCTV footage is blurry and difficult to review.,Beach Road,Ward 1,17.711321,83.320548,2024-12-22T00:00,under_review,,0.72,False
+CMP-000837,USR-0005,DR-0027,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 10,17.764078,83.205767,2026-05-30T00:00,in_progress,,0.69,False
+CMP-000838,USR-0007,PE-0103,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 2,17.783985,83.386307,2026-03-04T00:00,in_progress,,0.79,False
+CMP-000839,USR-0013,RD-0052,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 5,17.767405,83.201874,2026-10-18T00:00,under_review,,0.83,False
+CMP-000840,USR-0014,RD-0060,road_surface_damage,Road surface is cracked and breaking apart.,Beach Road,Ward 1,17.713895,83.322093,2025-12-30T00:00,under_review,,0.67,False
+CMP-000841,USR-0010,CC-0110,damaged_camera,CCTV housing appears damaged.,Beach Road,Ward 6,17.713871,83.32047,2026-10-18T00:00,open,,0.74,False
+CMP-000842,USR-0014,FS-0072,extinguisher_missing,Fire extinguisher is missing from its marked location.,Gopalapatnam,Ward 10,17.768047,83.208034,2024-12-11T00:00,in_progress,,0.76,False
+CMP-000843,USR-0001,PT-0013,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 2,17.786882,83.387843,2026-10-29T00:00,open,,0.87,False
+CMP-000844,USR-0016,DR-0083,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 12,17.783365,83.387677,2026-02-20T00:00,resolved,,0.96,False
+CMP-000845,USR-0009,WP-0026,unusual_noise,Water pump is making an unusual grinding noise.,Madhurawada,Ward 3,17.82102,83.357337,2026-06-03T00:00,under_review,,0.77,False
+CMP-000846,USR-0001,CC-0078,camera_offline,CCTV camera is not transmitting video.,Rushikonda,Ward 7,17.783043,83.383009,2026-09-01T00:00,in_progress,,0.76,False
+CMP-000847,USR-0017,PT-0093,broken_fixture,A fixture inside the public toilet is broken.,Rushikonda,Ward 7,17.781797,83.387564,2025-04-15T00:00,resolved,,0.73,False
+CMP-000848,USR-0013,PE-0071,broken_play_equipment,Children's play equipment is broken.,Madhurawada,Ward 3,17.820301,83.355047,2025-04-20T00:00,duplicate,CMP-000648,0.95,False
+CMP-000849,USR-0007,WP-0034,pump_not_working,Community water pump is not starting.,NAD Junction,Ward 14,17.748991,83.222292,2026-10-28T00:00,in_progress,,0.89,False
+CMP-000850,USR-0011,WP-0026,pump_not_working,Community water pump is not starting.,Madhurawada,Ward 3,17.82102,83.357337,2025-05-29T00:00,resolved,,0.9,False
+CMP-000851,USR-0005,RD-0052,road_surface_damage,Road surface is cracked and breaking apart.,Gopalapatnam,Ward 5,17.767405,83.201874,2026-10-26T00:00,in_progress,,0.79,False
+CMP-000852,USR-0015,SL-0065,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Beach Road,Ward 6,17.709559,83.325322,2025-11-30T00:00,open,,0.96,True
+CMP-000853,USR-0017,WP-0018,unusual_noise,Water pump is making an unusual grinding noise.,Rushikonda,Ward 7,17.784505,83.382757,2025-10-06T00:00,duplicate,CMP-000022,0.71,False
+CMP-000854,USR-0010,PE-0071,unsafe_surface,Park walking surface is uneven and unsafe.,Madhurawada,Ward 3,17.820301,83.355047,2026-07-30T00:00,open,,0.97,False
+CMP-000855,USR-0013,FS-0016,blocked_fire_exit,The fire exit is blocked by stored materials.,Madhurawada,Ward 8,17.816571,83.35608,2026-05-29T00:00,under_review,,0.88,True
+CMP-000856,USR-0015,RD-0132,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.767399,83.208182,2026-06-23T00:00,under_review,,0.84,False
+CMP-000857,USR-0009,RD-0100,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 11,17.710121,83.318555,2025-03-28T00:00,duplicate,CMP-000393,0.71,False
+CMP-000858,USR-0001,SL-0041,flickering_light,Streetlight flickers repeatedly during the evening.,Madhurawada,Ward 3,17.823431,83.357042,2025-04-12T00:00,under_review,,0.82,False
+CMP-000859,USR-0008,PE-0135,damaged_bench,A public park bench is damaged.,Beach Road,Ward 1,17.712873,83.325455,2026-02-02T00:00,duplicate,CMP-000219,0.89,False
+CMP-000860,USR-0008,CC-0142,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.762595,83.201163,2026-06-17T00:00,open,,0.83,False
+CMP-000861,USR-0005,DR-0075,blocked_drain,Drain is blocked and wastewater is not flowing.,Beach Road,Ward 1,17.709429,83.325225,2025-02-23T00:00,resolved,,0.97,False
+CMP-000862,USR-0008,CC-0070,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 11,17.712266,83.326188,2025-02-20T00:00,in_progress,,0.83,False
+CMP-000863,USR-0012,SL-0001,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Madhurawada,Ward 8,17.816891,83.356932,2025-03-02T00:00,resolved,,0.68,True
+CMP-000864,USR-0014,PT-0141,cleanliness_issue,Public toilet requires cleaning and maintenance.,Madhurawada,Ward 13,17.82225,83.356214,2026-07-26T00:00,resolved,,0.76,False
+CMP-000865,USR-0012,PE-0015,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.711442,83.323561,2026-11-29T00:00,in_progress,,0.9,False
+CMP-000866,USR-0001,FS-0072,fire_alarm_fault,Fire alarm is not functioning during the test.,Gopalapatnam,Ward 10,17.768047,83.208034,2026-03-22T00:00,open,,0.9,False
+CMP-000867,USR-0018,WP-0098,water_leakage,Water is leaking around the pump connection.,Rushikonda,Ward 12,17.779306,83.385773,2025-03-08T00:00,in_progress,,0.93,False
+CMP-000868,USR-0007,SL-0057,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Gopalapatnam,Ward 10,17.764251,83.204851,2026-03-09T00:00,under_review,,0.7,True
+CMP-000869,USR-0005,RD-0060,cracked_road,Several cracks are visible along the road.,Beach Road,Ward 1,17.713895,83.322093,2025-11-27T00:00,under_review,,0.68,False
+CMP-000870,USR-0006,PE-0047,damaged_bench,A public park bench is damaged.,Gopalapatnam,Ward 15,17.764883,83.205314,2026-06-03T00:00,in_progress,,0.84,False
+CMP-000871,USR-0001,PE-0047,unsafe_surface,Park walking surface is uneven and unsafe.,Gopalapatnam,Ward 15,17.764883,83.205314,2026-02-24T00:00,resolved,,0.71,False
+CMP-000872,USR-0007,CC-0046,poor_video_quality,CCTV footage is blurry and difficult to review.,Madhurawada,Ward 8,17.822877,83.351567,2025-01-05T00:00,open,,0.7,False
+CMP-000873,USR-0013,CC-0110,camera_offline,CCTV camera is not transmitting video.,Beach Road,Ward 6,17.713871,83.32047,2025-08-31T00:00,open,,0.9,False
+CMP-000874,USR-0004,RD-0036,pothole,A deep pothole is creating a risk for road users.,Madhurawada,Ward 13,17.823433,83.35803,2025-04-01T00:00,under_review,,0.78,False
+CMP-000875,USR-0002,PT-0029,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751454,83.225296,2025-02-18T00:00,in_progress,,0.73,False
+CMP-000876,USR-0001,CC-0022,poor_video_quality,CCTV footage is blurry and difficult to review.,Gopalapatnam,Ward 5,17.764671,83.203119,2026-07-16T00:00,open,,0.98,False
+CMP-000877,USR-0003,RD-0028,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 2,17.786769,83.387886,2024-12-15T00:00,duplicate,CMP-000196,0.7,False
+CMP-000878,USR-0010,SL-0145,pole_damage,Streetlight pole appears damaged and unstable.,Beach Road,Ward 11,17.71631,83.323947,2026-06-25T00:00,resolved,,0.81,False
+CMP-000879,USR-0009,PE-0063,broken_play_equipment,Children's play equipment is broken.,Rushikonda,Ward 7,17.780259,83.388686,2025-06-01T00:00,open,,0.66,False
+CMP-000880,USR-0010,RD-0012,pothole,A deep pothole is creating a risk for road users.,Gopalapatnam,Ward 10,17.762538,83.201556,2025-05-31T00:00,open,,0.82,False
+CMP-000881,USR-0008,DR-0107,waterlogging,Water is collecting on the road after rainfall.,Gopalapatnam,Ward 15,17.764249,83.20767,2026-12-08T00:00,open,,0.73,False
+CMP-000882,USR-0010,DR-0099,waterlogging,Water is collecting on the road after rainfall.,NAD Junction,Ward 4,17.749491,83.228874,2025-12-13T00:00,in_progress,,0.96,False
+CMP-000883,USR-0006,DR-0099,blocked_drain,Drain is blocked and wastewater is not flowing.,NAD Junction,Ward 4,17.749491,83.228874,2025-07-24T00:00,open,,0.73,False
+CMP-000884,USR-0011,SL-0073,exposed_wire,An exposed electrical wire is visible near the streetlight pole.,Rushikonda,Ward 2,17.782505,83.385346,2026-09-22T00:00,open,,0.77,True
+CMP-000885,USR-0005,CC-0022,camera_offline,CCTV camera is not transmitting video.,Gopalapatnam,Ward 5,17.764671,83.203119,2025-03-30T00:00,in_progress,,0.8,False
+CMP-000886,USR-0014,CC-0086,damaged_camera,CCTV housing appears damaged.,Madhurawada,Ward 3,17.818829,83.355479,2026-06-07T00:00,in_progress,,0.95,False
+CMP-000887,USR-0012,CC-0078,damaged_camera,CCTV housing appears damaged.,Rushikonda,Ward 7,17.783043,83.383009,2026-02-19T00:00,open,,0.74,False
+CMP-000888,USR-0009,FS-0128,blocked_fire_exit,The fire exit is blocked by stored materials.,Rushikonda,Ward 12,17.779498,83.387663,2025-11-27T00:00,open,,0.92,True
+CMP-000889,USR-0011,PE-0039,unsafe_surface,Park walking surface is uneven and unsafe.,NAD Junction,Ward 4,17.752127,83.222027,2026-07-12T00:00,in_progress,,0.78,False
+CMP-000890,USR-0014,DR-0123,blocked_drain,Drain is blocked and wastewater is not flowing.,Rushikonda,Ward 7,17.781074,83.382978,2026-08-16T00:00,resolved,,0.7,False
+CMP-000891,USR-0013,DR-0083,waterlogging,Water is collecting on the road after rainfall.,Rushikonda,Ward 12,17.783365,83.387677,2026-06-06T00:00,resolved,,0.76,False
+CMP-000892,USR-0014,PT-0109,cleanliness_issue,Public toilet requires cleaning and maintenance.,NAD Junction,Ward 14,17.749534,83.226405,2024-12-29T00:00,resolved,,0.7,False
+CMP-000893,USR-0018,PE-0063,damaged_bench,A public park bench is damaged.,Rushikonda,Ward 7,17.780259,83.388686,2025-10-07T00:00,duplicate,CMP-000710,0.83,False
+CMP-000894,USR-0008,PE-0127,unsafe_surface,Park walking surface is uneven and unsafe.,Gopalapatnam,Ward 5,17.761514,83.204261,2025-06-08T00:00,under_review,,0.68,False
+CMP-000895,USR-0003,RD-0108,road_surface_damage,Road surface is cracked and breaking apart.,Rushikonda,Ward 7,17.782439,83.38564,2024-12-20T00:00,in_progress,,0.77,False
+CMP-000896,USR-0018,PT-0053,water_supply_issue,Public toilet has no running water.,Rushikonda,Ward 12,17.782589,83.384375,2025-12-03T00:00,under_review,,0.98,False
+CMP-000897,USR-0012,PT-0029,water_supply_issue,Public toilet has no running water.,NAD Junction,Ward 9,17.751454,83.225296,2025-12-17T00:00,duplicate,CMP-000070,0.75,False
+CMP-000898,USR-0008,PT-0037,broken_fixture,A fixture inside the public toilet is broken.,Gopalapatnam,Ward 5,17.762916,83.202927,2025-10-04T00:00,in_progress,,0.93,False
+CMP-000899,USR-0004,PE-0015,unsafe_surface,Park walking surface is uneven and unsafe.,Beach Road,Ward 1,17.711442,83.323561,2026-07-21T00:00,in_progress,,0.78,False
+CMP-000900,USR-0012,PE-0007,unsafe_surface,Park walking surface is uneven and unsafe.,Gopalapatnam,Ward 5,17.763722,83.202244,2025-10-01T00:00,open,,0.89,False
