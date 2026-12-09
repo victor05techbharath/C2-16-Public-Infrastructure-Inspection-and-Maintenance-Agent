@@ -30,7 +30,11 @@ export function useData(path) {
     setData(null);
     reload();
     const timer = setInterval(reload, 8000);
-    return () => clearInterval(timer);
+    window.addEventListener("ward-refresh", reload);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("ward-refresh", reload);
+    };
   }, [reload]);
   return { data, error, reload };
 }

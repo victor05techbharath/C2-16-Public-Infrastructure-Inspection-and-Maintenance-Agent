@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useData } from "./api";
-import { Field, Form, Icon, Toast, useAction, values } from "./common";
+import { AssistantPanel, Field, Form, Icon, Toast, useAction, values } from "./common";
 import { CitizenDashboard, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
 import { AdminAnalytics, AgentLog, Orders, Settings, Users } from "./admin";
@@ -209,11 +209,14 @@ function Login({ signedIn }) {
 
 function NotificationBell({ user }) {
   const [open, setOpen] = useState(false);
-  const overview = useData(user.role === "admin" || user.role === "employee" ? "overview" : "complaints");
+  const path = user.role === "admin" || user.role === "employee" ? "overview" : user.role === "technician" ? "orders" : "complaints";
+  const overview = useData(path);
   const alertCount =
     user.role === "admin" || user.role === "employee"
       ? (overview.data?.high_risk || 0) + (overview.data?.overdue || 0)
-      : (overview.data?.filter?.((c) => c.status !== "Resolved").length || 0);
+      : user.role === "technician"
+        ? (overview.data?.filter?.((o) => o.status === "assigned").length || 0)
+        : (overview.data?.filter?.((c) => c.status !== "Resolved").length || 0);
 
   return (
     <div className="popover-wrap">
@@ -245,6 +248,7 @@ function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState(null);
   const [selected, select] = useState(null);
+  const [chatOpen, setChatOpen] = useState(true);
   const [message, setMessage] = useState("");
   const timer = useRef();
   const toast = (text) => {
@@ -277,13 +281,13 @@ function App() {
   const views = user && {
     dashboard:
       user.role === "public" ? (
-        <CitizenDashboard user={user} go={setTab} />
+        <CitizenDashboard user={user} go={setTab} openChat={() => setChatOpen(true)} />
       ) : user.role === "admin" ? (
         <AdminAnalytics mapsKey={me.maps_key} openAsset={openAsset} />
       ) : (
         <OfficerDashboard mapsKey={me.maps_key} go={setTab} openAsset={openAsset} />
       ),
-    report: <Report go={setTab} mapsKey={me.maps_key} />,
+    report: <Report go={setTab} mapsKey={me.maps_key} openChat={() => setChatOpen(true)} />,
     track: <Complaints />,
     profile: <Profile user={user} />,
     jobs: <Jobs user={user} />,
@@ -306,7 +310,7 @@ function App() {
     <Toast.Provider value={toast}>
       {me && !user && <Login signedIn={signedIn} />}
       {user && (
-        <div className="shell">
+        <div className={`shell ${chatOpen ? "with-assistant" : ""}`}>
           <aside className="sidebar">
             <Brand />
             <nav className="side-nav">
@@ -336,6 +340,11 @@ function App() {
                 WardSense · {user.role === "public" ? "Citizen Portal" : `${user.role} Workspace`}
               </div>
               <div className="row">
+                {!chatOpen && (
+                  <button className="btn-sm primary" onClick={() => setChatOpen(true)}>
+                    <Icon name="ai" size={15} /> AI Assistant
+                  </button>
+                )}
                 <NotificationBell user={user} />
                 <div className="user-chip">
                   <div className="avatar">{user.username[0]}</div>
@@ -345,6 +354,8 @@ function App() {
             </header>
             {views[tab]}
           </div>
+
+          <AssistantPanel user={user} ai={me.ai} open={chatOpen} onClose={() => setChatOpen(false)} />
         </div>
       )}
       {message && <div id="toast" role="status">{message}</div>}

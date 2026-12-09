@@ -212,7 +212,8 @@ export function AgentLog({ ai, go }) {
     setChatBusy(true);
     try {
       const res = await api("agent/chat", { message: text, history: next.slice(-6) });
-      setMessages([...next, { role: "ai", text: res.reply }]);
+      setMessages([...next, { role: "ai", text: res.reply, actions: res.actions || [] }]);
+      if (res.actions?.length) window.dispatchEvent(new Event("ward-refresh"));
       state.reload();
     } catch (e) {
       setMessages([...next, { role: "ai", text: `Error: ${e.message}` }]);
@@ -251,6 +252,11 @@ export function AgentLog({ ai, go }) {
             {messages.map((m, i) => (
               <div key={i} className={`chat-bubble ${m.role}`}>
                 {m.text}
+                {m.actions?.length > 0 && (
+                  <div className="action-badges">
+                    {m.actions.map((act, idx) => <span key={idx} className="action-badge">✓ {act}</span>)}
+                  </div>
+                )}
               </div>
             ))}
             {chatBusy && <div className="chat-bubble ai muted">Thinking…</div>}

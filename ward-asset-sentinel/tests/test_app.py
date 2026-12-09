@@ -127,6 +127,53 @@ def test_analytics_chat_and_geo_fields(app, monkeypatch):
     assert all("lat" in a and "lng" in a for a in assets)
     chat_res = admin.post("/api/agent/chat", json={"message": "Top risks?"}, headers=H)
     assert chat_res.status_code == 200 and "SL-014" in chat_res.get_json()["reply"]
+    cit_chat = login(app, "citizen").post("/api/agent/chat", json={"message": "My complaints?"}, headers=H)
+    assert cit_chat.status_code == 200 and "complaints" in cit_chat.get_json()["reply"].lower()
+    tech_chat = login(app, "electric").post("/api/agent/chat", json={"message": "My jobs?"}, headers=H)
+    assert tech_chat.status_code == 200 and "Electrical crew" in tech_chat.get_json()["reply"]
+
+
+def test_chatbot_actions_and_complaints_for_all_roles(app, monkeypatch):
+    def use(i, name, **args):
+        return {"type": "tool_use", "id": str(i), "name": name, "input": args}
+
+    # Citizen files a complaint with photo + GPS via multipart /api/agent/chat
+    replies = iter([
+        {"content": [use(1, "submit_complaint", asset_id="SL-022", text="Lamp flickering")]},
+        {"content": [{"type": "text", "text": "Filed your complaint on SL-022."}]},
+    ])
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(agent, "call_model", lambda *a, **k: next(replies))
+    citizen = login(app, "citizen")
+    res = citizen.post(
+        "/api/agent/chat",
+        data={"message": "Lamp flickering on SL-022", "lat": "12.9716", "lng": "77.5946", "photo": photo()},
+        headers=H,
+    )
+    assert res.status_code == 200
+    body = res.get_json()
+    assert any("SL-022" in a for a in body["actions"])
+    c_list = citizen.get("/api/complaints").get_json()
+    assert any(c["asset_id"] == "SL-022" and c["photo"] and c["lat"] == 12.9716 for c in c_list)
+
+    # Role permission enforcement on chat tools
+    con = db.connect(app.config["DB"])
+    with pytest.raises(service.Refused):
+        agent.run_chat_tool(con, {"id": 1, "role": "public", "team": None, "name": "C"}, "assign_team", {"order_id": 1, "team": "Electrical crew"}, {"actions": []})
+    # Technician can file complaints via chatbot too
+    ctx = {"photo": None, "lat": None, "lng": None, "actions": []}
+    out = agent.run_chat_tool(con, {"id": 4, "role": "technician", "team": "Electrical crew", "name": "Tech"}, "submit_complaint", {"asset_id": "SL-014", "text": "Broken pole"}, ctx)
+    assert out["asset_id"] == "SL-014" and ctx["actions"]
+    con.close()
+
+    # Deterministic wizard action path via /api/agent/chat
+    wiz_res = citizen.post(
+        "/api/agent/chat",
+        data={"action": '{"tool":"submit_complaint","args":{"asset_id":"SL-022","text":"Wizard test"}}', "photo": photo()},
+        headers=H,
+    )
+    assert wiz_res.status_code == 200 and "C-" in wiz_res.get_json()["reply"]
+    assert citizen.post("/api/agent/chat", json={"action": {"tool": "record_inspection", "args": {"asset_id": "SL-022", "condition": 5, "findings": "x"}}}, headers=H).status_code == 400
     contents = agent._to_gemini_contents([
         {"role": "user", "content": "hi"},
         {"role": "assistant", "content": [{"type": "tool_use", "id": "1", "name": "get_asset_history", "input": {"asset_id": "SL-014"}}]},

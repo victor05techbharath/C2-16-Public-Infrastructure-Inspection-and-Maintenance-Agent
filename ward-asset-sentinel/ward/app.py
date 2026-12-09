@@ -381,17 +381,43 @@ def create_app(data_dir=None, ai_in_background=True):
         )
 
     @app.post("/api/agent/chat")
-    @need(*STAFF)
+    @need()
     def agent_chat():
+        import json
+        raw_action = body().get("action")
+        if isinstance(raw_action, str):
+            try:
+                raw_action = json.loads(raw_action)
+            except ValueError:
+                raw_action = None
+        photo_name = save_photo()
+        lat = coordinate("lat", 90)
+        lng = coordinate("lng", 180)
+        if isinstance(raw_action, dict) and raw_action.get("tool"):
+            ctx = {"photo": photo_name, "lat": lat, "lng": lng, "actions": []}
+            out = agent.run_chat_tool(con(), g.user, raw_action["tool"], raw_action.get("args") or {}, ctx)
+            service.dispatch(con())
+            summary = "; ".join(ctx["actions"]) or "Action completed."
+            if raw_action["tool"] == "submit_complaint":
+                summary = (f"Complaint C-{out['complaint_id']} has been officially lodged for {out['asset_id']}. "
+                           "Risk score and maintenance dispatch have been updated.")
+            return jsonify(reply=summary, actions=ctx["actions"], result=out)
+
         question = text("message", limit=1000)
-        history = body().get("history") if isinstance(body().get("history"), list) else []
+        raw_hist = body().get("history")
+        if isinstance(raw_hist, str):
+            try:
+                raw_hist = json.loads(raw_hist)
+            except ValueError:
+                raw_hist = []
+        history = raw_hist if isinstance(raw_hist, list) else []
         try:
-            reply = agent.chat(con(), question, history)
+            res = agent.chat_for_user(con(), g.user, question, history, photo=photo_name, lat=lat, lng=lng)
+            return jsonify(reply=res["reply"], actions=res["actions"])
         except Exception as exc:
             con().rollback()
             service.log(con(), f"AI chat fallback: {type(exc).__name__}")
-            reply = "The AI service could not complete that request right now. Please try again or run the rule check."
-        return jsonify(reply=reply)
+            return jsonify(reply="The AI service could not complete that request right now. Please try again in a moment.", actions=[])
 
     @app.post("/api/agent/run")
     @need("admin")

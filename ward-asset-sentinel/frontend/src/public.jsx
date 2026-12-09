@@ -8,7 +8,7 @@ function statusTone(status) {
   return "Pending";
 }
 
-export function CitizenDashboard({ user, go }) {
+export function CitizenDashboard({ user, go, openChat }) {
   const state = useData("complaints");
   return (
     <Loading state={state}>{(list) => {
@@ -39,12 +39,21 @@ export function CitizenDashboard({ user, go }) {
               <div className="row between" style={{ alignItems: "flex-start" }}>
                 <div>
                   <h2>Report a New Issue</h2>
-                  <p className="muted" style={{ marginTop: 6 }}>Found a problem? Report it with a photo and location.</p>
+                  <p className="muted" style={{ marginTop: 6 }}>All complaints are filed through the AI Chatbot with photo &amp; GPS.</p>
                 </div>
-                <div className="feature-icon"><Icon name="report" size={22} /></div>
+                <div className="feature-icon"><Icon name="ai" size={22} /></div>
               </div>
-              <div>
-                <button className="primary" onClick={() => go("report")}>Report Now →</button>
+              <div className="row">
+                <button
+                  className="primary"
+                  onClick={() => {
+                    openChat?.();
+                    window.dispatchEvent(new CustomEvent("ward-chat-prompt", { detail: { startWizard: "complaint" } }));
+                  }}
+                >
+                  Apply via Chatbot →
+                </button>
+                <button onClick={() => go("report")}>Pick on Map</button>
               </div>
             </div>
 
@@ -73,15 +82,25 @@ export function CitizenDashboard({ user, go }) {
               )}
             </div>
           </div>
+
+          <div className="panel row between">
+            <div className="row" style={{ gap: 12 }}>
+              <div className="feature-icon"><Icon name="ai" size={20} /></div>
+              <div>
+                <b>Need help?</b>
+                <p className="muted">Ask our AI Assistant about complaint status, locations, or reporting steps.</p>
+              </div>
+            </div>
+            <button className="primary" onClick={() => openChat?.()}>Chat Now →</button>
+          </div>
         </div>
       );
     }}</Loading>
   );
 }
 
-export function Report({ go, mapsKey }) {
+export function Report({ go, mapsKey, openChat }) {
   const places = useData("places");
-  const assets = useData("assets");
   const [where, setWhere] = useState(null);
   const [note, setNote] = useState("");
   const [busy, run] = useAction();
@@ -97,21 +116,33 @@ export function Report({ go, mapsKey }) {
 
   const mapPoints = where
     ? [{ id: "PIN", name: "Reported location", place: `${where.lat.toFixed(5)}, ${where.lng.toFixed(5)}`, lat: where.lat, lng: where.lng, risk: { band: "High", score: "!" } }]
-    : (assets.data || []).slice(0, 10);
+    : (places.data || []).slice(0, 10).map((a, i) => ({ ...a, x: 100 + (i % 4) * 180, y: 100 + Math.floor(i / 4) * 130 }));
 
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="panel">
-        <h2>Report a problem</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>Submit a fault in English, Hindi, or any language.</p>
+        <h2>Apply Complaint via AI Chatbot</h2>
+        <p className="muted" style={{ marginBottom: 10 }}>Every complaint is processed through the WardSense AI Chatbot.</p>
         <Loading state={places}>{(list) => (
           <Form
             onSubmit={(data, form) => {
+              const assetId = data.get("asset_id");
+              const issue = data.get("text");
+              const fd = new FormData();
+              fd.set("message", `File a complaint on ${assetId}: ${issue}`);
+              const file = data.get("photo");
+              if (file && file.size > 0) fd.set("photo", file);
               if (where) {
-                data.set("lat", where.lat);
-                data.set("lng", where.lng);
+                fd.set("lat", where.lat);
+                fd.set("lng", where.lng);
               }
-              run("complaints", data, (r) => `Complaint C-${r.id} received.`, () => { form.reset(); setWhere(null); go("track"); });
+              run("agent/chat", fd, (r) => r.actions?.[0] || "Sent via AI Chatbot.", () => {
+                form.reset();
+                setWhere(null);
+                openChat?.();
+                window.dispatchEvent(new Event("ward-refresh"));
+                go("track");
+              });
             }}
           >
             <Field label="What is broken">
@@ -127,7 +158,7 @@ export function Report({ go, mapsKey }) {
               <button type="button" onClick={locate}>Add my GPS location</button>
               <span className="muted">{note || (where ? `${where.lat.toFixed(4)}, ${where.lng.toFixed(4)}` : "Or click on the map")}</span>
             </div>
-            <button className="primary" disabled={busy}>Submit complaint</button>
+            <button className="primary" disabled={busy}>Submit via AI Chatbot →</button>
           </Form>
         )}</Loading>
       </div>
