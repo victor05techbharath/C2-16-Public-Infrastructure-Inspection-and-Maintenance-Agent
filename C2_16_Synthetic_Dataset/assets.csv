@@ -1,0 +1,151 @@
+asset_id,asset_type,asset_name,location_name,ward,latitude,longitude,installed_on,expected_life_years,asset_age_years,criticality,status,current_risk_score,current_risk_band
+SL-0001,streetlight,Streetlight Unit 001,Madhurawada,Ward 8,17.816891,83.356932,2024-05-05,12,2.6,3,active,40,Medium
+WP-0002,water_pump,Water Pump Unit 002,Gopalapatnam,Ward 15,17.766892,83.206414,2013-02-17,15,13.81,5,under_maintenance,49,Medium
+DR-0003,drainage,Drainage Unit 003,Rushikonda,Ward 7,17.783724,83.381254,2011-12-14,30,14.99,4,active,52,High
+RD-0004,road,Road Unit 004,NAD Junction,Ward 14,17.750043,83.221212,2015-03-21,20,11.72,4,active,64,High
+PT-0005,public_toilet,Public Toilet Unit 005,Beach Road,Ward 6,17.714211,83.321556,2024-07-29,15,2.36,2,active,40,Medium
+CC-0006,CCTV,Cctv Unit 006,Madhurawada,Ward 13,17.822475,83.351052,2016-03-28,8,10.7,3,active,73,High
+PE-0007,park_equipment,Park Equipment Unit 007,Gopalapatnam,Ward 5,17.763722,83.202244,2019-06-25,10,7.46,2,under_maintenance,44,Medium
+FS-0008,fire_safety,Fire Safety Unit 008,Rushikonda,Ward 12,17.779818,83.384039,2017-07-20,12,9.39,5,active,59,High
+SL-0009,streetlight,Streetlight Unit 009,NAD Junction,Ward 4,17.75083,83.227457,2017-09-18,12,9.22,3,active,73,High
+WP-0010,water_pump,Water Pump Unit 010,Beach Road,Ward 11,17.709599,83.325578,2022-01-10,15,4.91,5,active,53,High
+DR-0011,drainage,Drainage Unit 011,Madhurawada,Ward 3,17.822635,83.355948,2016-07-29,30,10.36,4,active,46,Medium
+RD-0012,road,Road Unit 012,Gopalapatnam,Ward 10,17.762538,83.201556,2022-12-13,20,3.99,4,active,52,High
+PT-0013,public_toilet,Public Toilet Unit 013,Rushikonda,Ward 2,17.786882,83.387843,2016-06-28,15,10.45,2,active,37,Medium
+CC-0014,CCTV,Cctv Unit 014,NAD Junction,Ward 9,17.748224,83.226085,2018-07-11,8,8.41,3,active,64,High
+PE-0015,park_equipment,Park Equipment Unit 015,Beach Road,Ward 1,17.711442,83.323561,2018-04-21,10,8.64,2,active,45,Medium
+FS-0016,fire_safety,Fire Safety Unit 016,Madhurawada,Ward 8,17.816571,83.35608,2024-07-14,12,2.4,5,active,56,High
+SL-0017,streetlight,Streetlight Unit 017,Gopalapatnam,Ward 15,17.762307,83.204036,2015-06-29,12,11.45,3,inactive,64,High
+WP-0018,water_pump,Water Pump Unit 018,Rushikonda,Ward 7,17.784505,83.382757,2024-05-09,15,2.58,5,active,63,High
+DR-0019,drainage,Drainage Unit 019,NAD Junction,Ward 14,17.747832,83.221257,2011-04-04,30,15.68,4,active,52,High
+RD-0020,road,Road Unit 020,Beach Road,Ward 6,17.70913,83.325505,2016-01-03,20,10.93,4,active,36,Medium
+PT-0021,public_toilet,Public Toilet Unit 021,Madhurawada,Ward 13,17.817701,83.354994,2017-01-21,15,9.88,2,under_maintenance,44,Medium
+CC-0022,CCTV,Cctv Unit 022,Gopalapatnam,Ward 5,17.764671,83.203119,2024-06-02,8,2.52,3,active,60,High
+PE-0023,park_equipment,Park Equipment Unit 023,Rushikonda,Ward 12,17.783312,83.386976,2022-08-04,10,4.35,2,active,58,High
+FS-0024,fire_safety,Fire Safety Unit 024,NAD Junction,Ward 4,17.749195,83.222755,2023-02-02,12,3.85,5,inactive,50,High
+SL-0025,streetlight,Streetlight Unit 025,Beach Road,Ward 11,17.712548,83.324246,2021-06-06,12,5.51,3,active,45,Medium
+WP-0026,water_pump,Water Pump Unit 026,Madhurawada,Ward 3,17.82102,83.357337,2013-06-06,15,13.51,5,active,75,Critical
+DR-0027,drainage,Drainage Unit 027,Gopalapatnam,Ward 10,17.764078,83.205767,2011-06-05,30,15.51,4,active,63,High
+RD-0028,road,Road Unit 028,Rushikonda,Ward 2,17.786769,83.387886,2015-08-22,20,11.3,4,active,53,High
+PT-0029,public_toilet,Public Toilet Unit 029,NAD Junction,Ward 9,17.751454,83.225296,2012-07-27,15,14.37,2,active,55,High
+CC-0030,CCTV,Cctv Unit 030,Beach Road,Ward 1,17.711321,83.320548,2024-05-17,8,2.56,3,active,50,High
+PE-0031,park_equipment,Park Equipment Unit 031,Madhurawada,Ward 8,17.823631,83.358007,2010-01-27,10,16.87,2,active,56,High
+FS-0032,fire_safety,Fire Safety Unit 032,Gopalapatnam,Ward 15,17.767096,83.205061,2021-03-24,12,5.71,5,active,51,High
+SL-0033,streetlight,Streetlight Unit 033,Rushikonda,Ward 7,17.781388,83.386112,2024-01-10,12,2.91,3,active,55,High
+WP-0034,water_pump,Water Pump Unit 034,NAD Junction,Ward 14,17.748991,83.222292,2013-06-06,15,13.51,5,under_maintenance,55,High
+DR-0035,drainage,Drainage Unit 035,Beach Road,Ward 6,17.715948,83.322992,2021-11-23,30,5.04,4,active,41,Medium
+RD-0036,road,Road Unit 036,Madhurawada,Ward 13,17.823433,83.35803,2012-07-05,20,14.43,4,active,69,High
+PT-0037,public_toilet,Public Toilet Unit 037,Gopalapatnam,Ward 5,17.762916,83.202927,2016-11-24,15,10.04,2,active,43,Medium
+CC-0038,CCTV,Cctv Unit 038,Rushikonda,Ward 12,17.779685,83.384888,2011-10-08,8,15.17,3,active,58,High
+PE-0039,park_equipment,Park Equipment Unit 039,NAD Junction,Ward 4,17.752127,83.222027,2021-12-12,10,4.99,2,active,55,High
+FS-0040,fire_safety,Fire Safety Unit 040,Beach Road,Ward 11,17.709921,83.322421,2022-05-01,12,4.61,5,active,73,High
+SL-0041,streetlight,Streetlight Unit 041,Madhurawada,Ward 3,17.823431,83.357042,2014-10-02,12,12.19,3,active,67,High
+WP-0042,water_pump,Water Pump Unit 042,Gopalapatnam,Ward 10,17.764192,83.206373,2016-12-28,15,9.95,5,active,62,High
+DR-0043,drainage,Drainage Unit 043,Rushikonda,Ward 2,17.782612,83.382983,2021-08-10,30,5.33,4,active,66,High
+RD-0044,road,Road Unit 044,NAD Junction,Ward 9,17.750706,83.222841,2010-06-22,20,16.47,4,active,48,Medium
+PT-0045,public_toilet,Public Toilet Unit 045,Beach Road,Ward 1,17.714263,83.318671,2011-08-05,15,15.35,2,active,47,Medium
+CC-0046,CCTV,Cctv Unit 046,Madhurawada,Ward 8,17.822877,83.351567,2010-09-15,8,16.23,3,active,42,Medium
+PE-0047,park_equipment,Park Equipment Unit 047,Gopalapatnam,Ward 15,17.764883,83.205314,2025-01-02,10,1.93,2,active,50,High
+FS-0048,fire_safety,Fire Safety Unit 048,Rushikonda,Ward 7,17.78361,83.382944,2022-10-22,12,4.13,5,active,65,High
+SL-0049,streetlight,Streetlight Unit 049,NAD Junction,Ward 14,17.747523,83.221775,2019-02-17,12,7.81,3,active,49,Medium
+WP-0050,water_pump,Water Pump Unit 050,Beach Road,Ward 6,17.711889,83.325111,2019-07-02,15,7.44,5,active,70,High
+DR-0051,drainage,Drainage Unit 051,Madhurawada,Ward 13,17.823873,83.351787,2024-08-28,30,2.28,4,active,62,High
+RD-0052,road,Road Unit 052,Gopalapatnam,Ward 5,17.767405,83.201874,2017-08-11,20,9.33,4,active,64,High
+PT-0053,public_toilet,Public Toilet Unit 053,Rushikonda,Ward 12,17.782589,83.384375,2022-01-11,15,4.91,2,active,55,High
+CC-0054,CCTV,Cctv Unit 054,NAD Junction,Ward 4,17.752996,83.221603,2015-08-09,8,11.33,3,active,57,High
+PE-0055,park_equipment,Park Equipment Unit 055,Beach Road,Ward 11,17.709383,83.323417,2022-05-06,10,4.59,2,active,45,Medium
+FS-0056,fire_safety,Fire Safety Unit 056,Madhurawada,Ward 3,17.823752,83.358411,2010-05-01,12,16.61,5,active,61,High
+SL-0057,streetlight,Streetlight Unit 057,Gopalapatnam,Ward 10,17.764251,83.204851,2013-09-24,12,13.21,3,active,52,High
+WP-0058,water_pump,Water Pump Unit 058,Rushikonda,Ward 2,17.780317,83.381017,2011-04-26,15,15.62,5,active,48,Medium
+DR-0059,drainage,Drainage Unit 059,NAD Junction,Ward 9,17.748282,83.226573,2020-03-16,30,6.73,4,active,49,Medium
+RD-0060,road,Road Unit 060,Beach Road,Ward 1,17.713895,83.322093,2022-06-19,20,4.47,4,active,42,Medium
+PT-0061,public_toilet,Public Toilet Unit 061,Madhurawada,Ward 8,17.82375,83.355633,2014-11-19,15,12.05,2,active,65,High
+CC-0062,CCTV,Cctv Unit 062,Gopalapatnam,Ward 15,17.761457,83.205673,2017-01-13,8,9.9,3,active,48,Medium
+PE-0063,park_equipment,Park Equipment Unit 063,Rushikonda,Ward 7,17.780259,83.388686,2021-11-29,10,5.03,2,active,47,Medium
+FS-0064,fire_safety,Fire Safety Unit 064,NAD Junction,Ward 14,17.746548,83.221544,2014-03-03,12,12.77,5,active,52,High
+SL-0065,streetlight,Streetlight Unit 065,Beach Road,Ward 6,17.709559,83.325322,2019-01-21,12,7.88,3,active,64,High
+WP-0066,water_pump,Water Pump Unit 066,Madhurawada,Ward 13,17.816318,83.351656,2023-05-03,15,3.6,5,active,56,High
+DR-0067,drainage,Drainage Unit 067,Gopalapatnam,Ward 5,17.765182,83.208478,2022-09-05,30,4.26,4,active,43,Medium
+RD-0068,road,Road Unit 068,Rushikonda,Ward 12,17.780909,83.384166,2017-01-17,20,9.89,4,active,55,High
+PT-0069,public_toilet,Public Toilet Unit 069,NAD Junction,Ward 4,17.749658,83.228432,2016-09-23,15,10.21,2,under_maintenance,30,Medium
+CC-0070,CCTV,Cctv Unit 070,Beach Road,Ward 11,17.712266,83.326188,2010-03-18,8,16.73,3,inactive,61,High
+PE-0071,park_equipment,Park Equipment Unit 071,Madhurawada,Ward 3,17.820301,83.355047,2011-08-24,10,15.29,2,active,61,High
+FS-0072,fire_safety,Fire Safety Unit 072,Gopalapatnam,Ward 10,17.768047,83.208034,2017-10-30,12,9.11,5,active,66,High
+SL-0073,streetlight,Streetlight Unit 073,Rushikonda,Ward 2,17.782505,83.385346,2013-07-16,12,13.4,3,active,65,High
+WP-0074,water_pump,Water Pump Unit 074,NAD Junction,Ward 9,17.750232,83.226343,2024-09-01,15,2.27,5,active,60,High
+DR-0075,drainage,Drainage Unit 075,Beach Road,Ward 1,17.709429,83.325225,2024-11-17,30,2.06,4,active,33,Medium
+RD-0076,road,Road Unit 076,Madhurawada,Ward 8,17.821939,83.352244,2012-05-26,20,14.54,4,active,56,High
+PT-0077,public_toilet,Public Toilet Unit 077,Gopalapatnam,Ward 15,17.766741,83.202629,2014-09-22,15,12.21,2,active,55,High
+CC-0078,CCTV,Cctv Unit 078,Rushikonda,Ward 7,17.783043,83.383009,2015-12-03,8,11.02,3,under_maintenance,52,High
+PE-0079,park_equipment,Park Equipment Unit 079,NAD Junction,Ward 14,17.746738,83.224389,2011-02-21,10,15.8,2,active,42,Medium
+FS-0080,fire_safety,Fire Safety Unit 080,Beach Road,Ward 6,17.711268,83.319247,2010-01-30,12,16.86,5,inactive,64,High
+SL-0081,streetlight,Streetlight Unit 081,Madhurawada,Ward 13,17.82193,83.355413,2013-08-16,12,13.31,3,active,55,High
+WP-0082,water_pump,Water Pump Unit 082,Gopalapatnam,Ward 5,17.761895,83.20856,2010-03-21,15,16.72,5,active,61,High
+DR-0083,drainage,Drainage Unit 083,Rushikonda,Ward 12,17.783365,83.387677,2013-05-06,30,13.59,4,active,61,High
+RD-0084,road,Road Unit 084,NAD Junction,Ward 4,17.749438,83.221335,2013-04-28,20,13.62,4,active,80,Critical
+PT-0085,public_toilet,Public Toilet Unit 085,Beach Road,Ward 11,17.715791,83.319881,2010-11-23,15,16.04,2,active,58,High
+CC-0086,CCTV,Cctv Unit 086,Madhurawada,Ward 3,17.818829,83.355479,2012-04-22,8,14.63,3,active,56,High
+PE-0087,park_equipment,Park Equipment Unit 087,Gopalapatnam,Ward 10,17.766996,83.208406,2023-12-03,10,3.02,2,active,45,Medium
+FS-0088,fire_safety,Fire Safety Unit 088,Rushikonda,Ward 2,17.78681,83.387486,2013-08-24,12,13.29,5,under_maintenance,82,Critical
+SL-0089,streetlight,Streetlight Unit 089,NAD Junction,Ward 9,17.747435,83.228396,2010-07-23,12,16.38,3,active,38,Medium
+WP-0090,water_pump,Water Pump Unit 090,Beach Road,Ward 1,17.715018,83.325113,2019-03-27,15,7.7,5,active,55,High
+DR-0091,drainage,Drainage Unit 091,Madhurawada,Ward 8,17.817274,83.35661,2015-12-26,30,10.95,4,active,61,High
+RD-0092,road,Road Unit 092,Gopalapatnam,Ward 15,17.767869,83.202779,2010-11-14,20,16.07,4,active,61,High
+PT-0093,public_toilet,Public Toilet Unit 093,Rushikonda,Ward 7,17.781797,83.387564,2020-04-28,15,6.61,2,active,58,High
+CC-0094,CCTV,Cctv Unit 094,NAD Junction,Ward 14,17.746189,83.222545,2015-01-01,8,11.94,3,active,49,Medium
+PE-0095,park_equipment,Park Equipment Unit 095,Beach Road,Ward 6,17.716335,83.320433,2011-07-23,10,15.38,2,active,68,High
+FS-0096,fire_safety,Fire Safety Unit 096,Madhurawada,Ward 13,17.821436,83.357749,2018-12-19,12,7.97,5,active,65,High
+SL-0097,streetlight,Streetlight Unit 097,Gopalapatnam,Ward 5,17.761923,83.208763,2010-08-15,12,16.32,3,active,74,High
+WP-0098,water_pump,Water Pump Unit 098,Rushikonda,Ward 12,17.779306,83.385773,2015-12-15,15,10.98,5,active,66,High
+DR-0099,drainage,Drainage Unit 099,NAD Junction,Ward 4,17.749491,83.228874,2017-01-13,30,9.9,4,active,57,High
+RD-0100,road,Road Unit 100,Beach Road,Ward 11,17.710121,83.318555,2022-12-07,20,4.01,4,active,56,High
+PT-0101,public_toilet,Public Toilet Unit 101,Madhurawada,Ward 3,17.823405,83.355308,2021-08-30,15,5.28,2,active,35,Medium
+CC-0102,CCTV,Cctv Unit 102,Gopalapatnam,Ward 10,17.762576,83.20445,2025-01-15,8,1.9,3,under_maintenance,60,High
+PE-0103,park_equipment,Park Equipment Unit 103,Rushikonda,Ward 2,17.783985,83.386307,2017-05-28,10,9.53,2,active,57,High
+FS-0104,fire_safety,Fire Safety Unit 104,NAD Junction,Ward 9,17.750057,83.226335,2016-09-26,12,10.2,5,active,57,High
+SL-0105,streetlight,Streetlight Unit 105,Beach Road,Ward 1,17.713035,83.319735,2016-08-19,12,10.31,3,active,80,Critical
+WP-0106,water_pump,Water Pump Unit 106,Madhurawada,Ward 8,17.821419,83.358222,2018-07-03,15,8.44,5,active,59,High
+DR-0107,drainage,Drainage Unit 107,Gopalapatnam,Ward 15,17.764249,83.20767,2016-10-01,30,10.19,4,active,43,Medium
+RD-0108,road,Road Unit 108,Rushikonda,Ward 7,17.782439,83.38564,2014-09-18,20,12.22,4,active,57,High
+PT-0109,public_toilet,Public Toilet Unit 109,NAD Junction,Ward 14,17.749534,83.226405,2020-06-06,15,6.51,2,active,34,Medium
+CC-0110,CCTV,Cctv Unit 110,Beach Road,Ward 6,17.713871,83.32047,2013-10-22,8,13.13,3,active,68,High
+PE-0111,park_equipment,Park Equipment Unit 111,Madhurawada,Ward 13,17.818682,83.357547,2023-11-21,10,3.05,2,active,48,Medium
+FS-0112,fire_safety,Fire Safety Unit 112,Gopalapatnam,Ward 5,17.762797,83.202593,2016-12-17,12,9.98,5,active,59,High
+SL-0113,streetlight,Streetlight Unit 113,Rushikonda,Ward 12,17.786871,83.38589,2015-06-29,12,11.45,3,active,66,High
+WP-0114,water_pump,Water Pump Unit 114,NAD Junction,Ward 4,17.749316,83.226038,2020-03-19,15,6.72,5,active,52,High
+DR-0115,drainage,Drainage Unit 115,Beach Road,Ward 11,17.712555,83.320152,2018-08-12,30,8.33,4,active,52,High
+RD-0116,road,Road Unit 116,Madhurawada,Ward 3,17.823141,83.357884,2010-02-15,20,16.81,4,under_maintenance,64,High
+PT-0117,public_toilet,Public Toilet Unit 117,Gopalapatnam,Ward 10,17.762751,83.207433,2019-07-15,15,7.4,2,active,55,High
+CC-0118,CCTV,Cctv Unit 118,Rushikonda,Ward 2,17.779402,83.382994,2020-06-02,8,6.52,3,active,50,High
+PE-0119,park_equipment,Park Equipment Unit 119,NAD Junction,Ward 9,17.747067,83.224717,2020-03-28,10,6.7,2,active,56,High
+FS-0120,fire_safety,Fire Safety Unit 120,Beach Road,Ward 1,17.713364,83.3258,2022-07-15,12,4.4,5,under_maintenance,72,High
+SL-0121,streetlight,Streetlight Unit 121,Madhurawada,Ward 8,17.82252,83.358136,2023-09-28,12,3.2,3,active,28,Medium
+WP-0122,water_pump,Water Pump Unit 122,Gopalapatnam,Ward 15,17.764567,83.202273,2022-04-16,15,4.65,5,active,67,High
+DR-0123,drainage,Drainage Unit 123,Rushikonda,Ward 7,17.781074,83.382978,2020-02-04,30,6.84,4,active,71,High
+RD-0124,road,Road Unit 124,NAD Junction,Ward 14,17.749877,83.222914,2021-09-10,20,5.25,4,active,62,High
+PT-0125,public_toilet,Public Toilet Unit 125,Beach Road,Ward 6,17.710476,83.320887,2016-05-29,15,10.53,2,under_maintenance,55,High
+CC-0126,CCTV,Cctv Unit 126,Madhurawada,Ward 13,17.817107,83.35285,2011-10-23,8,15.13,3,active,47,Medium
+PE-0127,park_equipment,Park Equipment Unit 127,Gopalapatnam,Ward 5,17.761514,83.204261,2014-10-19,10,12.14,2,active,55,High
+FS-0128,fire_safety,Fire Safety Unit 128,Rushikonda,Ward 12,17.779498,83.387663,2019-04-30,12,7.61,5,active,57,High
+SL-0129,streetlight,Streetlight Unit 129,NAD Junction,Ward 4,17.753568,83.221156,2023-02-06,12,3.84,3,under_maintenance,54,High
+WP-0130,water_pump,Water Pump Unit 130,Beach Road,Ward 11,17.711643,83.318247,2022-11-30,15,4.02,5,active,68,High
+DR-0131,drainage,Drainage Unit 131,Madhurawada,Ward 3,17.822828,83.358627,2018-09-30,30,8.19,4,active,57,High
+RD-0132,road,Road Unit 132,Gopalapatnam,Ward 10,17.767399,83.208182,2022-04-01,20,4.69,4,active,67,High
+PT-0133,public_toilet,Public Toilet Unit 133,Rushikonda,Ward 2,17.782487,83.381232,2016-02-14,15,10.82,2,active,55,High
+CC-0134,CCTV,Cctv Unit 134,NAD Junction,Ward 9,17.751793,83.227724,2019-01-26,8,7.87,3,under_maintenance,67,High
+PE-0135,park_equipment,Park Equipment Unit 135,Beach Road,Ward 1,17.712873,83.325455,2023-12-16,10,2.98,2,active,55,High
+FS-0136,fire_safety,Fire Safety Unit 136,Madhurawada,Ward 8,17.816217,83.356142,2024-11-14,12,2.07,5,active,66,High
+SL-0137,streetlight,Streetlight Unit 137,Gopalapatnam,Ward 15,17.762454,83.203081,2020-05-10,12,6.58,3,active,28,Medium
+WP-0138,water_pump,Water Pump Unit 138,Rushikonda,Ward 7,17.781615,83.38709,2020-03-13,15,6.74,5,active,47,Medium
+DR-0139,drainage,Drainage Unit 139,NAD Junction,Ward 14,17.748018,83.221655,2019-06-16,30,7.48,4,active,39,Medium
+RD-0140,road,Road Unit 140,Beach Road,Ward 6,17.709017,83.325815,2022-02-05,20,4.84,4,active,52,High
+PT-0141,public_toilet,Public Toilet Unit 141,Madhurawada,Ward 13,17.82225,83.356214,2011-07-17,15,15.4,2,active,51,High
+CC-0142,CCTV,Cctv Unit 142,Gopalapatnam,Ward 5,17.762595,83.201163,2015-07-19,8,11.39,3,active,60,High
+PE-0143,park_equipment,Park Equipment Unit 143,Rushikonda,Ward 12,17.782788,83.381915,2012-10-31,10,14.11,2,under_maintenance,56,High
+FS-0144,fire_safety,Fire Safety Unit 144,NAD Junction,Ward 4,17.751596,83.227135,2020-06-06,12,6.51,5,active,57,High
+SL-0145,streetlight,Streetlight Unit 145,Beach Road,Ward 11,17.71631,83.323947,2023-08-15,12,3.32,3,active,67,High
+WP-0146,water_pump,Water Pump Unit 146,Madhurawada,Ward 3,17.823718,83.351865,2013-09-03,15,13.26,5,active,55,High
+DR-0147,drainage,Drainage Unit 147,Gopalapatnam,Ward 10,17.765606,83.208264,2016-12-30,30,9.94,4,active,45,Medium
+RD-0148,road,Road Unit 148,Rushikonda,Ward 2,17.779608,83.386525,2014-06-13,20,12.49,4,active,57,High
+PT-0149,public_toilet,Public Toilet Unit 149,NAD Junction,Ward 9,17.751578,83.223413,2012-04-14,15,14.65,2,active,60,High
+CC-0150,CCTV,Cctv Unit 150,Beach Road,Ward 1,17.71497,83.322727,2012-09-18,8,14.22,3,active,51,High

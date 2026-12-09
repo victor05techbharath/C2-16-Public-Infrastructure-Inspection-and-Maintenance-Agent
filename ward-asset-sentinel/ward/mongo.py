@@ -1,0 +1,1044 @@
+"""MongoDB infrastructure: configuration, client lifecycle, health checks, schemas, indexes, and transactions.
+
+This module intentionally performs NO network calls or database connections at import time.
+Cross-collection referential integrity is enforced at the service/application layer; MongoDB
+$jsonSchema validators enforce per-collection document structure and BSON types only.
+"""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import timezone
+import os
+import re
+from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit, urlunsplit
+
+from pymongo import ASCENDING, DESCENDING, GEOSPHERE, TEXT, IndexModel, MongoClient
+from pymongo.database import Database
+from pymongo.errors import CollectionInvalid, OperationFailure, PyMongoError
+
+DEFAULT_DB_NAME = "c2_16_wardsense"
+DEFAULT_TIMEOUT_MS = 5000
+
+CORE_COLLECTIONS = (
+    "users",
+    "areas",
+    "assets",
+    "inspections",
+    "complaints",
+    "work_orders",
+    "risk_assessments",
+    "maintenance_history",
+    "asset_events",
+    "attachments",
+    "audit_logs",
+)
+SUPPORTING_COLLECTIONS = ("risk_policies", "agent_logs", "counters")
+ALL_COLLECTIONS = CORE_COLLECTIONS + SUPPORTING_COLLECTIONS
+
+
+class MongoInfraError(RuntimeError):
+    """Base error for MongoDB configuration, connection, index, and transaction failures."""
+
+
+class MongoConfigError(MongoInfraError):
+    """Raised when required MongoDB configuration is missing or invalid."""
+
+
+class MongoConnectionError(MongoInfraError):
+    """Raised when connecting to or pinging MongoDB fails."""
+
+
+class MongoTransactionError(MongoInfraError):
+    """Raised when a multi-document transaction cannot be started or fails."""
+
+
+class MongoIndexConflictError(MongoInfraError):
+    """Raised when an index conflicts with an existing incompatible index specification."""
+
+
+def redact_uri(uri: str | None) -> str:
+    """Masks userinfo credentials in MongoDB connection strings before logging or reporting."""
+    if not uri:
+        return "<unset>"
+    try:
+        parts = urlsplit(uri)
+        if "@" in parts.netloc:
+            _, host = parts.netloc.rsplit("@", 1)
+            netloc = f"***:***@{host}"
+            return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+        return uri
+    except Exception:
+        return re.sub(r"://[^/@]+@", "://***:***@", str(uri))
+
+
+@dataclass(frozen=True)
+class MongoConfig:
+    """Injected or environment-derived MongoDB configuration."""
+
+    uri: str
+    db_name: str = DEFAULT_DB_NAME
+    server_selection_timeout_ms: int = DEFAULT_TIMEOUT_MS
+    test_uri: str | None = None
+
+    @classmethod
+    def from_env(
+        cls,
+        environ: Mapping[str, str] | None = None,
+        *,
+        uri: str | None = None,
+        db_name: str | None = None,
+        server_selection_timeout_ms: int | str | None = None,
+        test_uri: str | None = None,
+        use_test_uri: bool = False,
+    ) -> "MongoConfig":
+        env = os.environ if environ is None else environ
+        resolved_test_uri = (test_uri if test_uri is not None else env.get("MONGO_TEST_URI") or "").strip() or None
+        raw_uri = uri if uri is not None else (resolved_test_uri if use_test_uri else env.get("MONGO_URI"))
+        resolved_uri = str(raw_uri or "").strip()
+        if not resolved_uri:
+            key_name = "MONGO_TEST_URI" if use_test_uri else "MONGO_URI"
+            raise MongoConfigError(f"{key_name} is not configured.")
+
+        resolved_db = str(db_name if db_name is not None else (env.get("MONGO_DB_NAME") or DEFAULT_DB_NAME)).strip()
+        if not resolved_db:
+            raise MongoConfigError("MONGO_DB_NAME must not be empty.")
+
+        raw_timeout = (
+            server_selection_timeout_ms
+            if server_selection_timeout_ms is not None
+            else (env.get("MONGO_SERVER_SELECTION_TIMEOUT_MS") or DEFAULT_TIMEOUT_MS)
+        )
+        try:
+            timeout = int(raw_timeout)
+        except (TypeError, ValueError) as exc:
+            raise MongoConfigError("MONGO_SERVER_SELECTION_TIMEOUT_MS must be a positive integer.") from exc
+        if timeout <= 0:
+            raise MongoConfigError("MONGO_SERVER_SELECTION_TIMEOUT_MS must be greater than zero.")
+
+        return cls(
+            uri=resolved_uri,
+            db_name=resolved_db,
+            server_selection_timeout_ms=timeout,
+            test_uri=resolved_test_uri,
+        )
+
+
+def _geojson_point_schema(*, nullable: bool = False) -> dict[str, Any]:
+    point_obj = {
+        "bsonType": "object",
+        "required": ["type", "coordinates"],
+        "properties": {
+            "type": {"enum": ["Point"]},
+            "coordinates": {
+                "bsonType": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {"bsonType": ["double", "int", "long"]},
+            },
+        },
+    }
+    if not nullable:
+        return point_obj
+    return {
+        "oneOf": [
+            {"bsonType": "null"},
+            point_obj,
+        ]
+    }
+
+
+def _string_or_null() -> dict[str, Any]:
+    return {"bsonType": ["string", "null"]}
+
+
+def _date_or_null() -> dict[str, Any]:
+    return {"bsonType": ["date", "null"]}
+
+
+def _string_array() -> dict[str, Any]:
+    return {"bsonType": "array", "items": {"bsonType": "string"}}
+
+
+def _factor_norm_schema() -> dict[str, Any]:
+    return {"bsonType": ["double", "int"], "minimum": 0.0, "maximum": 1.0}
+
+
+def build_collection_schemas() -> dict[str, dict[str, Any]]:
+    """Returns MongoDB $jsonSchema validators for all 11 core + 3 supporting collections."""
+    return {
+        "users": {
+            "bsonType": "object",
+            "required": [
+                "user_id",
+                "username",
+                "full_name",
+                "password_hash",
+                "role",
+                "status",
+                "assigned_area_ids",
+                "skills",
+                "availability_status",
+                "workload_capacity",
+                "active_order_count",
+                "created_at",
+                "updated_at",
+            ],
+            "properties": {
+                "user_id": {"bsonType": "string", "minLength": 1},
+                "username": {"bsonType": "string", "minLength": 1},
+                "full_name": {"bsonType": "string", "minLength": 1},
+                "password_hash": {"bsonType": "string", "minLength": 1},
+                "role": {"enum": ["super_admin", "admin", "employee", "technician", "citizen"]},
+                "source_role": {"enum": ["citizen", "inspector", "supervisor", "technician", "admin", "public", None]},
+                "status": {"enum": ["active", "disabled"]},
+                "supervisor_id": _string_or_null(),
+                "assigned_area_ids": _string_array(),
+                "skills": _string_array(),
+                "availability_status": {"enum": ["available", "busy", "off_duty"]},
+                "workload_capacity": {"bsonType": ["int", "long"], "minimum": 0},
+                "active_order_count": {"bsonType": ["int", "long"], "minimum": 0},
+                "created_by": _string_or_null(),
+                "created_at": {"bsonType": "date"},
+                "updated_at": {"bsonType": "date"},
+            },
+        },
+        "areas": {
+            "bsonType": "object",
+            "required": [
+                "area_id",
+                "ward_code",
+                "name",
+                "center",
+                "dispatch_radius_meters",
+                "supervisor_ids",
+                "technician_ids",
+                "active",
+                "updated_at",
+            ],
+            "properties": {
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "ward_code": {"bsonType": "string", "minLength": 1},
+                "name": {"bsonType": "string", "minLength": 1},
+                "center": _geojson_point_schema(nullable=False),
+                "boundary": {
+                    "oneOf": [
+                        {"bsonType": "null"},
+                        {
+                            "bsonType": "object",
+                            "required": ["type", "coordinates"],
+                            "properties": {
+                                "type": {"enum": ["Polygon", "MultiPolygon"]},
+                                "coordinates": {"bsonType": "array"},
+                            },
+                        },
+                    ]
+                },
+                "dispatch_radius_meters": {"bsonType": ["int", "long"], "minimum": 1},
+                "supervisor_ids": _string_array(),
+                "technician_ids": _string_array(),
+                "active": {"bsonType": "bool"},
+                "updated_at": {"bsonType": "date"},
+            },
+        },
+        "assets": {
+            "bsonType": "object",
+            "required": [
+                "asset_id",
+                "asset_type",
+                "poc_deep_focus",
+                "asset_name",
+                "ward",
+                "area_id",
+                "location",
+                "installed_on",
+                "expected_life_years",
+                "criticality",
+                "exposed_location",
+                "location_risk_factor",
+                "status",
+                "condition_rating",
+                "next_inspection_due",
+                "latest_risk",
+                "open_make_safe_count",
+                "created_at",
+                "updated_at",
+            ],
+            "properties": {
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "asset_type": {
+                    "enum": [
+                        "streetlight",
+                        "water_pump",
+                        "drainage",
+                        "road",
+                        "public_toilet",
+                        "cctv",
+                        "park_equipment",
+                        "fire_safety",
+                    ]
+                },
+                "poc_deep_focus": {"bsonType": "bool"},
+                "asset_name": {"bsonType": "string", "minLength": 1},
+                "location_name": {"bsonType": "string"},
+                "ward": {"bsonType": "string", "minLength": 1},
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "location": _geojson_point_schema(nullable=False),
+                "installed_on": {"bsonType": "date"},
+                "replaced_on": _date_or_null(),
+                "expected_life_years": {"bsonType": ["int", "long"], "minimum": 1},
+                "criticality": {"bsonType": ["int", "long"], "minimum": 1, "maximum": 5},
+                "exposed_location": {"bsonType": "bool"},
+                "location_risk_factor": {"bsonType": ["double", "int"], "minimum": 0.0, "maximum": 1.0},
+                "status": {"enum": ["active", "under_maintenance", "inactive", "retired"]},
+                "condition_rating": {"bsonType": ["int", "long"], "minimum": 1, "maximum": 5},
+                "condition_rating_scale": {"bsonType": "string"},
+                "last_inspected_at": _date_or_null(),
+                "next_inspection_due": {"bsonType": "date"},
+                "latest_risk": {
+                    "bsonType": "object",
+                    "required": [
+                        "score",
+                        "band",
+                        "recurring_failure",
+                        "criticality_floor_applied",
+                        "calculated_at",
+                        "explanation",
+                    ],
+                    "properties": {
+                        "score": {"bsonType": ["int", "long"], "minimum": 0, "maximum": 100},
+                        "band": {"enum": ["Low", "Medium", "High", "Critical"]},
+                        "recurring_failure": {"bsonType": "bool"},
+                        "criticality_floor_applied": {"bsonType": "bool"},
+                        "calculated_at": {"bsonType": "date"},
+                        "explanation": {"bsonType": "string"},
+                    },
+                },
+                "active_standard_order": {"bsonType": ["object", "null"]},
+                "open_make_safe_count": {"bsonType": ["int", "long"], "minimum": 0},
+                "created_at": {"bsonType": "date"},
+                "updated_at": {"bsonType": "date"},
+            },
+        },
+        "inspections": {
+            "bsonType": "object",
+            "required": [
+                "inspection_id",
+                "asset_id",
+                "area_id",
+                "inspector_id",
+                "inspection_date",
+                "raw_notes",
+                "condition_rating",
+                "inspection_status",
+                "next_inspection_due",
+                "photo_attachment_ids",
+                "created_at",
+            ],
+            "properties": {
+                "inspection_id": {"bsonType": "string", "minLength": 1},
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "inspector_id": {"bsonType": "string", "minLength": 1},
+                "work_order_id": _string_or_null(),
+                "inspection_date": {"bsonType": "date"},
+                "raw_notes": {"bsonType": "string"},
+                "structured_findings": {"bsonType": ["object", "null"]},
+                "condition_rating": {"bsonType": ["int", "long"], "minimum": 1, "maximum": 5},
+                "inspection_status": {"enum": ["completed", "follow_up_required"]},
+                "next_inspection_due": {"bsonType": "date"},
+                "photo_attachment_ids": _string_array(),
+                "created_at": {"bsonType": "date"},
+            },
+        },
+        "complaints": {
+            "bsonType": "object",
+            "required": [
+                "complaint_id",
+                "citizen_id",
+                "description",
+                "match_review_required",
+                "safety_hazard",
+                "photo_attachment_ids",
+                "status",
+                "reported_at",
+            ],
+            "properties": {
+                "complaint_id": {"bsonType": "string", "minLength": 1},
+                "citizen_id": {"bsonType": "string", "minLength": 1},
+                "asset_id": _string_or_null(),
+                "area_id": _string_or_null(),
+                "location_name": {"bsonType": ["string", "null"]},
+                "ward": {"bsonType": ["string", "null"]},
+                "location": _geojson_point_schema(nullable=True),
+                "description": {"bsonType": "string", "minLength": 1},
+                "category": _string_or_null(),
+                "ai_urgency": {"enum": ["low", "medium", "high", None]},
+                "matching_confidence": {"bsonType": ["double", "int", "null"], "minimum": 0.0, "maximum": 1.0},
+                "match_review_required": {"bsonType": "bool"},
+                "safety_hazard": {"bsonType": "bool"},
+                "duplicate_of_complaint_id": _string_or_null(),
+                "canonical_complaint_id": _string_or_null(),
+                "linked_work_order_id": _string_or_null(),
+                "photo_attachment_ids": _string_array(),
+                "status": {"enum": ["pending_asset_match", "open", "duplicate", "in_progress", "under_review", "resolved"]},
+                "migration_warnings": _string_array(),
+                "reported_at": {"bsonType": "date"},
+                "resolved_at": _date_or_null(),
+            },
+        },
+        "work_orders": {
+            "bsonType": "object",
+            "required": [
+                "work_order_id",
+                "asset_id",
+                "area_id",
+                "work_order_type",
+                "is_active_standard_order",
+                "source",
+                "source_complaint_ids",
+                "priority",
+                "risk_score_at_creation",
+                "risk_band_at_creation",
+                "reason",
+                "safety_hazard",
+                "escalated",
+                "is_overdue",
+                "status",
+                "progress_updates",
+                "verification",
+                "rejection_history",
+                "created_at",
+                "due_date",
+            ],
+            "properties": {
+                "work_order_id": {"bsonType": "string", "minLength": 1},
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "work_order_type": {
+                    "enum": [
+                        "preventive_maintenance",
+                        "inspection",
+                        "complaint_check",
+                        "repair",
+                        "make_safe",
+                        "detailed_inspection",
+                        "replacement_assessment",
+                    ]
+                },
+                "is_active_standard_order": {"bsonType": "bool"},
+                "source": {"enum": ["scheduler", "complaint", "inspection", "failure", "ai_agent", "safety_exception"]},
+                "source_complaint_ids": _string_array(),
+                "priority": {"enum": ["Low", "Medium", "High", "Critical"]},
+                "risk_score_at_creation": {"bsonType": ["int", "long"], "minimum": 0, "maximum": 100},
+                "risk_band_at_creation": {"enum": ["Low", "Medium", "High", "Critical"]},
+                "reason": {"bsonType": "string", "minLength": 1},
+                "safety_hazard": {"bsonType": "bool"},
+                "escalated": {"bsonType": "bool"},
+                "is_overdue": {"bsonType": "bool"},
+                "status": {"enum": ["queued", "assigned", "in_progress", "partial_blocked", "review", "closed"]},
+                "assignee_id": _string_or_null(),
+                "supervisor_id": _string_or_null(),
+                "assignment_override": {"bsonType": ["object", "null"]},
+                "progress_updates": {"bsonType": "array", "items": {"bsonType": "object"}},
+                "completion_evidence": {"bsonType": ["object", "null"]},
+                "verification": {
+                    "bsonType": "object",
+                    "required": ["supervisor_approval_required"],
+                    "properties": {
+                        "supervisor_approval_required": {"bsonType": "bool"},
+                        "decision": {"enum": ["approved", "rejected", None]},
+                        "verified_by": _string_or_null(),
+                        "verified_at": _date_or_null(),
+                        "comment": _string_or_null(),
+                        "asset_replaced": {"bsonType": "bool"},
+                        "asset_retired": {"bsonType": "bool"},
+                        "legacy_resolution_evidence_type": _string_or_null(),
+                    },
+                },
+                "rejection_history": {"bsonType": "array", "items": {"bsonType": "object"}},
+                "legacy_superseded_open": {"bsonType": "bool"},
+                "geo_assignment_mismatch": {"bsonType": "bool"},
+                "migration_warnings": _string_array(),
+                "created_at": {"bsonType": "date"},
+                "due_date": {"bsonType": "date"},
+                "resolved_at": _date_or_null(),
+            },
+        },
+        "risk_assessments": {
+            "bsonType": "object",
+            "required": [
+                "risk_score_id",
+                "asset_id",
+                "trigger_type",
+                "calculated_at",
+                "risk_score",
+                "risk_band",
+                "weights_used",
+                "factors_norm",
+                "recurring_failure_flag",
+                "criticality_floor_applied",
+                "explanation",
+            ],
+            "properties": {
+                "risk_score_id": {"bsonType": "string", "minLength": 1},
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "trigger_type": {
+                    "enum": ["scheduled", "complaint", "inspection", "confirmed_failure", "closure", "synthetic_csv", "manual"]
+                },
+                "calculated_at": {"bsonType": "date"},
+                "risk_score": {"bsonType": ["int", "long"], "minimum": 0, "maximum": 100},
+                "raw_weighted_score": {"bsonType": ["int", "long"], "minimum": 0, "maximum": 100},
+                "risk_band": {"enum": ["Low", "Medium", "High", "Critical"]},
+                "weights_used": {"bsonType": "object"},
+                "factors_norm": {
+                    "bsonType": "object",
+                    "required": [
+                        "inspection_findings",
+                        "previous_failures",
+                        "citizen_complaints",
+                        "usage_criticality",
+                        "asset_age",
+                        "maintenance_history",
+                        "location_risk",
+                    ],
+                    "properties": {
+                        "inspection_findings": _factor_norm_schema(),
+                        "previous_failures": _factor_norm_schema(),
+                        "citizen_complaints": _factor_norm_schema(),
+                        "usage_criticality": _factor_norm_schema(),
+                        "asset_age": _factor_norm_schema(),
+                        "maintenance_history": _factor_norm_schema(),
+                        "location_risk": _factor_norm_schema(),
+                    },
+                },
+                "recurring_failure_flag": {"bsonType": "bool"},
+                "recurring_rule_matched": {"enum": ["rule_a_3_in_6m", "rule_b_2c_1f_30d", "both", "synthetic_label", None]},
+                "criticality_floor_applied": {"bsonType": "bool"},
+                "explanation": {"bsonType": "string", "minLength": 1},
+            },
+        },
+        "maintenance_history": {
+            "bsonType": "object",
+            "required": [
+                "maintenance_id",
+                "asset_id",
+                "area_id",
+                "record_type",
+                "occurred_at",
+                "safety_hazard",
+                "counts_toward_recurrence",
+                "summary",
+            ],
+            "properties": {
+                "maintenance_id": {"bsonType": "string", "minLength": 1},
+                "failure_id": _string_or_null(),
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "record_type": {
+                    "enum": ["confirmed_failure", "repair", "preventive_maintenance", "make_safe", "replacement", "retirement"]
+                },
+                "work_order_id": _string_or_null(),
+                "occurred_at": {"bsonType": "date"},
+                "reported_by": _string_or_null(),
+                "confirmed_by": _string_or_null(),
+                "source_type": {
+                    "enum": [
+                        "field_report",
+                        "inspection_escalation",
+                        "work_order_discovery",
+                        "work_order_closure",
+                        "seeded_test_scenario",
+                        None,
+                    ]
+                },
+                "source_ref_id": _string_or_null(),
+                "failure_category": _string_or_null(),
+                "severity": {"enum": ["minor", "major", "critical", None]},
+                "safety_hazard": {"bsonType": "bool"},
+                "failure_status": {"enum": ["open", "resolved", None]},
+                "counts_toward_recurrence": {"bsonType": "bool"},
+                "resolved_by_work_order_id": _string_or_null(),
+                "resolved_at": _date_or_null(),
+                "summary": {"bsonType": "string", "minLength": 1},
+            },
+        },
+        "asset_events": {
+            "bsonType": "object",
+            "required": [
+                "history_id",
+                "asset_id",
+                "area_id",
+                "event_type",
+                "event_ref",
+                "actor_id",
+                "actor_name",
+                "timestamp",
+                "summary",
+            ],
+            "properties": {
+                "history_id": {"bsonType": "string", "minLength": 1},
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "event_type": {
+                    "enum": [
+                        "registration",
+                        "inspection",
+                        "complaint",
+                        "duplicate_complaint",
+                        "failure",
+                        "work_order",
+                        "progress",
+                        "escalation",
+                        "verification",
+                        "closure",
+                        "replacement",
+                        "retirement",
+                        "risk_update",
+                    ]
+                },
+                "event_ref": {"bsonType": "string", "minLength": 1},
+                "actor_id": {"bsonType": "string", "minLength": 1},
+                "actor_name": {"bsonType": "string", "minLength": 1},
+                "timestamp": {"bsonType": "date"},
+                "summary": {"bsonType": "string", "minLength": 1},
+            },
+        },
+        "attachments": {
+            "bsonType": "object",
+            "required": [
+                "attachment_id",
+                "storage_key",
+                "storage_backend",
+                "entity_type",
+                "entity_id",
+                "asset_id",
+                "area_id",
+                "photo_role",
+                "mime_type",
+                "size_bytes",
+                "uploaded_by",
+                "uploaded_at",
+            ],
+            "properties": {
+                "attachment_id": {"bsonType": "string", "minLength": 1},
+                "storage_key": {"bsonType": "string", "minLength": 1},
+                "storage_backend": {"enum": ["local_fs", "gridfs", "object_storage"]},
+                "entity_type": {"enum": ["complaint", "inspection", "work_order_progress", "work_order_completion"]},
+                "entity_id": {"bsonType": "string", "minLength": 1},
+                "asset_id": {"bsonType": "string", "minLength": 1},
+                "area_id": {"bsonType": "string", "minLength": 1},
+                "photo_role": {"enum": ["before_complaint", "inspection", "progress_blocked", "after_completion"]},
+                "mime_type": {"bsonType": "string", "minLength": 1},
+                "size_bytes": {"bsonType": ["int", "long"], "minimum": 1, "maximum": 6291456},
+                "uploaded_by": {"bsonType": "string", "minLength": 1},
+                "uploaded_at": {"bsonType": "date"},
+            },
+        },
+        "audit_logs": {
+            "bsonType": "object",
+            "required": ["audit_id", "actor_id", "action", "target_type", "target_id", "reason", "timestamp"],
+            "properties": {
+                "audit_id": {"bsonType": "string", "minLength": 1},
+                "actor_id": {"bsonType": "string", "minLength": 1},
+                "actor_role": _string_or_null(),
+                "action": {
+                    "enum": [
+                        "user_created",
+                        "config_updated",
+                        "asset_created",
+                        "complaint_classified",
+                        "duplicate_linked",
+                        "manual_asset_linked",
+                        "inspection_logged",
+                        "failure_confirmed",
+                        "risk_recalculated",
+                        "work_order_assigned",
+                        "priority_overridden",
+                        "assignment_overridden",
+                        "task_escalated",
+                        "resolution_verified",
+                        "resolution_rejected",
+                        "replacement_approved",
+                        "asset_retired",
+                    ]
+                },
+                "target_type": {
+                    "enum": ["user", "area", "asset", "complaint", "inspection", "work_order", "risk_policy", "system"]
+                },
+                "target_id": {"bsonType": "string", "minLength": 1},
+                "area_id": _string_or_null(),
+                "reason": {"bsonType": "string", "minLength": 1},
+                "metadata": {"bsonType": ["object", "null"]},
+                "timestamp": {"bsonType": "date"},
+            },
+        },
+        "risk_policies": {
+            "bsonType": "object",
+            "required": ["policy_id", "version", "weights", "bands", "updated_at"],
+            "properties": {
+                "policy_id": {"bsonType": "string", "minLength": 1},
+                "version": {"bsonType": ["int", "long"], "minimum": 1},
+                "weights": {"bsonType": "object"},
+                "bands": {"bsonType": "object"},
+                "inspection_intervals_days": {"bsonType": "object"},
+                "criticality_floor_types": _string_array(),
+                "updated_by": _string_or_null(),
+                "updated_at": {"bsonType": "date"},
+            },
+        },
+        "agent_logs": {
+            "bsonType": "object",
+            "required": ["at", "message"],
+            "properties": {
+                "at": {"bsonType": "date"},
+                "message": {"bsonType": "string", "minLength": 1},
+                "context": {"bsonType": ["object", "null"]},
+            },
+        },
+        "counters": {
+            "bsonType": "object",
+            "required": ["_id", "seq"],
+            "properties": {
+                "_id": {"bsonType": "string", "minLength": 1},
+                "seq": {"bsonType": ["int", "long"], "minimum": 0},
+            },
+        },
+    }
+
+
+def build_collection_indexes() -> dict[str, list[IndexModel]]:
+    """Returns PyMongo IndexModel specifications matching MONGODB_DATA_DICTIONARY.md."""
+    return {
+        "users": [
+            IndexModel([("user_id", ASCENDING)], name="uidx_users_user_id", unique=True),
+            IndexModel([("username", ASCENDING)], name="uidx_users_username", unique=True),
+            IndexModel([("role", ASCENDING), ("status", ASCENDING), ("assigned_area_ids", ASCENDING)], name="idx_users_role_status_areas"),
+            IndexModel(
+                [("role", ASCENDING), ("skills", ASCENDING), ("availability_status", ASCENDING), ("active_order_count", ASCENDING)],
+                name="idx_users_dispatch",
+            ),
+            IndexModel([("supervisor_id", ASCENDING)], name="idx_users_supervisor"),
+        ],
+        "areas": [
+            IndexModel([("area_id", ASCENDING)], name="uidx_areas_area_id", unique=True),
+            IndexModel([("ward_code", ASCENDING)], name="uidx_areas_ward_code", unique=True),
+            IndexModel([("center", GEOSPHERE)], name="geo_areas_center"),
+            IndexModel([("boundary", GEOSPHERE)], name="geo_areas_boundary", sparse=True),
+            IndexModel([("supervisor_ids", ASCENDING)], name="idx_areas_supervisors"),
+            IndexModel([("technician_ids", ASCENDING)], name="idx_areas_technicians"),
+        ],
+        "assets": [
+            IndexModel([("asset_id", ASCENDING)], name="uidx_assets_asset_id", unique=True),
+            IndexModel([("location", GEOSPHERE)], name="geo_assets_location"),
+            IndexModel([("area_id", ASCENDING), ("latest_risk.score", DESCENDING)], name="idx_assets_area_risk"),
+            IndexModel([("asset_type", ASCENDING), ("status", ASCENDING), ("latest_risk.band", ASCENDING)], name="idx_assets_type_status_band"),
+            IndexModel([("next_inspection_due", ASCENDING), ("status", ASCENDING)], name="idx_assets_due_status"),
+            IndexModel([("asset_id", TEXT), ("asset_name", TEXT), ("location_name", TEXT)], name="txt_assets_search"),
+        ],
+        "inspections": [
+            IndexModel([("inspection_id", ASCENDING)], name="uidx_inspections_id", unique=True),
+            IndexModel([("asset_id", ASCENDING), ("inspection_date", DESCENDING)], name="idx_inspections_asset_date"),
+            IndexModel([("area_id", ASCENDING), ("inspection_date", DESCENDING)], name="idx_inspections_area_date"),
+            IndexModel([("inspector_id", ASCENDING), ("inspection_date", DESCENDING)], name="idx_inspections_inspector_date"),
+        ],
+        "complaints": [
+            IndexModel([("complaint_id", ASCENDING)], name="uidx_complaints_id", unique=True),
+            IndexModel([("location", GEOSPHERE)], name="geo_complaints_location", sparse=True),
+            IndexModel([("citizen_id", ASCENDING), ("reported_at", DESCENDING)], name="idx_complaints_citizen_date"),
+            IndexModel([("asset_id", ASCENDING), ("status", ASCENDING), ("reported_at", DESCENDING)], name="idx_complaints_asset_status_date"),
+            IndexModel([("area_id", ASCENDING), ("match_review_required", ASCENDING), ("status", ASCENDING)], name="idx_complaints_area_review"),
+            IndexModel([("duplicate_of_complaint_id", ASCENDING)], name="idx_complaints_dup_of"),
+            IndexModel([("canonical_complaint_id", ASCENDING)], name="idx_complaints_canonical"),
+        ],
+        "work_orders": [
+            IndexModel([("work_order_id", ASCENDING)], name="uidx_work_orders_id", unique=True),
+            IndexModel(
+                [("asset_id", ASCENDING)],
+                name="uidx_work_orders_active_standard_per_asset",
+                unique=True,
+                partialFilterExpression={"is_active_standard_order": True},
+            ),
+            IndexModel([("assignee_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)], name="idx_work_orders_assignee_status_due"),
+            IndexModel([("area_id", ASCENDING), ("status", ASCENDING), ("priority", ASCENDING)], name="idx_work_orders_area_status_priority"),
+            IndexModel([("status", ASCENDING), ("escalated", DESCENDING), ("due_date", ASCENDING)], name="idx_work_orders_dispatch"),
+        ],
+        "risk_assessments": [
+            IndexModel([("risk_score_id", ASCENDING)], name="uidx_risk_assessments_id", unique=True),
+            IndexModel([("asset_id", ASCENDING), ("calculated_at", DESCENDING)], name="idx_risk_assessments_asset_date"),
+            IndexModel([("risk_band", ASCENDING), ("calculated_at", DESCENDING)], name="idx_risk_assessments_band_date"),
+        ],
+        "maintenance_history": [
+            IndexModel([("maintenance_id", ASCENDING)], name="uidx_maintenance_history_id", unique=True),
+            IndexModel([("failure_id", ASCENDING)], name="uidx_maintenance_history_failure_id", unique=True, sparse=True),
+            IndexModel([("asset_id", ASCENDING), ("record_type", ASCENDING), ("occurred_at", DESCENDING)], name="idx_maintenance_asset_type_date"),
+            IndexModel([("asset_id", ASCENDING), ("failure_status", ASCENDING)], name="idx_maintenance_asset_failure_status"),
+            IndexModel([("area_id", ASCENDING), ("occurred_at", DESCENDING)], name="idx_maintenance_area_date"),
+        ],
+        "asset_events": [
+            IndexModel([("history_id", ASCENDING)], name="uidx_asset_events_history_id", unique=True),
+            IndexModel([("asset_id", ASCENDING), ("timestamp", DESCENDING)], name="idx_asset_events_asset_ts"),
+            IndexModel([("event_type", ASCENDING), ("timestamp", DESCENDING)], name="idx_asset_events_type_ts"),
+            IndexModel([("area_id", ASCENDING), ("timestamp", DESCENDING)], name="idx_asset_events_area_ts"),
+        ],
+        "attachments": [
+            IndexModel([("attachment_id", ASCENDING)], name="uidx_attachments_id", unique=True),
+            IndexModel([("storage_key", ASCENDING)], name="uidx_attachments_storage_key", unique=True),
+            IndexModel([("entity_type", ASCENDING), ("entity_id", ASCENDING)], name="idx_attachments_entity"),
+            IndexModel([("asset_id", ASCENDING), ("uploaded_at", DESCENDING)], name="idx_attachments_asset_date"),
+        ],
+        "audit_logs": [
+            IndexModel([("audit_id", ASCENDING)], name="uidx_audit_logs_id", unique=True),
+            IndexModel([("timestamp", DESCENDING)], name="idx_audit_logs_ts"),
+            IndexModel([("target_type", ASCENDING), ("target_id", ASCENDING), ("timestamp", DESCENDING)], name="idx_audit_logs_target_ts"),
+            IndexModel([("actor_id", ASCENDING), ("timestamp", DESCENDING)], name="idx_audit_logs_actor_ts"),
+            IndexModel([("action", ASCENDING), ("timestamp", DESCENDING)], name="idx_audit_logs_action_ts"),
+        ],
+        "risk_policies": [
+            IndexModel([("policy_id", ASCENDING)], name="uidx_risk_policies_id", unique=True),
+        ],
+        "agent_logs": [
+            IndexModel([("at", DESCENDING)], name="idx_agent_logs_at"),
+        ],
+        "counters": [],
+    }
+
+
+COLLECTION_SCHEMAS = build_collection_schemas()
+COLLECTION_INDEXES = build_collection_indexes()
+
+
+def create_client(
+    config: MongoConfig | None = None,
+    *,
+    uri: str | None = None,
+    server_selection_timeout_ms: int | None = None,
+    client_factory: Callable[..., MongoClient] = MongoClient,
+) -> MongoClient:
+    """Creates a timezone-aware PyMongo client without connecting on module import."""
+    cfg = config or MongoConfig.from_env(uri=uri, server_selection_timeout_ms=server_selection_timeout_ms)
+    try:
+        return client_factory(
+            cfg.uri,
+            serverSelectionTimeoutMS=cfg.server_selection_timeout_ms,
+            tz_aware=True,
+            tzinfo=timezone.utc,
+        )
+    except PyMongoError as exc:
+        raise MongoConnectionError(f"Failed to construct MongoClient for {redact_uri(cfg.uri)}: {exc}") from exc
+
+
+def get_database(client: MongoClient, config: MongoConfig | None = None, *, db_name: str | None = None) -> Database:
+    """Returns a Database handle from an active MongoClient."""
+    name = db_name or (config.db_name if config else (os.environ.get("MONGO_DB_NAME") or DEFAULT_DB_NAME))
+    return client[name]
+
+
+def close_client(client: MongoClient | None) -> None:
+    """Explicitly shuts down a MongoClient if present."""
+    if client is not None:
+        client.close()
+
+
+def ping(client: MongoClient, *, uri: str | None = None, db_name: str | None = None) -> dict[str, Any]:
+    """Performs an admin ping and checks replica-set topology metadata."""
+    try:
+        ping_res = client.admin.command("ping")
+        if ping_res.get("ok") != 1:
+            raise MongoConnectionError(f"Unexpected ping response from {redact_uri(uri)}: {ping_res}")
+        hello = client.admin.command("hello")
+        set_name = hello.get("setName")
+        return {
+            "ok": True,
+            "ping": ping_res.get("ok"),
+            "is_replica_set": bool(set_name),
+            "set_name": set_name,
+            "db_name": db_name,
+            "target": redact_uri(uri) if uri else None,
+        }
+    except MongoConnectionError:
+        raise
+    except PyMongoError as exc:
+        raise MongoConnectionError(f"MongoDB ping failed for {redact_uri(uri)}: {exc}") from exc
+
+
+def check_health(client: MongoClient, *, uri: str | None = None, db_name: str | None = None) -> dict[str, Any]:
+    """Non-throwing health check wrapper suitable for diagnostics endpoints."""
+    try:
+        return ping(client, uri=uri, db_name=db_name)
+    except MongoInfraError as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+            "is_replica_set": False,
+            "set_name": None,
+            "db_name": db_name,
+            "target": redact_uri(uri) if uri else None,
+        }
+
+
+def init_database(
+    db: Database,
+    *,
+    update_validators: bool = True,
+    create_indexes: bool = True,
+) -> dict[str, Any]:
+    """
+    Idempotently initializes all 14 collections, $jsonSchema validators, and indexes.
+    Does not insert any synthetic dataset records or demo rows.
+    """
+    existing = set(db.list_collection_names())
+    created_collections: list[str] = []
+    updated_collections: list[str] = []
+    indexes_ensured: dict[str, list[str]] = {}
+
+    for name in ALL_COLLECTIONS:
+        schema = COLLECTION_SCHEMAS[name]
+        validator = {"$jsonSchema": schema}
+        if name not in existing:
+            try:
+                db.create_collection(
+                    name,
+                    validator=validator,
+                    validationLevel="strict",
+                    validationAction="error",
+                )
+                created_collections.append(name)
+                existing.add(name)
+            except CollectionInvalid:
+                if update_validators:
+                    db.command(
+                        {
+                            "collMod": name,
+                            "validator": validator,
+                            "validationLevel": "strict",
+                            "validationAction": "error",
+                        }
+                    )
+                    updated_collections.append(name)
+        elif update_validators:
+            db.command(
+                {
+                    "collMod": name,
+                    "validator": validator,
+                    "validationLevel": "strict",
+                    "validationAction": "error",
+                }
+            )
+            updated_collections.append(name)
+
+        if create_indexes:
+            models = COLLECTION_INDEXES.get(name, [])
+            if models:
+                try:
+                    created_names = db[name].create_indexes(models)
+                    indexes_ensured[name] = list(created_names)
+                except OperationFailure as exc:
+                    if exc.code in (85, 86) or "IndexOptionsConflict" in str(exc) or "already exists" in str(exc):
+                        raise MongoIndexConflictError(
+                            f"Index conflict on collection '{name}': {exc}"
+                        ) from exc
+                    raise MongoInfraError(f"Failed creating indexes on '{name}': {exc}") from exc
+                except PyMongoError as exc:
+                    raise MongoInfraError(f"Failed creating indexes on '{name}': {exc}") from exc
+            else:
+                indexes_ensured[name] = []
+
+    return {
+        "database": db.name,
+        "collections": list(ALL_COLLECTIONS),
+        "created_collections": created_collections,
+        "updated_collections": updated_collections,
+        "indexes_ensured": indexes_ensured,
+    }
+
+
+@contextmanager
+def transaction(client: MongoClient, *, require_replica_set: bool = True):
+    """
+    Multi-document ACID transaction context manager for replica-set / Atlas deployments.
+    Raises MongoTransactionError if executed against an unsupported standalone deployment.
+    """
+    if require_replica_set:
+        try:
+            hello = client.admin.command("hello")
+        except PyMongoError as exc:
+            raise MongoTransactionError(f"Unable to verify replica-set support before starting transaction: {exc}") from exc
+        if not hello.get("setName") and hello.get("msg") != "isdbgrid":
+            raise MongoTransactionError(
+                "MongoDB multi-document transactions require a replica set or Atlas cluster; standalone deployments are unsupported."
+            )
+
+    try:
+        with client.start_session() as session:
+            try:
+                with session.start_transaction():
+                    yield session
+            except OperationFailure as exc:
+                msg = str(exc)
+                if exc.code in (20, 263) or "Transaction numbers are only allowed" in msg:
+                    raise MongoTransactionError(
+                        f"MongoDB deployment does not support multi-document transactions: {exc}"
+                    ) from exc
+                raise MongoTransactionError(f"MongoDB transaction operation failed: {exc}") from exc
+            except PyMongoError as exc:
+                raise MongoTransactionError(f"MongoDB transaction failed: {exc}") from exc
+    except MongoTransactionError:
+        raise
+    except PyMongoError as exc:
+        raise MongoTransactionError(f"Unable to start MongoDB client session: {exc}") from exc
+
+
+class MongoManager:
+    """Explicit lifecycle manager supporting configuration injection and clean teardown."""
+
+    def __init__(
+        self,
+        config: MongoConfig | None = None,
+        *,
+        client_factory: Callable[..., MongoClient] = MongoClient,
+    ):
+        self._config = config
+        self._client_factory = client_factory
+        self._client: MongoClient | None = None
+
+    @property
+    def config(self) -> MongoConfig:
+        if self._config is None:
+            self._config = MongoConfig.from_env()
+        return self._config
+
+    @property
+    def client(self) -> MongoClient:
+        if self._client is None:
+            self._client = create_client(self.config, client_factory=self._client_factory)
+        return self._client
+
+    @property
+    def db(self) -> Database:
+        return get_database(self.client, self.config)
+
+    def ping(self) -> dict[str, Any]:
+        return ping(self.client, uri=self.config.uri, db_name=self.config.db_name)
+
+    def health_check(self) -> dict[str, Any]:
+        return check_health(self.client, uri=self.config.uri, db_name=self.config.db_name)
+
+    def init_database(self, *, update_validators: bool = True, create_indexes: bool = True) -> dict[str, Any]:
+        return init_database(self.db, update_validators=update_validators, create_indexes=create_indexes)
+
+    @contextmanager
+    def transaction(self, *, require_replica_set: bool = True):
+        with transaction(self.client, require_replica_set=require_replica_set) as session:
+            yield session
+
+    def close(self) -> None:
+        close_client(self._client)
+        self._client = None
+
+    def __enter__(self) -> "MongoManager":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()

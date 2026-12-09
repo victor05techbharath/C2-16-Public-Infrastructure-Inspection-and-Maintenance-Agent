@@ -1,0 +1,653 @@
+inspection_id,asset_id,inspection_date,inspector_id,findings,structured_findings,condition_rating,inspection_status,next_inspection_due
+INSP-00001,SL-0001,2026-08-08,USR-0030,Major defect; repair required.,corrosion,4,completed,2026-10-07
+INSP-00002,SL-0001,2025-06-16,USR-0021,Major defect; repair required.,electrical_fault,4,completed,2025-07-16
+INSP-00003,SL-0001,2026-01-23,USR-0026,No visible defect; operating normally.,component_wear,1,follow_up_required,2026-04-23
+INSP-00004,SL-0001,2026-10-04,USR-0030,Minor wear; monitor.,blockage,2,follow_up_required,2026-11-03
+INSP-00005,WP-0002,2025-08-18,USR-0029,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2026-02-14
+INSP-00006,WP-0002,2026-04-18,USR-0029,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-06-17
+INSP-00007,WP-0002,2026-07-16,USR-0023,No visible defect; operating normally.,surface_damage,1,completed,2027-01-12
+INSP-00008,WP-0002,2026-03-30,USR-0023,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2026-06-28
+INSP-00009,WP-0002,2024-02-19,USR-0026,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2024-08-17
+INSP-00010,WP-0002,2025-02-17,USR-0019,Major defect; repair required.,corrosion,4,completed,2025-03-19
+INSP-00011,WP-0002,2025-06-06,USR-0021,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2025-09-04
+INSP-00012,DR-0003,2024-06-30,USR-0026,Major defect; repair required.,corrosion,4,follow_up_required,2024-09-28
+INSP-00013,DR-0003,2024-08-25,USR-0029,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2024-11-23
+INSP-00014,DR-0003,2024-08-18,USR-0023,Major defect; repair required.,component_wear,4,follow_up_required,2024-09-17
+INSP-00015,RD-0004,2026-06-12,USR-0024,Moderate deterioration; maintenance recommended.,corrosion,3,follow_up_required,2026-07-12
+INSP-00016,RD-0004,2024-05-07,USR-0022,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-11-03
+INSP-00017,RD-0004,2024-06-17,USR-0022,Major defect; repair required.,blockage,4,completed,2024-09-15
+INSP-00018,RD-0004,2024-06-25,USR-0026,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2024-08-24
+INSP-00019,RD-0004,2026-01-19,USR-0019,Moderate deterioration; maintenance recommended.,surface_damage,3,follow_up_required,2026-02-18
+INSP-00020,PT-0005,2026-04-21,USR-0020,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-10-18
+INSP-00021,PT-0005,2025-04-21,USR-0023,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2025-10-18
+INSP-00022,PT-0005,2025-07-28,USR-0021,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-09-26
+INSP-00023,CC-0006,2025-05-23,USR-0025,Major defect; repair required.,blockage,4,completed,2025-06-22
+INSP-00024,CC-0006,2025-05-09,USR-0028,Major defect; repair required.,surface_damage,4,follow_up_required,2025-07-08
+INSP-00025,PE-0007,2024-03-23,USR-0027,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2024-09-19
+INSP-00026,PE-0007,2025-02-18,USR-0030,Major defect; repair required.,electrical_fault,4,follow_up_required,2025-04-19
+INSP-00027,PE-0007,2024-08-20,USR-0030,No visible defect; operating normally.,leakage,1,follow_up_required,2025-02-16
+INSP-00028,PE-0007,2026-02-01,USR-0019,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-03-03
+INSP-00029,PE-0007,2024-06-21,USR-0026,Minor wear; monitor.,corrosion,2,completed,2024-12-18
+INSP-00030,FS-0008,2026-01-27,USR-0023,No visible defect; operating normally.,blockage,1,follow_up_required,2026-02-26
+INSP-00031,FS-0008,2025-02-05,USR-0027,Major defect; repair required.,leakage,4,completed,2025-08-04
+INSP-00032,FS-0008,2026-09-27,USR-0022,Major defect; repair required.,component_wear,4,completed,2026-11-26
+INSP-00033,FS-0008,2026-06-07,USR-0020,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-12-04
+INSP-00034,FS-0008,2026-01-03,USR-0019,Major defect; repair required.,corrosion,4,completed,2026-02-02
+INSP-00035,FS-0008,2025-04-18,USR-0025,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2025-10-15
+INSP-00036,FS-0008,2025-12-06,USR-0020,Minor wear; monitor.,surface_damage,2,follow_up_required,2026-02-04
+INSP-00037,SL-0009,2026-02-19,USR-0029,Minor wear; monitor.,blockage,2,follow_up_required,2026-05-20
+INSP-00038,SL-0009,2026-11-20,USR-0026,Severe defect or safety concern; urgent action required.,blockage,5,completed,2026-12-20
+INSP-00039,SL-0009,2024-06-18,USR-0028,Severe defect or safety concern; urgent action required.,blockage,5,follow_up_required,2024-09-16
+INSP-00040,SL-0009,2024-05-18,USR-0022,Major defect; repair required.,leakage,4,follow_up_required,2024-06-17
+INSP-00041,SL-0009,2025-08-11,USR-0024,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2025-11-09
+INSP-00042,WP-0010,2024-09-20,USR-0028,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-03-19
+INSP-00043,WP-0010,2025-05-02,USR-0022,Major defect; repair required.,surface_damage,4,completed,2025-07-01
+INSP-00044,DR-0011,2025-11-15,USR-0029,Major defect; repair required.,no_defect,4,completed,2025-12-15
+INSP-00045,DR-0011,2026-09-20,USR-0026,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-11-19
+INSP-00046,DR-0011,2026-06-08,USR-0024,Severe defect or safety concern; urgent action required.,component_wear,5,follow_up_required,2026-08-07
+INSP-00047,DR-0011,2025-10-24,USR-0027,Minor wear; monitor.,blockage,2,completed,2025-12-23
+INSP-00048,DR-0011,2025-07-01,USR-0026,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2025-09-29
+INSP-00049,DR-0011,2026-04-18,USR-0020,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-10-15
+INSP-00050,DR-0011,2024-11-20,USR-0025,Minor wear; monitor.,corrosion,2,completed,2024-12-20
+INSP-00051,RD-0012,2024-11-15,USR-0029,Major defect; repair required.,blockage,4,follow_up_required,2025-02-13
+INSP-00052,RD-0012,2026-05-02,USR-0026,Major defect; repair required.,corrosion,4,completed,2026-07-01
+INSP-00053,RD-0012,2026-08-02,USR-0026,Major defect; repair required.,component_wear,4,completed,2027-01-29
+INSP-00054,RD-0012,2026-04-15,USR-0019,Minor wear; monitor.,blockage,2,follow_up_required,2026-05-15
+INSP-00055,RD-0012,2026-05-24,USR-0027,Minor wear; monitor.,electrical_fault,2,follow_up_required,2026-11-20
+INSP-00056,PT-0013,2024-08-03,USR-0030,Moderate deterioration; maintenance recommended.,electrical_fault,3,follow_up_required,2024-09-02
+INSP-00057,PT-0013,2024-03-12,USR-0023,Major defect; repair required.,corrosion,4,completed,2024-05-11
+INSP-00058,PT-0013,2024-06-14,USR-0022,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2024-07-14
+INSP-00059,PT-0013,2024-11-17,USR-0029,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-05-16
+INSP-00060,CC-0014,2025-11-16,USR-0026,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2025-12-16
+INSP-00061,CC-0014,2026-08-28,USR-0022,Major defect; repair required.,electrical_fault,4,completed,2026-09-27
+INSP-00062,CC-0014,2025-10-11,USR-0022,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-11-10
+INSP-00063,CC-0014,2025-05-21,USR-0021,Major defect; repair required.,electrical_fault,4,completed,2025-07-20
+INSP-00064,PE-0015,2026-10-18,USR-0024,Minor wear; monitor.,no_defect,2,completed,2027-01-16
+INSP-00065,PE-0015,2026-11-07,USR-0019,Minor wear; monitor.,electrical_fault,2,follow_up_required,2026-12-07
+INSP-00066,FS-0016,2026-08-01,USR-0024,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2027-01-28
+INSP-00067,FS-0016,2024-02-12,USR-0028,Minor wear; monitor.,corrosion,2,completed,2024-08-10
+INSP-00068,FS-0016,2026-10-07,USR-0026,No visible defect; operating normally.,no_defect,1,follow_up_required,2027-04-05
+INSP-00069,FS-0016,2026-05-02,USR-0026,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-07-31
+INSP-00070,FS-0016,2026-02-09,USR-0023,No visible defect; operating normally.,surface_damage,1,completed,2026-08-08
+INSP-00071,FS-0016,2023-12-19,USR-0027,Moderate deterioration; maintenance recommended.,surface_damage,3,follow_up_required,2024-01-18
+INSP-00072,FS-0016,2026-04-19,USR-0029,Major defect; repair required.,no_defect,4,completed,2026-10-16
+INSP-00073,SL-0017,2025-08-29,USR-0026,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2025-09-28
+INSP-00074,SL-0017,2025-03-09,USR-0029,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-05-08
+INSP-00075,SL-0017,2024-04-12,USR-0020,No visible defect; operating normally.,corrosion,1,follow_up_required,2024-05-12
+INSP-00076,SL-0017,2024-11-06,USR-0027,Major defect; repair required.,corrosion,4,completed,2024-12-06
+INSP-00077,SL-0017,2024-08-20,USR-0029,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2024-09-19
+INSP-00078,WP-0018,2025-03-10,USR-0028,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2025-05-09
+INSP-00079,WP-0018,2024-03-27,USR-0020,Minor wear; monitor.,blockage,2,completed,2024-04-26
+INSP-00080,WP-0018,2025-05-18,USR-0025,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-08-16
+INSP-00081,WP-0018,2026-10-11,USR-0030,Minor wear; monitor.,no_defect,2,completed,2027-01-09
+INSP-00082,DR-0019,2026-11-27,USR-0021,Minor wear; monitor.,surface_damage,2,follow_up_required,2026-12-27
+INSP-00083,DR-0019,2026-02-22,USR-0019,Major defect; repair required.,corrosion,4,completed,2026-08-21
+INSP-00084,DR-0019,2024-08-02,USR-0021,Moderate deterioration; maintenance recommended.,blockage,3,completed,2024-10-31
+INSP-00085,DR-0019,2026-06-19,USR-0021,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2026-07-19
+INSP-00086,RD-0020,2024-06-15,USR-0026,Major defect; repair required.,surface_damage,4,follow_up_required,2024-12-12
+INSP-00087,RD-0020,2025-05-29,USR-0027,Minor wear; monitor.,corrosion,2,completed,2025-11-25
+INSP-00088,RD-0020,2026-04-26,USR-0029,Moderate deterioration; maintenance recommended.,surface_damage,3,follow_up_required,2026-07-25
+INSP-00089,RD-0020,2026-09-07,USR-0028,Minor wear; monitor.,corrosion,2,completed,2026-11-06
+INSP-00090,PT-0021,2025-10-03,USR-0023,Major defect; repair required.,blockage,4,completed,2025-11-02
+INSP-00091,PT-0021,2026-11-24,USR-0025,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2027-05-23
+INSP-00092,PT-0021,2023-12-15,USR-0027,Major defect; repair required.,surface_damage,4,completed,2024-01-14
+INSP-00093,PT-0021,2024-09-17,USR-0019,Major defect; repair required.,leakage,4,completed,2025-03-16
+INSP-00094,CC-0022,2025-03-08,USR-0028,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2025-06-06
+INSP-00095,CC-0022,2026-04-18,USR-0024,Moderate deterioration; maintenance recommended.,electrical_fault,3,follow_up_required,2026-07-17
+INSP-00096,PE-0023,2024-06-28,USR-0022,Major defect; repair required.,leakage,4,follow_up_required,2024-07-28
+INSP-00097,PE-0023,2024-09-20,USR-0030,Severe defect or safety concern; urgent action required.,blockage,5,completed,2024-12-19
+INSP-00098,FS-0024,2026-07-06,USR-0020,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-10-04
+INSP-00099,FS-0024,2024-12-20,USR-0029,Major defect; repair required.,no_defect,4,completed,2025-02-18
+INSP-00100,FS-0024,2026-05-13,USR-0022,Minor wear; monitor.,electrical_fault,2,completed,2026-06-12
+INSP-00101,SL-0025,2024-03-03,USR-0028,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2024-06-01
+INSP-00102,SL-0025,2025-03-02,USR-0020,Minor wear; monitor.,leakage,2,follow_up_required,2025-05-31
+INSP-00103,SL-0025,2025-05-26,USR-0024,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2025-08-24
+INSP-00104,WP-0026,2024-05-28,USR-0024,No visible defect; operating normally.,no_defect,1,completed,2024-06-27
+INSP-00105,WP-0026,2026-06-08,USR-0027,Major defect; repair required.,leakage,4,follow_up_required,2026-07-08
+INSP-00106,WP-0026,2024-06-01,USR-0028,Severe defect or safety concern; urgent action required.,component_wear,5,completed,2024-08-30
+INSP-00107,WP-0026,2024-04-09,USR-0019,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-07-08
+INSP-00108,WP-0026,2026-06-20,USR-0021,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-12-17
+INSP-00109,DR-0027,2024-01-01,USR-0021,Moderate deterioration; maintenance recommended.,blockage,3,completed,2024-03-31
+INSP-00110,DR-0027,2024-10-07,USR-0024,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2025-01-05
+INSP-00111,DR-0027,2026-07-28,USR-0027,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2026-10-26
+INSP-00112,DR-0027,2025-07-11,USR-0029,Major defect; repair required.,surface_damage,4,completed,2025-10-09
+INSP-00113,DR-0027,2026-06-26,USR-0021,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-12-23
+INSP-00114,RD-0028,2026-06-19,USR-0025,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-08-18
+INSP-00115,RD-0028,2023-12-27,USR-0029,Minor wear; monitor.,leakage,2,completed,2024-01-26
+INSP-00116,RD-0028,2024-11-27,USR-0022,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2025-01-26
+INSP-00117,PT-0029,2026-03-03,USR-0023,Minor wear; monitor.,no_defect,2,completed,2026-04-02
+INSP-00118,PT-0029,2025-01-19,USR-0028,Severe defect or safety concern; urgent action required.,electrical_fault,5,follow_up_required,2025-03-20
+INSP-00119,PT-0029,2026-01-11,USR-0030,Minor wear; monitor.,no_defect,2,completed,2026-07-10
+INSP-00120,CC-0030,2024-08-20,USR-0030,Moderate deterioration; maintenance recommended.,electrical_fault,3,follow_up_required,2024-11-18
+INSP-00121,CC-0030,2024-06-03,USR-0022,Minor wear; monitor.,blockage,2,follow_up_required,2024-08-02
+INSP-00122,PE-0031,2024-06-20,USR-0023,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2024-12-17
+INSP-00123,PE-0031,2026-01-12,USR-0028,Major defect; repair required.,electrical_fault,4,completed,2026-02-11
+INSP-00124,PE-0031,2024-03-30,USR-0027,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2024-06-28
+INSP-00125,PE-0031,2026-06-21,USR-0023,Major defect; repair required.,leakage,4,completed,2026-12-18
+INSP-00126,FS-0032,2025-09-11,USR-0024,Major defect; repair required.,corrosion,4,follow_up_required,2025-10-11
+INSP-00127,FS-0032,2024-09-19,USR-0022,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-12-18
+INSP-00128,SL-0033,2026-10-13,USR-0020,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-12-12
+INSP-00129,SL-0033,2026-03-03,USR-0026,No visible defect; operating normally.,component_wear,1,completed,2026-08-30
+INSP-00130,SL-0033,2024-06-04,USR-0020,Major defect; repair required.,corrosion,4,completed,2024-08-03
+INSP-00131,WP-0034,2023-12-25,USR-0023,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2024-01-24
+INSP-00132,WP-0034,2026-09-03,USR-0029,Minor wear; monitor.,no_defect,2,follow_up_required,2026-10-03
+INSP-00133,WP-0034,2026-04-26,USR-0026,Major defect; repair required.,surface_damage,4,completed,2026-06-25
+INSP-00134,DR-0035,2026-02-18,USR-0019,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-04-19
+INSP-00135,DR-0035,2024-08-08,USR-0029,Minor wear; monitor.,corrosion,2,completed,2024-09-07
+INSP-00136,DR-0035,2023-12-28,USR-0027,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-06-25
+INSP-00137,DR-0035,2024-04-21,USR-0025,No visible defect; operating normally.,blockage,1,completed,2024-05-21
+INSP-00138,DR-0035,2024-12-08,USR-0024,Major defect; repair required.,electrical_fault,4,completed,2025-03-08
+INSP-00139,DR-0035,2026-03-11,USR-0027,No visible defect; operating normally.,blockage,1,completed,2026-09-07
+INSP-00140,DR-0035,2024-04-03,USR-0021,Major defect; repair required.,corrosion,4,follow_up_required,2024-05-03
+INSP-00141,RD-0036,2025-10-23,USR-0022,No visible defect; operating normally.,corrosion,1,completed,2026-01-21
+INSP-00142,RD-0036,2024-01-19,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-02-18
+INSP-00143,RD-0036,2025-11-13,USR-0019,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-02-11
+INSP-00144,RD-0036,2026-03-30,USR-0025,Major defect; repair required.,leakage,4,follow_up_required,2026-09-26
+INSP-00145,PT-0037,2025-11-22,USR-0026,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-12-22
+INSP-00146,PT-0037,2024-07-23,USR-0028,No visible defect; operating normally.,no_defect,1,completed,2024-10-21
+INSP-00147,PT-0037,2025-02-20,USR-0024,Minor wear; monitor.,component_wear,2,completed,2025-05-21
+INSP-00148,PT-0037,2024-06-09,USR-0025,Major defect; repair required.,electrical_fault,4,follow_up_required,2024-09-07
+INSP-00149,CC-0038,2026-09-14,USR-0024,Major defect; repair required.,surface_damage,4,follow_up_required,2026-12-13
+INSP-00150,CC-0038,2026-08-14,USR-0029,No visible defect; operating normally.,leakage,1,completed,2026-10-13
+INSP-00151,CC-0038,2026-10-07,USR-0028,Minor wear; monitor.,component_wear,2,follow_up_required,2026-11-06
+INSP-00152,CC-0038,2026-03-26,USR-0029,No visible defect; operating normally.,blockage,1,completed,2026-09-22
+INSP-00153,CC-0038,2026-10-04,USR-0029,Major defect; repair required.,leakage,4,completed,2027-01-02
+INSP-00154,PE-0039,2026-07-05,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2026-10-03
+INSP-00155,PE-0039,2025-05-18,USR-0020,Minor wear; monitor.,corrosion,2,completed,2025-11-14
+INSP-00156,PE-0039,2024-01-14,USR-0027,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2024-04-13
+INSP-00157,PE-0039,2024-06-09,USR-0028,Minor wear; monitor.,blockage,2,follow_up_required,2024-08-08
+INSP-00158,PE-0039,2026-04-02,USR-0020,Minor wear; monitor.,leakage,2,completed,2026-09-29
+INSP-00159,FS-0040,2025-02-23,USR-0030,Major defect; repair required.,corrosion,4,completed,2025-05-24
+INSP-00160,FS-0040,2026-01-21,USR-0030,Major defect; repair required.,component_wear,4,completed,2026-04-21
+INSP-00161,SL-0041,2025-09-06,USR-0022,Minor wear; monitor.,no_defect,2,completed,2025-11-05
+INSP-00162,SL-0041,2024-03-03,USR-0027,No visible defect; operating normally.,surface_damage,1,completed,2024-08-30
+INSP-00163,SL-0041,2026-03-19,USR-0020,Major defect; repair required.,corrosion,4,completed,2026-09-15
+INSP-00164,SL-0041,2024-04-03,USR-0025,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2024-06-02
+INSP-00165,SL-0041,2025-02-28,USR-0026,Major defect; repair required.,leakage,4,completed,2025-04-29
+INSP-00166,SL-0041,2025-12-02,USR-0021,Major defect; repair required.,leakage,4,completed,2026-01-01
+INSP-00167,WP-0042,2026-01-30,USR-0021,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-04-30
+INSP-00168,WP-0042,2024-01-12,USR-0020,Severe defect or safety concern; urgent action required.,blockage,5,completed,2024-04-11
+INSP-00169,WP-0042,2026-03-28,USR-0028,Major defect; repair required.,surface_damage,4,completed,2026-05-27
+INSP-00170,WP-0042,2026-01-28,USR-0028,Minor wear; monitor.,component_wear,2,completed,2026-02-27
+INSP-00171,WP-0042,2026-10-12,USR-0029,Minor wear; monitor.,no_defect,2,completed,2026-12-11
+INSP-00172,WP-0042,2024-08-08,USR-0019,Major defect; repair required.,leakage,4,completed,2024-11-06
+INSP-00173,DR-0043,2025-07-26,USR-0029,Major defect; repair required.,leakage,4,completed,2026-01-22
+INSP-00174,DR-0043,2026-07-13,USR-0021,Major defect; repair required.,leakage,4,follow_up_required,2027-01-09
+INSP-00175,DR-0043,2024-05-02,USR-0028,Minor wear; monitor.,electrical_fault,2,completed,2024-07-31
+INSP-00176,DR-0043,2025-01-01,USR-0021,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2025-01-31
+INSP-00177,DR-0043,2025-02-24,USR-0020,Minor wear; monitor.,blockage,2,follow_up_required,2025-04-25
+INSP-00178,RD-0044,2026-05-25,USR-0025,No visible defect; operating normally.,no_defect,1,follow_up_required,2026-07-24
+INSP-00179,RD-0044,2026-01-16,USR-0028,Major defect; repair required.,component_wear,4,completed,2026-03-17
+INSP-00180,RD-0044,2026-01-17,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2026-04-17
+INSP-00181,PT-0045,2026-10-23,USR-0025,Minor wear; monitor.,surface_damage,2,follow_up_required,2026-12-22
+INSP-00182,PT-0045,2025-09-25,USR-0019,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-03-24
+INSP-00183,PT-0045,2024-04-20,USR-0019,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2024-10-17
+INSP-00184,PT-0045,2026-03-10,USR-0030,Severe defect or safety concern; urgent action required.,blockage,5,follow_up_required,2026-06-08
+INSP-00185,PT-0045,2026-09-08,USR-0028,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-12-07
+INSP-00186,CC-0046,2025-04-27,USR-0027,No visible defect; operating normally.,leakage,1,completed,2025-05-27
+INSP-00187,CC-0046,2026-03-21,USR-0025,Severe defect or safety concern; urgent action required.,blockage,5,completed,2026-06-19
+INSP-00188,CC-0046,2026-02-17,USR-0027,Minor wear; monitor.,leakage,2,completed,2026-03-19
+INSP-00189,CC-0046,2026-09-21,USR-0024,Minor wear; monitor.,no_defect,2,follow_up_required,2027-03-20
+INSP-00190,CC-0046,2026-02-07,USR-0027,Major defect; repair required.,electrical_fault,4,completed,2026-05-08
+INSP-00191,CC-0046,2026-01-11,USR-0028,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-04-11
+INSP-00192,PE-0047,2024-01-31,USR-0030,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-07-29
+INSP-00193,PE-0047,2026-11-05,USR-0029,Moderate deterioration; maintenance recommended.,corrosion,3,follow_up_required,2027-02-03
+INSP-00194,PE-0047,2026-10-16,USR-0023,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-11-15
+INSP-00195,PE-0047,2024-03-31,USR-0029,Minor wear; monitor.,component_wear,2,follow_up_required,2024-05-30
+INSP-00196,PE-0047,2025-07-31,USR-0030,No visible defect; operating normally.,corrosion,1,completed,2025-08-30
+INSP-00197,PE-0047,2024-06-19,USR-0021,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-12-16
+INSP-00198,FS-0048,2024-04-18,USR-0030,Severe defect or safety concern; urgent action required.,component_wear,5,completed,2024-06-17
+INSP-00199,FS-0048,2024-01-12,USR-0024,Minor wear; monitor.,component_wear,2,follow_up_required,2024-07-10
+INSP-00200,FS-0048,2025-03-07,USR-0026,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2025-06-05
+INSP-00201,FS-0048,2025-06-16,USR-0022,Major defect; repair required.,electrical_fault,4,completed,2025-09-14
+INSP-00202,FS-0048,2025-09-05,USR-0023,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2025-11-04
+INSP-00203,FS-0048,2024-03-13,USR-0024,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-06-11
+INSP-00204,SL-0049,2024-10-23,USR-0025,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2024-12-22
+INSP-00205,SL-0049,2025-04-24,USR-0030,No visible defect; operating normally.,corrosion,1,completed,2025-10-21
+INSP-00206,WP-0050,2025-07-02,USR-0022,Major defect; repair required.,electrical_fault,4,completed,2025-09-30
+INSP-00207,WP-0050,2026-03-03,USR-0030,Minor wear; monitor.,surface_damage,2,completed,2026-05-02
+INSP-00208,WP-0050,2026-08-28,USR-0027,Major defect; repair required.,electrical_fault,4,completed,2026-09-27
+INSP-00209,WP-0050,2026-05-18,USR-0030,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-07-17
+INSP-00210,WP-0050,2026-11-29,USR-0021,Severe defect or safety concern; urgent action required.,leakage,5,follow_up_required,2027-05-28
+INSP-00211,WP-0050,2025-10-27,USR-0023,Major defect; repair required.,blockage,4,completed,2025-11-26
+INSP-00212,WP-0050,2026-06-09,USR-0022,Major defect; repair required.,surface_damage,4,completed,2026-08-08
+INSP-00213,DR-0051,2025-12-14,USR-0019,Severe defect or safety concern; urgent action required.,no_defect,5,follow_up_required,2026-06-12
+INSP-00214,DR-0051,2025-11-23,USR-0023,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2026-02-21
+INSP-00215,DR-0051,2026-05-04,USR-0024,Severe defect or safety concern; urgent action required.,blockage,5,follow_up_required,2026-10-31
+INSP-00216,DR-0051,2026-03-10,USR-0026,Major defect; repair required.,blockage,4,completed,2026-04-09
+INSP-00217,DR-0051,2025-01-31,USR-0026,Minor wear; monitor.,component_wear,2,completed,2025-04-01
+INSP-00218,RD-0052,2025-01-18,USR-0028,Major defect; repair required.,component_wear,4,completed,2025-03-19
+INSP-00219,RD-0052,2024-08-31,USR-0027,Major defect; repair required.,blockage,4,completed,2025-02-27
+INSP-00220,PT-0053,2026-05-28,USR-0021,Minor wear; monitor.,leakage,2,completed,2026-07-27
+INSP-00221,PT-0053,2026-11-26,USR-0022,Moderate deterioration; maintenance recommended.,leakage,3,completed,2027-02-24
+INSP-00222,PT-0053,2025-03-31,USR-0028,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-06-29
+INSP-00223,PT-0053,2025-08-13,USR-0020,No visible defect; operating normally.,leakage,1,completed,2025-10-12
+INSP-00224,PT-0053,2024-08-31,USR-0030,Major defect; repair required.,no_defect,4,completed,2024-09-30
+INSP-00225,PT-0053,2025-04-14,USR-0022,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2025-10-11
+INSP-00226,PT-0053,2026-01-30,USR-0028,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2026-07-29
+INSP-00227,CC-0054,2025-09-18,USR-0029,Major defect; repair required.,no_defect,4,completed,2026-03-17
+INSP-00228,CC-0054,2023-12-24,USR-0020,Major defect; repair required.,surface_damage,4,completed,2024-01-23
+INSP-00229,CC-0054,2024-02-08,USR-0027,Minor wear; monitor.,electrical_fault,2,completed,2024-05-08
+INSP-00230,CC-0054,2024-01-09,USR-0029,Moderate deterioration; maintenance recommended.,electrical_fault,3,follow_up_required,2024-02-08
+INSP-00231,CC-0054,2024-01-29,USR-0019,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-07-27
+INSP-00232,CC-0054,2024-05-18,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-06-17
+INSP-00233,PE-0055,2025-07-06,USR-0030,Major defect; repair required.,electrical_fault,4,completed,2025-08-05
+INSP-00234,PE-0055,2024-07-25,USR-0020,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-08-24
+INSP-00235,PE-0055,2024-04-17,USR-0025,No visible defect; operating normally.,electrical_fault,1,completed,2024-10-14
+INSP-00236,PE-0055,2024-11-03,USR-0025,Severe defect or safety concern; urgent action required.,leakage,5,follow_up_required,2025-05-02
+INSP-00237,PE-0055,2026-06-28,USR-0029,Major defect; repair required.,no_defect,4,completed,2026-09-26
+INSP-00238,FS-0056,2025-12-09,USR-0025,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2026-02-07
+INSP-00239,FS-0056,2026-12-02,USR-0023,Major defect; repair required.,leakage,4,follow_up_required,2027-05-31
+INSP-00240,SL-0057,2025-07-21,USR-0021,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-08-20
+INSP-00241,SL-0057,2026-10-05,USR-0025,Major defect; repair required.,surface_damage,4,completed,2026-12-04
+INSP-00242,SL-0057,2025-10-13,USR-0028,No visible defect; operating normally.,corrosion,1,follow_up_required,2025-11-12
+INSP-00243,WP-0058,2026-09-10,USR-0022,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-10-10
+INSP-00244,WP-0058,2026-02-26,USR-0023,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-05-27
+INSP-00245,WP-0058,2025-08-11,USR-0021,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-02-07
+INSP-00246,DR-0059,2025-05-25,USR-0028,No visible defect; operating normally.,component_wear,1,completed,2025-11-21
+INSP-00247,DR-0059,2024-02-28,USR-0024,No visible defect; operating normally.,component_wear,1,follow_up_required,2024-05-28
+INSP-00248,DR-0059,2024-08-09,USR-0023,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-02-05
+INSP-00249,DR-0059,2025-08-03,USR-0023,Major defect; repair required.,no_defect,4,completed,2026-01-30
+INSP-00250,RD-0060,2024-08-16,USR-0027,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2025-02-12
+INSP-00251,RD-0060,2025-07-30,USR-0024,Minor wear; monitor.,component_wear,2,completed,2026-01-26
+INSP-00252,PT-0061,2026-06-03,USR-0022,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-11-30
+INSP-00253,PT-0061,2026-09-20,USR-0022,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2027-03-19
+INSP-00254,PT-0061,2025-10-08,USR-0024,Major defect; repair required.,blockage,4,completed,2025-12-07
+INSP-00255,PT-0061,2025-11-15,USR-0020,Severe defect or safety concern; urgent action required.,component_wear,5,follow_up_required,2026-01-14
+INSP-00256,CC-0062,2025-10-17,USR-0022,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-01-15
+INSP-00257,CC-0062,2024-10-21,USR-0029,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-01-19
+INSP-00258,CC-0062,2024-12-03,USR-0026,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-06-01
+INSP-00259,CC-0062,2025-02-22,USR-0024,Severe defect or safety concern; urgent action required.,blockage,5,follow_up_required,2025-03-24
+INSP-00260,CC-0062,2025-09-12,USR-0019,Major defect; repair required.,blockage,4,follow_up_required,2025-12-11
+INSP-00261,CC-0062,2026-01-31,USR-0022,Minor wear; monitor.,leakage,2,completed,2026-07-30
+INSP-00262,CC-0062,2025-01-17,USR-0026,Minor wear; monitor.,component_wear,2,follow_up_required,2025-07-16
+INSP-00263,PE-0063,2024-12-18,USR-0030,Minor wear; monitor.,surface_damage,2,follow_up_required,2025-02-16
+INSP-00264,PE-0063,2026-08-11,USR-0020,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-09-10
+INSP-00265,PE-0063,2024-08-17,USR-0029,Minor wear; monitor.,electrical_fault,2,completed,2024-10-16
+INSP-00266,FS-0064,2025-09-18,USR-0024,Moderate deterioration; maintenance recommended.,corrosion,3,follow_up_required,2026-03-17
+INSP-00267,FS-0064,2026-11-07,USR-0027,No visible defect; operating normally.,leakage,1,completed,2026-12-07
+INSP-00268,SL-0065,2025-05-26,USR-0023,Moderate deterioration; maintenance recommended.,corrosion,3,follow_up_required,2025-07-25
+INSP-00269,SL-0065,2026-05-04,USR-0027,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2026-07-03
+INSP-00270,SL-0065,2023-12-27,USR-0024,Minor wear; monitor.,blockage,2,follow_up_required,2024-01-26
+INSP-00271,SL-0065,2024-11-05,USR-0026,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2025-01-04
+INSP-00272,SL-0065,2025-04-04,USR-0020,Major defect; repair required.,component_wear,4,completed,2025-05-04
+INSP-00273,SL-0065,2024-08-31,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-09-30
+INSP-00274,WP-0066,2025-12-24,USR-0025,Minor wear; monitor.,component_wear,2,completed,2026-01-23
+INSP-00275,WP-0066,2023-12-24,USR-0022,Severe defect or safety concern; urgent action required.,electrical_fault,5,follow_up_required,2024-03-23
+INSP-00276,WP-0066,2026-09-05,USR-0029,Severe defect or safety concern; urgent action required.,blockage,5,completed,2026-11-04
+INSP-00277,WP-0066,2025-03-05,USR-0022,No visible defect; operating normally.,surface_damage,1,completed,2025-09-01
+INSP-00278,WP-0066,2026-07-05,USR-0028,Moderate deterioration; maintenance recommended.,electrical_fault,3,follow_up_required,2026-10-03
+INSP-00279,WP-0066,2024-10-14,USR-0021,Major defect; repair required.,no_defect,4,completed,2025-01-12
+INSP-00280,WP-0066,2026-08-22,USR-0022,Minor wear; monitor.,no_defect,2,completed,2026-11-20
+INSP-00281,DR-0067,2024-09-18,USR-0024,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2025-03-17
+INSP-00282,DR-0067,2024-03-10,USR-0027,Minor wear; monitor.,leakage,2,follow_up_required,2024-05-09
+INSP-00283,DR-0067,2024-10-22,USR-0028,Minor wear; monitor.,blockage,2,completed,2024-11-21
+INSP-00284,DR-0067,2026-06-24,USR-0025,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-12-21
+INSP-00285,DR-0067,2025-03-01,USR-0020,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-08-28
+INSP-00286,DR-0067,2024-12-02,USR-0020,Major defect; repair required.,electrical_fault,4,completed,2025-01-31
+INSP-00287,RD-0068,2024-06-03,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-07-03
+INSP-00288,RD-0068,2026-06-09,USR-0020,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-12-06
+INSP-00289,RD-0068,2026-11-14,USR-0025,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2027-01-13
+INSP-00290,RD-0068,2024-01-07,USR-0025,Minor wear; monitor.,electrical_fault,2,completed,2024-04-06
+INSP-00291,RD-0068,2025-04-02,USR-0021,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-09-29
+INSP-00292,PT-0069,2024-07-30,USR-0020,Moderate deterioration; maintenance recommended.,blockage,3,completed,2024-09-28
+INSP-00293,PT-0069,2024-02-28,USR-0022,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-04-28
+INSP-00294,PT-0069,2025-03-26,USR-0025,No visible defect; operating normally.,blockage,1,follow_up_required,2025-06-24
+INSP-00295,PT-0069,2024-06-21,USR-0029,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-09-19
+INSP-00296,CC-0070,2025-10-24,USR-0021,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-01-22
+INSP-00297,CC-0070,2024-03-09,USR-0022,Severe defect or safety concern; urgent action required.,blockage,5,follow_up_required,2024-06-07
+INSP-00298,CC-0070,2024-09-26,USR-0028,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2024-10-26
+INSP-00299,CC-0070,2024-05-08,USR-0022,Severe defect or safety concern; urgent action required.,leakage,5,completed,2024-06-07
+INSP-00300,PE-0071,2024-02-21,USR-0023,Minor wear; monitor.,electrical_fault,2,completed,2024-04-21
+INSP-00301,PE-0071,2024-07-26,USR-0020,Major defect; repair required.,leakage,4,follow_up_required,2025-01-22
+INSP-00302,PE-0071,2023-12-11,USR-0030,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-03-10
+INSP-00303,PE-0071,2023-12-06,USR-0020,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2024-03-05
+INSP-00304,PE-0071,2026-01-03,USR-0019,Major defect; repair required.,surface_damage,4,follow_up_required,2026-04-03
+INSP-00305,FS-0072,2026-05-07,USR-0023,No visible defect; operating normally.,electrical_fault,1,completed,2026-11-03
+INSP-00306,FS-0072,2024-11-03,USR-0029,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2025-02-01
+INSP-00307,FS-0072,2026-10-20,USR-0023,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-11-19
+INSP-00308,FS-0072,2026-02-22,USR-0024,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-08-21
+INSP-00309,FS-0072,2024-12-26,USR-0026,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2025-03-26
+INSP-00310,SL-0073,2025-04-04,USR-0030,No visible defect; operating normally.,corrosion,1,completed,2025-07-03
+INSP-00311,SL-0073,2026-04-30,USR-0021,Major defect; repair required.,component_wear,4,completed,2026-06-29
+INSP-00312,WP-0074,2026-01-16,USR-0025,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-07-15
+INSP-00313,WP-0074,2025-11-27,USR-0029,Minor wear; monitor.,leakage,2,follow_up_required,2025-12-27
+INSP-00314,WP-0074,2025-10-31,USR-0025,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-12-30
+INSP-00315,WP-0074,2025-10-14,USR-0030,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-11-13
+INSP-00316,WP-0074,2023-12-06,USR-0024,Minor wear; monitor.,electrical_fault,2,follow_up_required,2024-01-05
+INSP-00317,WP-0074,2025-06-20,USR-0026,Major defect; repair required.,surface_damage,4,completed,2025-12-17
+INSP-00318,DR-0075,2024-09-27,USR-0024,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2024-11-26
+INSP-00319,DR-0075,2025-04-09,USR-0028,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2025-07-08
+INSP-00320,DR-0075,2026-04-12,USR-0020,Minor wear; monitor.,electrical_fault,2,completed,2026-06-11
+INSP-00321,DR-0075,2024-01-28,USR-0028,Moderate deterioration; maintenance recommended.,electrical_fault,3,follow_up_required,2024-07-26
+INSP-00322,DR-0075,2025-11-24,USR-0027,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-01-23
+INSP-00323,DR-0075,2024-03-12,USR-0021,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2024-04-11
+INSP-00324,RD-0076,2026-11-20,USR-0022,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2027-05-19
+INSP-00325,RD-0076,2024-08-24,USR-0025,Major defect; repair required.,component_wear,4,follow_up_required,2025-02-20
+INSP-00326,RD-0076,2026-01-01,USR-0019,Minor wear; monitor.,no_defect,2,completed,2026-04-01
+INSP-00327,RD-0076,2026-10-04,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,completed,2027-04-02
+INSP-00328,PT-0077,2024-02-29,USR-0020,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-05-29
+INSP-00329,PT-0077,2024-11-18,USR-0019,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2025-01-17
+INSP-00330,PT-0077,2024-07-22,USR-0029,Minor wear; monitor.,no_defect,2,completed,2024-10-20
+INSP-00331,PT-0077,2026-10-04,USR-0024,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2027-04-02
+INSP-00332,PT-0077,2026-04-13,USR-0022,Major defect; repair required.,electrical_fault,4,completed,2026-10-10
+INSP-00333,PT-0077,2026-01-04,USR-0022,Major defect; repair required.,no_defect,4,completed,2026-02-03
+INSP-00334,CC-0078,2024-12-21,USR-0028,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2025-03-21
+INSP-00335,CC-0078,2025-04-19,USR-0023,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-06-18
+INSP-00336,CC-0078,2024-08-19,USR-0023,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2024-10-18
+INSP-00337,CC-0078,2025-07-16,USR-0024,Minor wear; monitor.,no_defect,2,completed,2026-01-12
+INSP-00338,CC-0078,2024-03-12,USR-0029,Minor wear; monitor.,blockage,2,follow_up_required,2024-09-08
+INSP-00339,CC-0078,2024-05-28,USR-0020,No visible defect; operating normally.,leakage,1,completed,2024-08-26
+INSP-00340,PE-0079,2024-03-15,USR-0019,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2024-09-11
+INSP-00341,PE-0079,2024-12-06,USR-0027,Major defect; repair required.,leakage,4,completed,2025-06-04
+INSP-00342,PE-0079,2025-10-02,USR-0024,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-12-31
+INSP-00343,PE-0079,2026-03-17,USR-0026,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-04-16
+INSP-00344,PE-0079,2026-09-06,USR-0026,Minor wear; monitor.,corrosion,2,completed,2026-11-05
+INSP-00345,FS-0080,2024-05-19,USR-0025,No visible defect; operating normally.,electrical_fault,1,completed,2024-08-17
+INSP-00346,FS-0080,2026-01-18,USR-0023,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2026-04-18
+INSP-00347,FS-0080,2026-06-24,USR-0029,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-12-21
+INSP-00348,FS-0080,2025-03-24,USR-0022,Major defect; repair required.,leakage,4,completed,2025-04-23
+INSP-00349,FS-0080,2026-12-07,USR-0020,Minor wear; monitor.,electrical_fault,2,completed,2027-06-05
+INSP-00350,SL-0081,2026-11-23,USR-0020,Major defect; repair required.,no_defect,4,follow_up_required,2027-01-22
+INSP-00351,SL-0081,2024-04-05,USR-0025,No visible defect; operating normally.,corrosion,1,completed,2024-05-05
+INSP-00352,WP-0082,2024-11-17,USR-0021,Severe defect or safety concern; urgent action required.,leakage,5,completed,2025-01-16
+INSP-00353,WP-0082,2026-07-22,USR-0019,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2027-01-18
+INSP-00354,WP-0082,2024-12-20,USR-0029,Major defect; repair required.,component_wear,4,completed,2025-06-18
+INSP-00355,WP-0082,2024-06-16,USR-0020,Major defect; repair required.,corrosion,4,completed,2024-07-16
+INSP-00356,DR-0083,2024-10-14,USR-0025,Moderate deterioration; maintenance recommended.,blockage,3,completed,2024-12-13
+INSP-00357,DR-0083,2025-05-21,USR-0022,Major defect; repair required.,surface_damage,4,completed,2025-06-20
+INSP-00358,DR-0083,2025-04-01,USR-0028,Minor wear; monitor.,surface_damage,2,completed,2025-09-28
+INSP-00359,DR-0083,2025-04-13,USR-0022,Major defect; repair required.,leakage,4,follow_up_required,2025-05-13
+INSP-00360,DR-0083,2025-08-03,USR-0028,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-11-01
+INSP-00361,DR-0083,2025-03-01,USR-0028,Minor wear; monitor.,leakage,2,completed,2025-04-30
+INSP-00362,RD-0084,2026-07-13,USR-0020,No visible defect; operating normally.,corrosion,1,completed,2026-09-11
+INSP-00363,RD-0084,2026-09-19,USR-0025,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2027-03-18
+INSP-00364,RD-0084,2024-07-25,USR-0020,Major defect; repair required.,component_wear,4,completed,2024-10-23
+INSP-00365,RD-0084,2026-06-21,USR-0027,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-09-19
+INSP-00366,RD-0084,2024-09-30,USR-0029,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2024-12-29
+INSP-00367,PT-0085,2024-06-27,USR-0022,Major defect; repair required.,corrosion,4,completed,2024-07-27
+INSP-00368,PT-0085,2024-07-03,USR-0028,Minor wear; monitor.,surface_damage,2,completed,2024-10-01
+INSP-00369,PT-0085,2025-12-15,USR-0030,Minor wear; monitor.,electrical_fault,2,completed,2026-02-13
+INSP-00370,PT-0085,2024-02-27,USR-0027,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2024-04-27
+INSP-00371,PT-0085,2024-11-08,USR-0023,Minor wear; monitor.,component_wear,2,completed,2024-12-08
+INSP-00372,PT-0085,2025-01-22,USR-0023,Major defect; repair required.,surface_damage,4,completed,2025-04-22
+INSP-00373,PT-0085,2026-07-05,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,completed,2027-01-01
+INSP-00374,CC-0086,2026-01-02,USR-0023,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-02-01
+INSP-00375,CC-0086,2025-08-29,USR-0019,Major defect; repair required.,corrosion,4,completed,2025-10-28
+INSP-00376,CC-0086,2026-09-06,USR-0025,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-10-06
+INSP-00377,CC-0086,2024-08-03,USR-0022,Minor wear; monitor.,leakage,2,completed,2024-11-01
+INSP-00378,CC-0086,2026-07-03,USR-0020,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-09-01
+INSP-00379,CC-0086,2025-09-08,USR-0019,Major defect; repair required.,leakage,4,completed,2026-03-07
+INSP-00380,PE-0087,2025-03-13,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-06-11
+INSP-00381,PE-0087,2025-10-25,USR-0023,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-04-23
+INSP-00382,PE-0087,2024-11-15,USR-0026,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-01-14
+INSP-00383,PE-0087,2026-02-04,USR-0025,No visible defect; operating normally.,corrosion,1,completed,2026-05-05
+INSP-00384,FS-0088,2026-11-20,USR-0019,Severe defect or safety concern; urgent action required.,no_defect,5,follow_up_required,2027-02-18
+INSP-00385,FS-0088,2026-05-11,USR-0022,Minor wear; monitor.,leakage,2,follow_up_required,2026-06-10
+INSP-00386,FS-0088,2026-02-21,USR-0020,Major defect; repair required.,corrosion,4,completed,2026-08-20
+INSP-00387,FS-0088,2024-11-07,USR-0030,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-01-06
+INSP-00388,FS-0088,2024-09-23,USR-0028,No visible defect; operating normally.,corrosion,1,follow_up_required,2024-11-22
+INSP-00389,FS-0088,2025-08-12,USR-0024,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2025-11-10
+INSP-00390,FS-0088,2025-02-26,USR-0022,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-04-27
+INSP-00391,SL-0089,2026-04-30,USR-0021,Minor wear; monitor.,leakage,2,follow_up_required,2026-07-29
+INSP-00392,SL-0089,2024-08-29,USR-0024,Minor wear; monitor.,no_defect,2,completed,2025-02-25
+INSP-00393,SL-0089,2025-03-18,USR-0020,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-06-16
+INSP-00394,SL-0089,2026-09-18,USR-0024,Minor wear; monitor.,electrical_fault,2,completed,2026-11-17
+INSP-00395,SL-0089,2024-12-11,USR-0019,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2025-03-11
+INSP-00396,SL-0089,2025-12-18,USR-0025,No visible defect; operating normally.,no_defect,1,follow_up_required,2026-02-16
+INSP-00397,WP-0090,2024-05-07,USR-0021,Minor wear; monitor.,corrosion,2,completed,2024-06-06
+INSP-00398,WP-0090,2025-09-10,USR-0025,Minor wear; monitor.,blockage,2,completed,2025-12-09
+INSP-00399,DR-0091,2026-10-26,USR-0022,Severe defect or safety concern; urgent action required.,component_wear,5,follow_up_required,2026-12-25
+INSP-00400,DR-0091,2026-06-04,USR-0024,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2026-12-01
+INSP-00401,RD-0092,2025-12-30,USR-0025,Severe defect or safety concern; urgent action required.,no_defect,5,follow_up_required,2026-06-28
+INSP-00402,RD-0092,2026-10-10,USR-0025,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-12-09
+INSP-00403,PT-0093,2025-05-25,USR-0021,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-08-23
+INSP-00404,PT-0093,2024-02-22,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-03-23
+INSP-00405,PT-0093,2025-05-16,USR-0025,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2025-06-15
+INSP-00406,CC-0094,2024-12-04,USR-0026,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-06-02
+INSP-00407,CC-0094,2025-06-04,USR-0024,Minor wear; monitor.,surface_damage,2,completed,2025-07-04
+INSP-00408,CC-0094,2025-05-13,USR-0026,No visible defect; operating normally.,surface_damage,1,completed,2025-07-12
+INSP-00409,CC-0094,2026-01-17,USR-0029,Minor wear; monitor.,electrical_fault,2,completed,2026-02-16
+INSP-00410,CC-0094,2025-09-16,USR-0025,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-11-15
+INSP-00411,PE-0095,2025-02-26,USR-0030,Major defect; repair required.,blockage,4,completed,2025-05-27
+INSP-00412,PE-0095,2026-02-21,USR-0022,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2026-05-22
+INSP-00413,PE-0095,2025-12-15,USR-0020,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-02-13
+INSP-00414,FS-0096,2023-12-27,USR-0024,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-02-25
+INSP-00415,FS-0096,2025-01-11,USR-0024,Major defect; repair required.,corrosion,4,completed,2025-03-12
+INSP-00416,SL-0097,2026-02-22,USR-0027,Major defect; repair required.,no_defect,4,completed,2026-03-24
+INSP-00417,SL-0097,2024-11-04,USR-0029,Major defect; repair required.,leakage,4,completed,2025-02-02
+INSP-00418,SL-0097,2025-03-31,USR-0021,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2025-09-27
+INSP-00419,SL-0097,2025-02-28,USR-0027,Minor wear; monitor.,component_wear,2,completed,2025-04-29
+INSP-00420,SL-0097,2025-12-15,USR-0030,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-02-13
+INSP-00421,SL-0097,2025-12-11,USR-0030,Major defect; repair required.,surface_damage,4,follow_up_required,2026-01-10
+INSP-00422,WP-0098,2025-02-26,USR-0028,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2025-08-25
+INSP-00423,WP-0098,2026-02-24,USR-0020,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-05-25
+INSP-00424,WP-0098,2025-12-31,USR-0020,Major defect; repair required.,no_defect,4,completed,2026-06-29
+INSP-00425,DR-0099,2025-06-14,USR-0030,Minor wear; monitor.,corrosion,2,completed,2025-09-12
+INSP-00426,DR-0099,2026-05-02,USR-0019,Major defect; repair required.,leakage,4,follow_up_required,2026-10-29
+INSP-00427,RD-0100,2024-08-14,USR-0025,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2024-09-13
+INSP-00428,RD-0100,2024-04-02,USR-0028,Major defect; repair required.,component_wear,4,completed,2024-06-01
+INSP-00429,RD-0100,2024-05-29,USR-0019,No visible defect; operating normally.,blockage,1,completed,2024-08-27
+INSP-00430,PT-0101,2026-05-09,USR-0021,No visible defect; operating normally.,leakage,1,completed,2026-06-08
+INSP-00431,PT-0101,2026-06-02,USR-0028,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-11-29
+INSP-00432,PT-0101,2026-01-06,USR-0025,Major defect; repair required.,electrical_fault,4,completed,2026-02-05
+INSP-00433,PT-0101,2025-01-30,USR-0022,Minor wear; monitor.,leakage,2,completed,2025-04-30
+INSP-00434,CC-0102,2025-08-10,USR-0025,Minor wear; monitor.,surface_damage,2,follow_up_required,2025-10-09
+INSP-00435,CC-0102,2026-08-20,USR-0025,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2027-02-16
+INSP-00436,CC-0102,2025-10-27,USR-0022,Minor wear; monitor.,electrical_fault,2,completed,2025-11-26
+INSP-00437,CC-0102,2024-04-14,USR-0023,Major defect; repair required.,no_defect,4,follow_up_required,2024-10-11
+INSP-00438,PE-0103,2025-06-15,USR-0027,Minor wear; monitor.,leakage,2,completed,2025-09-13
+INSP-00439,PE-0103,2024-10-19,USR-0026,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-04-17
+INSP-00440,PE-0103,2024-05-01,USR-0023,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-06-30
+INSP-00441,PE-0103,2026-05-25,USR-0024,Minor wear; monitor.,no_defect,2,follow_up_required,2026-07-24
+INSP-00442,PE-0103,2026-08-07,USR-0027,Major defect; repair required.,leakage,4,follow_up_required,2026-10-06
+INSP-00443,FS-0104,2025-04-06,USR-0030,No visible defect; operating normally.,corrosion,1,completed,2025-05-06
+INSP-00444,FS-0104,2024-06-03,USR-0021,Minor wear; monitor.,electrical_fault,2,completed,2024-08-02
+INSP-00445,FS-0104,2026-09-13,USR-0029,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-11-12
+INSP-00446,FS-0104,2025-06-29,USR-0030,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-07-29
+INSP-00447,FS-0104,2024-10-06,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,completed,2025-04-04
+INSP-00448,SL-0105,2024-01-04,USR-0020,Major defect; repair required.,leakage,4,completed,2024-03-04
+INSP-00449,SL-0105,2026-05-18,USR-0028,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2026-08-16
+INSP-00450,WP-0106,2025-01-04,USR-0023,Severe defect or safety concern; urgent action required.,leakage,5,follow_up_required,2025-07-03
+INSP-00451,WP-0106,2026-09-24,USR-0025,Minor wear; monitor.,electrical_fault,2,follow_up_required,2026-10-24
+INSP-00452,WP-0106,2024-09-20,USR-0024,Severe defect or safety concern; urgent action required.,component_wear,5,completed,2024-10-20
+INSP-00453,WP-0106,2024-04-10,USR-0024,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2024-07-09
+INSP-00454,WP-0106,2025-03-13,USR-0026,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-05-12
+INSP-00455,WP-0106,2026-03-09,USR-0030,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-06-07
+INSP-00456,DR-0107,2024-08-08,USR-0020,Major defect; repair required.,electrical_fault,4,follow_up_required,2024-10-07
+INSP-00457,DR-0107,2024-08-28,USR-0027,Major defect; repair required.,no_defect,4,completed,2024-09-27
+INSP-00458,DR-0107,2024-01-19,USR-0020,Major defect; repair required.,blockage,4,follow_up_required,2024-03-19
+INSP-00459,DR-0107,2024-01-01,USR-0019,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2024-03-01
+INSP-00460,DR-0107,2026-08-13,USR-0026,Minor wear; monitor.,corrosion,2,completed,2026-10-12
+INSP-00461,DR-0107,2025-05-27,USR-0026,Moderate deterioration; maintenance recommended.,surface_damage,3,follow_up_required,2025-06-26
+INSP-00462,DR-0107,2026-10-08,USR-0026,Minor wear; monitor.,surface_damage,2,follow_up_required,2026-12-07
+INSP-00463,RD-0108,2024-12-23,USR-0023,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2025-03-23
+INSP-00464,RD-0108,2026-10-14,USR-0021,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-12-13
+INSP-00465,RD-0108,2025-09-04,USR-0023,Major defect; repair required.,component_wear,4,follow_up_required,2025-10-04
+INSP-00466,RD-0108,2026-11-21,USR-0021,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-12-21
+INSP-00467,RD-0108,2025-09-07,USR-0023,Minor wear; monitor.,component_wear,2,completed,2026-03-06
+INSP-00468,PT-0109,2024-12-25,USR-0022,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-06-23
+INSP-00469,PT-0109,2026-05-14,USR-0029,No visible defect; operating normally.,no_defect,1,completed,2026-08-12
+INSP-00470,PT-0109,2025-04-07,USR-0026,Major defect; repair required.,corrosion,4,completed,2025-07-06
+INSP-00471,PT-0109,2025-02-12,USR-0023,Major defect; repair required.,component_wear,4,completed,2025-04-13
+INSP-00472,PT-0109,2026-02-05,USR-0022,Moderate deterioration; maintenance recommended.,corrosion,3,follow_up_required,2026-05-06
+INSP-00473,CC-0110,2026-02-26,USR-0029,Major defect; repair required.,leakage,4,completed,2026-05-27
+INSP-00474,CC-0110,2024-08-04,USR-0030,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2024-11-02
+INSP-00475,CC-0110,2025-09-10,USR-0029,Major defect; repair required.,no_defect,4,follow_up_required,2025-12-09
+INSP-00476,CC-0110,2024-02-05,USR-0021,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2024-05-05
+INSP-00477,CC-0110,2026-05-24,USR-0030,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-08-22
+INSP-00478,CC-0110,2026-06-10,USR-0022,Minor wear; monitor.,component_wear,2,completed,2026-12-07
+INSP-00479,CC-0110,2025-01-30,USR-0028,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2025-03-01
+INSP-00480,PE-0111,2026-08-22,USR-0028,Major defect; repair required.,surface_damage,4,completed,2027-02-18
+INSP-00481,PE-0111,2025-11-06,USR-0029,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-05-05
+INSP-00482,PE-0111,2026-08-21,USR-0021,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2026-11-19
+INSP-00483,PE-0111,2024-08-23,USR-0026,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2024-10-22
+INSP-00484,PE-0111,2026-06-27,USR-0029,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-07-27
+INSP-00485,FS-0112,2024-05-28,USR-0021,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-11-24
+INSP-00486,FS-0112,2026-06-12,USR-0025,Minor wear; monitor.,component_wear,2,follow_up_required,2026-12-09
+INSP-00487,SL-0113,2024-04-06,USR-0019,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-07-05
+INSP-00488,SL-0113,2026-11-11,USR-0027,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2026-12-11
+INSP-00489,SL-0113,2025-07-18,USR-0024,Minor wear; monitor.,blockage,2,completed,2025-08-17
+INSP-00490,SL-0113,2024-10-15,USR-0023,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2024-11-14
+INSP-00491,SL-0113,2025-04-08,USR-0026,Severe defect or safety concern; urgent action required.,component_wear,5,completed,2025-10-05
+INSP-00492,WP-0114,2026-03-10,USR-0026,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-05-09
+INSP-00493,WP-0114,2024-09-04,USR-0022,No visible defect; operating normally.,component_wear,1,completed,2024-11-03
+INSP-00494,WP-0114,2026-10-26,USR-0021,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-11-25
+INSP-00495,WP-0114,2024-11-01,USR-0023,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2024-12-01
+INSP-00496,WP-0114,2026-05-02,USR-0019,Major defect; repair required.,corrosion,4,completed,2026-10-29
+INSP-00497,WP-0114,2024-06-13,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2024-08-12
+INSP-00498,WP-0114,2025-10-15,USR-0029,Major defect; repair required.,corrosion,4,completed,2026-04-13
+INSP-00499,DR-0115,2026-05-17,USR-0023,Major defect; repair required.,surface_damage,4,completed,2026-11-13
+INSP-00500,DR-0115,2026-05-09,USR-0028,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-06-08
+INSP-00501,DR-0115,2026-05-06,USR-0028,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-07-05
+INSP-00502,DR-0115,2024-12-06,USR-0023,Major defect; repair required.,electrical_fault,4,completed,2025-06-04
+INSP-00503,DR-0115,2025-10-10,USR-0026,Major defect; repair required.,blockage,4,completed,2025-11-09
+INSP-00504,DR-0115,2026-11-13,USR-0020,Major defect; repair required.,no_defect,4,follow_up_required,2027-01-12
+INSP-00505,DR-0115,2026-06-08,USR-0020,Major defect; repair required.,component_wear,4,completed,2026-09-06
+INSP-00506,RD-0116,2025-08-23,USR-0023,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2025-09-22
+INSP-00507,RD-0116,2026-05-19,USR-0019,Major defect; repair required.,no_defect,4,completed,2026-08-17
+INSP-00508,RD-0116,2025-03-09,USR-0020,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-04-08
+INSP-00509,RD-0116,2026-03-01,USR-0021,Major defect; repair required.,blockage,4,completed,2026-08-28
+INSP-00510,RD-0116,2025-06-08,USR-0020,Severe defect or safety concern; urgent action required.,blockage,5,completed,2025-08-07
+INSP-00511,RD-0116,2026-04-20,USR-0026,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2026-10-17
+INSP-00512,RD-0116,2024-07-29,USR-0021,Major defect; repair required.,corrosion,4,completed,2024-08-28
+INSP-00513,PT-0117,2026-05-11,USR-0028,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2026-07-10
+INSP-00514,PT-0117,2024-10-23,USR-0028,Major defect; repair required.,corrosion,4,completed,2025-04-21
+INSP-00515,PT-0117,2024-03-15,USR-0025,Minor wear; monitor.,leakage,2,completed,2024-04-14
+INSP-00516,CC-0118,2025-03-06,USR-0029,No visible defect; operating normally.,surface_damage,1,completed,2025-06-04
+INSP-00517,CC-0118,2024-01-11,USR-0030,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-07-09
+INSP-00518,CC-0118,2025-07-18,USR-0029,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2025-09-16
+INSP-00519,CC-0118,2026-08-20,USR-0021,No visible defect; operating normally.,surface_damage,1,follow_up_required,2027-02-16
+INSP-00520,PE-0119,2026-07-09,USR-0024,Major defect; repair required.,electrical_fault,4,completed,2026-10-07
+INSP-00521,PE-0119,2026-08-28,USR-0027,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2027-02-24
+INSP-00522,PE-0119,2025-08-15,USR-0026,No visible defect; operating normally.,no_defect,1,follow_up_required,2025-09-14
+INSP-00523,FS-0120,2024-06-07,USR-0026,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2024-07-07
+INSP-00524,FS-0120,2024-09-04,USR-0027,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-10-04
+INSP-00525,FS-0120,2025-03-26,USR-0027,Severe defect or safety concern; urgent action required.,electrical_fault,5,follow_up_required,2025-06-24
+INSP-00526,FS-0120,2024-11-25,USR-0022,Major defect; repair required.,no_defect,4,follow_up_required,2025-02-23
+INSP-00527,FS-0120,2024-04-15,USR-0024,Major defect; repair required.,component_wear,4,follow_up_required,2024-05-15
+INSP-00528,SL-0121,2025-09-11,USR-0024,No visible defect; operating normally.,no_defect,1,completed,2025-12-10
+INSP-00529,SL-0121,2026-05-06,USR-0021,No visible defect; operating normally.,leakage,1,completed,2026-11-02
+INSP-00530,WP-0122,2025-07-07,USR-0022,Major defect; repair required.,corrosion,4,follow_up_required,2025-09-05
+INSP-00531,WP-0122,2024-05-17,USR-0022,Major defect; repair required.,component_wear,4,completed,2024-06-16
+INSP-00532,DR-0123,2026-09-05,USR-0029,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2027-03-04
+INSP-00533,DR-0123,2024-05-17,USR-0027,Major defect; repair required.,electrical_fault,4,follow_up_required,2024-06-16
+INSP-00534,DR-0123,2023-12-19,USR-0027,Major defect; repair required.,leakage,4,follow_up_required,2024-02-17
+INSP-00535,DR-0123,2025-12-19,USR-0021,Major defect; repair required.,corrosion,4,follow_up_required,2026-03-19
+INSP-00536,DR-0123,2024-02-11,USR-0025,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2024-05-11
+INSP-00537,RD-0124,2025-01-06,USR-0026,Severe defect or safety concern; urgent action required.,no_defect,5,completed,2025-03-07
+INSP-00538,RD-0124,2024-08-16,USR-0030,Major defect; repair required.,surface_damage,4,completed,2024-11-14
+INSP-00539,RD-0124,2025-09-20,USR-0028,Minor wear; monitor.,component_wear,2,completed,2025-12-19
+INSP-00540,RD-0124,2026-03-13,USR-0029,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2026-04-12
+INSP-00541,RD-0124,2024-12-18,USR-0028,Moderate deterioration; maintenance recommended.,surface_damage,3,follow_up_required,2025-03-18
+INSP-00542,PT-0125,2026-11-13,USR-0019,Moderate deterioration; maintenance recommended.,leakage,3,completed,2026-12-13
+INSP-00543,PT-0125,2026-08-16,USR-0021,Minor wear; monitor.,blockage,2,completed,2026-10-15
+INSP-00544,PT-0125,2026-08-04,USR-0023,Major defect; repair required.,electrical_fault,4,completed,2026-11-02
+INSP-00545,PT-0125,2024-05-27,USR-0029,Minor wear; monitor.,component_wear,2,completed,2024-11-23
+INSP-00546,PT-0125,2025-08-10,USR-0030,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-02-06
+INSP-00547,CC-0126,2024-08-08,USR-0029,Severe defect or safety concern; urgent action required.,blockage,5,completed,2024-09-07
+INSP-00548,CC-0126,2025-07-13,USR-0026,Minor wear; monitor.,no_defect,2,completed,2025-10-11
+INSP-00549,CC-0126,2025-11-02,USR-0022,Major defect; repair required.,blockage,4,follow_up_required,2026-01-01
+INSP-00550,CC-0126,2026-07-10,USR-0021,Minor wear; monitor.,component_wear,2,completed,2027-01-06
+INSP-00551,CC-0126,2026-09-17,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-11-16
+INSP-00552,PE-0127,2025-07-05,USR-0026,No visible defect; operating normally.,component_wear,1,completed,2025-08-04
+INSP-00553,PE-0127,2026-01-29,USR-0028,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2026-07-28
+INSP-00554,PE-0127,2024-12-06,USR-0030,No visible defect; operating normally.,blockage,1,completed,2025-02-04
+INSP-00555,PE-0127,2024-01-08,USR-0027,No visible defect; operating normally.,electrical_fault,1,follow_up_required,2024-07-06
+INSP-00556,PE-0127,2026-06-04,USR-0022,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-09-02
+INSP-00557,PE-0127,2024-12-01,USR-0028,Moderate deterioration; maintenance recommended.,surface_damage,3,follow_up_required,2024-12-31
+INSP-00558,FS-0128,2024-12-31,USR-0029,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2025-01-30
+INSP-00559,FS-0128,2025-02-20,USR-0020,Moderate deterioration; maintenance recommended.,leakage,3,completed,2025-05-21
+INSP-00560,SL-0129,2024-01-16,USR-0024,Major defect; repair required.,surface_damage,4,follow_up_required,2024-07-14
+INSP-00561,SL-0129,2026-09-11,USR-0029,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-10-11
+INSP-00562,WP-0130,2026-01-01,USR-0027,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2026-01-31
+INSP-00563,WP-0130,2025-10-04,USR-0022,Major defect; repair required.,no_defect,4,follow_up_required,2025-11-03
+INSP-00564,DR-0131,2024-07-01,USR-0020,Major defect; repair required.,component_wear,4,completed,2024-07-31
+INSP-00565,DR-0131,2024-05-13,USR-0019,Major defect; repair required.,corrosion,4,completed,2024-06-12
+INSP-00566,DR-0131,2025-12-10,USR-0027,Major defect; repair required.,corrosion,4,completed,2026-03-10
+INSP-00567,RD-0132,2024-10-06,USR-0025,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-11-05
+INSP-00568,RD-0132,2024-10-03,USR-0027,Major defect; repair required.,corrosion,4,completed,2024-11-02
+INSP-00569,RD-0132,2026-07-14,USR-0027,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-10-12
+INSP-00570,RD-0132,2026-06-15,USR-0026,Moderate deterioration; maintenance recommended.,leakage,3,follow_up_required,2026-07-15
+INSP-00571,RD-0132,2024-04-13,USR-0022,Minor wear; monitor.,electrical_fault,2,follow_up_required,2024-07-12
+INSP-00572,PT-0133,2026-02-17,USR-0030,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-03-19
+INSP-00573,PT-0133,2026-02-23,USR-0019,Minor wear; monitor.,surface_damage,2,follow_up_required,2026-03-25
+INSP-00574,PT-0133,2025-03-25,USR-0030,Minor wear; monitor.,component_wear,2,completed,2025-05-24
+INSP-00575,PT-0133,2024-08-16,USR-0027,Severe defect or safety concern; urgent action required.,electrical_fault,5,completed,2024-10-15
+INSP-00576,PT-0133,2025-09-13,USR-0023,Major defect; repair required.,electrical_fault,4,completed,2025-11-12
+INSP-00577,PT-0133,2026-08-20,USR-0027,Major defect; repair required.,leakage,4,completed,2026-11-18
+INSP-00578,PT-0133,2026-07-25,USR-0022,Minor wear; monitor.,component_wear,2,follow_up_required,2026-10-23
+INSP-00579,CC-0134,2026-03-22,USR-0022,Major defect; repair required.,corrosion,4,completed,2026-04-21
+INSP-00580,CC-0134,2025-11-08,USR-0026,Moderate deterioration; maintenance recommended.,blockage,3,completed,2026-01-07
+INSP-00581,CC-0134,2024-11-23,USR-0025,Major defect; repair required.,electrical_fault,4,completed,2025-02-21
+INSP-00582,CC-0134,2025-07-23,USR-0030,Major defect; repair required.,component_wear,4,follow_up_required,2025-10-21
+INSP-00583,PE-0135,2026-03-09,USR-0024,Major defect; repair required.,leakage,4,follow_up_required,2026-09-05
+INSP-00584,PE-0135,2024-12-05,USR-0026,Major defect; repair required.,surface_damage,4,completed,2025-02-03
+INSP-00585,PE-0135,2026-06-25,USR-0021,Major defect; repair required.,surface_damage,4,completed,2026-09-23
+INSP-00586,PE-0135,2026-07-06,USR-0019,Major defect; repair required.,no_defect,4,completed,2027-01-02
+INSP-00587,FS-0136,2025-09-30,USR-0027,Severe defect or safety concern; urgent action required.,blockage,5,follow_up_required,2025-11-29
+INSP-00588,FS-0136,2024-11-20,USR-0028,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2025-01-19
+INSP-00589,FS-0136,2024-05-02,USR-0020,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-06-01
+INSP-00590,FS-0136,2025-08-07,USR-0028,Major defect; repair required.,component_wear,4,completed,2025-10-06
+INSP-00591,FS-0136,2024-06-09,USR-0028,Minor wear; monitor.,surface_damage,2,completed,2024-12-06
+INSP-00592,FS-0136,2024-12-05,USR-0026,No visible defect; operating normally.,electrical_fault,1,completed,2025-03-05
+INSP-00593,SL-0137,2025-08-17,USR-0022,No visible defect; operating normally.,surface_damage,1,completed,2026-02-13
+INSP-00594,SL-0137,2024-04-22,USR-0019,Severe defect or safety concern; urgent action required.,corrosion,5,completed,2024-05-22
+INSP-00595,SL-0137,2024-01-07,USR-0023,Major defect; repair required.,no_defect,4,completed,2024-03-07
+INSP-00596,SL-0137,2024-10-29,USR-0024,Major defect; repair required.,surface_damage,4,completed,2025-01-27
+INSP-00597,WP-0138,2025-09-09,USR-0024,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-03-08
+INSP-00598,WP-0138,2024-03-27,USR-0019,Severe defect or safety concern; urgent action required.,surface_damage,5,completed,2024-09-23
+INSP-00599,WP-0138,2026-01-04,USR-0027,Minor wear; monitor.,component_wear,2,completed,2026-03-05
+INSP-00600,WP-0138,2026-02-05,USR-0024,Minor wear; monitor.,surface_damage,2,completed,2026-04-06
+INSP-00601,WP-0138,2024-08-12,USR-0030,Major defect; repair required.,corrosion,4,follow_up_required,2025-02-08
+INSP-00602,DR-0139,2025-10-04,USR-0029,Moderate deterioration; maintenance recommended.,no_defect,3,follow_up_required,2025-11-03
+INSP-00603,DR-0139,2025-07-28,USR-0028,No visible defect; operating normally.,surface_damage,1,completed,2025-09-26
+INSP-00604,DR-0139,2024-01-25,USR-0028,No visible defect; operating normally.,electrical_fault,1,completed,2024-03-25
+INSP-00605,DR-0139,2025-06-29,USR-0027,Severe defect or safety concern; urgent action required.,leakage,5,completed,2025-09-27
+INSP-00606,DR-0139,2026-06-17,USR-0028,Minor wear; monitor.,leakage,2,follow_up_required,2026-08-16
+INSP-00607,RD-0140,2024-08-20,USR-0028,Major defect; repair required.,no_defect,4,completed,2024-11-18
+INSP-00608,RD-0140,2025-12-31,USR-0024,Major defect; repair required.,leakage,4,completed,2026-03-01
+INSP-00609,RD-0140,2024-10-26,USR-0020,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2025-04-24
+INSP-00610,PT-0141,2026-05-26,USR-0028,Minor wear; monitor.,surface_damage,2,completed,2026-06-25
+INSP-00611,PT-0141,2026-06-02,USR-0021,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2026-11-29
+INSP-00612,PT-0141,2024-01-05,USR-0019,Moderate deterioration; maintenance recommended.,component_wear,3,follow_up_required,2024-03-05
+INSP-00613,CC-0142,2024-10-20,USR-0030,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-04-18
+INSP-00614,CC-0142,2026-03-10,USR-0022,Minor wear; monitor.,no_defect,2,completed,2026-06-08
+INSP-00615,CC-0142,2024-08-25,USR-0019,Minor wear; monitor.,component_wear,2,completed,2024-09-24
+INSP-00616,CC-0142,2024-01-10,USR-0029,No visible defect; operating normally.,electrical_fault,1,completed,2024-07-08
+INSP-00617,CC-0142,2024-11-28,USR-0025,Minor wear; monitor.,component_wear,2,completed,2025-02-26
+INSP-00618,PE-0143,2024-07-25,USR-0028,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2024-09-23
+INSP-00619,PE-0143,2024-08-15,USR-0027,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-11-13
+INSP-00620,PE-0143,2024-03-24,USR-0023,Minor wear; monitor.,surface_damage,2,completed,2024-09-20
+INSP-00621,PE-0143,2026-03-02,USR-0029,Major defect; repair required.,corrosion,4,completed,2026-08-29
+INSP-00622,PE-0143,2026-01-12,USR-0027,Minor wear; monitor.,leakage,2,completed,2026-02-11
+INSP-00623,PE-0143,2026-01-14,USR-0029,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-03-15
+INSP-00624,FS-0144,2024-07-01,USR-0023,Minor wear; monitor.,electrical_fault,2,completed,2024-07-31
+INSP-00625,FS-0144,2026-09-23,USR-0025,Major defect; repair required.,surface_damage,4,completed,2026-10-23
+INSP-00626,FS-0144,2025-12-16,USR-0026,Major defect; repair required.,corrosion,4,completed,2026-03-16
+INSP-00627,FS-0144,2025-11-06,USR-0028,No visible defect; operating normally.,surface_damage,1,completed,2026-01-05
+INSP-00628,FS-0144,2026-09-27,USR-0029,Moderate deterioration; maintenance recommended.,corrosion,3,completed,2026-10-27
+INSP-00629,SL-0145,2024-09-12,USR-0025,Moderate deterioration; maintenance recommended.,leakage,3,completed,2024-10-12
+INSP-00630,SL-0145,2026-07-22,USR-0027,Severe defect or safety concern; urgent action required.,blockage,5,completed,2026-10-20
+INSP-00631,SL-0145,2025-05-22,USR-0022,Minor wear; monitor.,leakage,2,follow_up_required,2025-06-21
+INSP-00632,SL-0145,2025-06-23,USR-0027,Minor wear; monitor.,corrosion,2,completed,2025-09-21
+INSP-00633,WP-0146,2026-04-14,USR-0023,Major defect; repair required.,surface_damage,4,completed,2026-10-11
+INSP-00634,WP-0146,2024-10-28,USR-0022,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2025-04-26
+INSP-00635,WP-0146,2024-05-10,USR-0019,Severe defect or safety concern; urgent action required.,leakage,5,completed,2024-08-08
+INSP-00636,WP-0146,2026-07-24,USR-0022,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2026-10-22
+INSP-00637,DR-0147,2024-12-16,USR-0019,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2025-02-14
+INSP-00638,DR-0147,2025-04-30,USR-0029,Minor wear; monitor.,component_wear,2,completed,2025-05-30
+INSP-00639,DR-0147,2025-12-09,USR-0024,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-02-07
+INSP-00640,DR-0147,2025-11-15,USR-0022,Moderate deterioration; maintenance recommended.,electrical_fault,3,completed,2026-02-13
+INSP-00641,DR-0147,2025-10-12,USR-0022,Minor wear; monitor.,no_defect,2,completed,2025-12-11
+INSP-00642,RD-0148,2026-04-08,USR-0029,Severe defect or safety concern; urgent action required.,component_wear,5,follow_up_required,2026-05-08
+INSP-00643,RD-0148,2026-09-14,USR-0024,Major defect; repair required.,surface_damage,4,completed,2027-03-13
+INSP-00644,PT-0149,2025-05-26,USR-0027,Moderate deterioration; maintenance recommended.,blockage,3,follow_up_required,2025-07-25
+INSP-00645,PT-0149,2026-03-22,USR-0025,No visible defect; operating normally.,leakage,1,completed,2026-06-20
+INSP-00646,PT-0149,2024-09-24,USR-0021,Major defect; repair required.,leakage,4,completed,2025-03-23
+INSP-00647,PT-0149,2025-03-03,USR-0019,Major defect; repair required.,component_wear,4,completed,2025-08-30
+INSP-00648,PT-0149,2026-05-17,USR-0028,Moderate deterioration; maintenance recommended.,no_defect,3,completed,2026-07-16
+INSP-00649,PT-0149,2025-06-19,USR-0026,Minor wear; monitor.,surface_damage,2,completed,2025-09-17
+INSP-00650,CC-0150,2024-02-22,USR-0025,Moderate deterioration; maintenance recommended.,component_wear,3,completed,2024-05-22
+INSP-00651,CC-0150,2024-09-10,USR-0021,Moderate deterioration; maintenance recommended.,surface_damage,3,completed,2024-11-09
+INSP-00652,CC-0150,2026-05-19,USR-0022,Major defect; repair required.,surface_damage,4,follow_up_required,2026-11-15
