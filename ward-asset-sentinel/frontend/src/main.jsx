@@ -40,13 +40,6 @@ const NAV = {
   ],
 };
 
-const ROLE_PRESETS = [
-  { key: "public", label: "Citizen", demoUser: "citizen", icon: "profile" },
-  { key: "employee", label: "Employee", demoUser: "officer", icon: "orders" },
-  { key: "admin", label: "Admin", demoUser: "admin", icon: "shield" },
-  { key: "technician", label: "Technician", demoUser: "electric", icon: "settings" },
-];
-
 function Brand({ badge }) {
   return (
     <div className="brand">
@@ -64,16 +57,13 @@ function Brand({ badge }) {
 
 function Login({ signedIn }) {
   const [register, setRegister] = useState(false);
-  const [roleChoice, setRoleChoice] = useState("public");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [infoTab, setInfoTab] = useState("home");
   const [busy, run] = useAction();
 
-  const pickRole = (r) => {
-    setRoleChoice(r.key);
-    setRegister(false);
-    setUsername(r.demoUser);
+  const toggleMode = () => {
+    setRegister(!register);
     setPassword("");
   };
 
@@ -148,45 +138,22 @@ function Login({ signedIn }) {
           )}
           {infoTab === "contact" && (
             <div className="panel info-panel">
-              <h2>Demo Access</h2>
+              <h2>Contact &amp; Account Access</h2>
               <p className="muted" style={{ marginTop: 8 }}>
-                Select any role on the right to pre-fill its demo username: Citizen (`citizen` / `citizen123`),
-                Officer (`officer` / `officer123`), Admin (`admin` / `admin123`), or Technician (`electric` / `tech12345`).
+                Municipal staff, technicians, and supervisors receive account credentials from their WardSense administrator.
+                Citizens may register directly using the account creation link on the sign-in panel.
               </p>
             </div>
           )}
         </div>
 
         <section className="login-card" aria-label="Sign in panel">
-          <div className="login-card-head">
-            <div>
-              <h2>{register ? "Create Citizen Account" : "Sign in to WardSense"}</h2>
-              <p className="muted">{register ? "Register to report and track ward issues." : "Select a workspace role or enter credentials"}</p>
-            </div>
-            <div className="mode-toggle" role="tablist" aria-label="Authentication mode">
-              <button type="button" role="tab" aria-selected={!register} className={!register ? "active" : ""} onClick={() => setRegister(false)}>Sign In</button>
-              <button type="button" role="tab" aria-selected={register} className={register ? "active" : ""} onClick={() => setRegister(true)}>Register</button>
-            </div>
+          <div style={{ marginBottom: 18 }}>
+            <h2>{register ? "Create Citizen Account" : "Welcome back to WardSense"}</h2>
+            <p className="muted" style={{ marginTop: 6 }}>
+              {register ? "Register to report and track ward issues." : "Sign in with your account credentials to access your workspace."}
+            </p>
           </div>
-
-          {!register && (
-            <div className="role-list role-grid">
-              {ROLE_PRESETS.map((r) => (
-                <button
-                  type="button"
-                  key={r.key}
-                  className={`role-option ${roleChoice === r.key ? "selected" : ""}`}
-                  onClick={() => pickRole(r)}
-                >
-                  <span className="role-icon"><Icon name={r.icon} size={16} /></span>
-                  <span className="role-meta">
-                    <span className="role-label">{r.label}</span>
-                    <small>{r.demoUser}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
 
           <Form
             className="stack login-form"
@@ -221,12 +188,12 @@ function Login({ signedIn }) {
               />
             </Field>
             <button className="primary login-submit" disabled={busy}>
-              {register ? "Create account →" : "Continue →"}
+              {register ? "Create account" : "Sign In"}
             </button>
           </Form>
 
           <p className="login-switch">
-            <button type="button" className="link" onClick={() => setRegister(!register)}>
+            <button type="button" className="link" onClick={toggleMode}>
               {register ? "I already have an account" : "New citizen? Create an account"}
             </button>
           </p>
