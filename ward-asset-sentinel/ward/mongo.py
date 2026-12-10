@@ -814,12 +814,13 @@ def create_client(
     *,
     uri: str | None = None,
     server_selection_timeout_ms: int | None = None,
-    client_factory: Callable[..., MongoClient] = MongoClient,
+    client_factory: Callable[..., MongoClient] | None = None,
 ) -> MongoClient:
     """Creates a timezone-aware PyMongo client without connecting on module import."""
     cfg = config or MongoConfig.from_env(uri=uri, server_selection_timeout_ms=server_selection_timeout_ms)
+    factory = client_factory or MongoClient
     try:
-        return client_factory(
+        return factory(
             cfg.uri,
             serverSelectionTimeoutMS=cfg.server_selection_timeout_ms,
             tz_aware=True,
@@ -997,7 +998,7 @@ class MongoManager:
         self,
         config: MongoConfig | None = None,
         *,
-        client_factory: Callable[..., MongoClient] = MongoClient,
+        client_factory: Callable[..., MongoClient] | None = None,
     ):
         self._config = config
         self._client_factory = client_factory

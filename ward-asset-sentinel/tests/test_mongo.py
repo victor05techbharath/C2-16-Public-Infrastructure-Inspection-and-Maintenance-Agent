@@ -150,8 +150,12 @@ class FakeClient:
 def test_import_does_not_connect_to_mongodb(monkeypatch):
     called = []
     monkeypatch.setattr("pymongo.MongoClient", lambda *a, **kw: called.append((a, kw)))
-    importlib.reload(mongo)
-    assert called == []
+    try:
+        importlib.reload(mongo)
+        assert called == []
+    finally:
+        monkeypatch.undo()
+        importlib.reload(mongo)
 
 
 def test_config_from_env_and_credential_redaction():
