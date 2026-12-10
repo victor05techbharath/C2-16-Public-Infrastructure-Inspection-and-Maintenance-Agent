@@ -47,12 +47,15 @@ const ROLE_PRESETS = [
   { key: "technician", label: "Technician", demoUser: "electric", icon: "settings" },
 ];
 
-function Brand() {
+function Brand({ badge }) {
   return (
     <div className="brand">
       <div className="brand-mark"><Icon name="logo" size={20} /></div>
       <div>
-        <div className="brand-name">WardSense</div>
+        <div className="brand-name-row">
+          <span className="brand-name">WardSense</span>
+          {badge && <span className="brand-badge">{badge}</span>}
+        </div>
         <div className="brand-tag">Smart Ward. Safer City.</div>
       </div>
     </div>
@@ -77,42 +80,57 @@ function Login({ signedIn }) {
   return (
     <div className="landing-wrap">
       <div className="landing-bg" />
+      <div className="landing-grid-overlay" aria-hidden="true" />
 
       <header className="landing-header">
-        <Brand />
-        <nav className="landing-nav">
+        <Brand badge="C2-16" />
+        <nav className="landing-nav" aria-label="Landing navigation">
           {[["home", "Home"], ["about", "About"], ["services", "Services"], ["contact", "Contact"]].map(([k, label]) => (
-            <button key={k} className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
+            <button key={k} type="button" className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
           ))}
         </nav>
       </header>
 
       <main className="landing-main">
-        <div>
-          <h1 className="hero-title">Risk-Based Inspection and Maintenance for Public Infrastructure</h1>
+        <div className="hero-column">
+          <div className="hero-eyebrow">
+            <span className="eyebrow-dot" aria-hidden="true" />
+            <span>Municipal Infrastructure Intelligence</span>
+          </div>
+
+          <h1 className="hero-title">
+            Risk-Based Inspection and Maintenance for <span className="hero-accent">Public Infrastructure</span>
+          </h1>
           <p className="hero-sub">Monitor · Assess · Maintain · Serve</p>
 
           {infoTab === "home" && (
-            <div className="hero-features">
-              <div className="feature-tile">
-                <div className="feature-icon"><Icon name="report" size={20} /></div>
-                <b>Report Issues</b>
-                <span className="muted">Geo-tagged citizen complaints with photos</span>
+            <>
+              <div className="hero-metrics" aria-label="Platform capabilities">
+                <div className="metric-chip"><b>8 Asset Classes</b><span>3 PoC Deep Flows</span></div>
+                <div className="metric-chip"><b>0–100 Risk Engine</b><span>Deterministic Rules</span></div>
+                <div className="metric-chip"><b>HITL Verified</b><span>Auditable Closures</span></div>
               </div>
-              <div className="feature-tile">
-                <div className="feature-icon"><Icon name="trend" size={20} /></div>
-                <b>Track Progress</b>
-                <span className="muted">Real-time work orders &amp; field verification</span>
+              <div className="hero-features">
+                <div className="feature-tile">
+                  <div className="feature-icon"><Icon name="report" size={20} /></div>
+                  <b>Report Issues</b>
+                  <span className="muted">Geo-tagged citizen complaints with photos</span>
+                </div>
+                <div className="feature-tile">
+                  <div className="feature-icon cyan"><Icon name="trend" size={20} /></div>
+                  <b>Track Progress</b>
+                  <span className="muted">Real-time work orders &amp; field verification</span>
+                </div>
+                <div className="feature-tile">
+                  <div className="feature-icon"><Icon name="shield" size={20} /></div>
+                  <b>Ensure Safety</b>
+                  <span className="muted">Rule-enforced AI risk scoring &amp; dispatch</span>
+                </div>
               </div>
-              <div className="feature-tile">
-                <div className="feature-icon"><Icon name="shield" size={20} /></div>
-                <b>Ensure Safety</b>
-                <span className="muted">Rule-enforced AI risk scoring &amp; dispatch</span>
-              </div>
-            </div>
+            </>
           )}
           {infoTab === "about" && (
-            <div className="panel">
+            <div className="panel info-panel">
               <h2>About WardSense</h2>
               <p className="muted" style={{ marginTop: 8 }}>
                 WardSense prioritizes municipal assets using a transparent 100-point risk model, recurring-failure detection,
@@ -121,7 +139,7 @@ function Login({ signedIn }) {
             </div>
           )}
           {infoTab === "services" && (
-            <div className="panel">
+            <div className="panel info-panel">
               <h2>Monitored Infrastructure</h2>
               <p className="muted" style={{ marginTop: 8 }}>
                 Streetlights, Water Pumps, Storm Drains, Road Segments, Public Toilets, CCTV Cameras, Park Equipment, and Fire Extinguishers.
@@ -129,7 +147,7 @@ function Login({ signedIn }) {
             </div>
           )}
           {infoTab === "contact" && (
-            <div className="panel">
+            <div className="panel info-panel">
               <h2>Demo Access</h2>
               <p className="muted" style={{ marginTop: 8 }}>
                 Select any role on the right to pre-fill its demo username: Citizen (`citizen` / `citizen123`),
@@ -139,12 +157,20 @@ function Login({ signedIn }) {
           )}
         </div>
 
-        <section className="login-card">
-          <h2>{register ? "Create Citizen Account" : "Login to WardSense"}</h2>
-          <p className="muted">{register ? "Register to report and track ward issues." : "Choose your role to continue"}</p>
+        <section className="login-card" aria-label="Sign in panel">
+          <div className="login-card-head">
+            <div>
+              <h2>{register ? "Create Citizen Account" : "Sign in to WardSense"}</h2>
+              <p className="muted">{register ? "Register to report and track ward issues." : "Select a workspace role or enter credentials"}</p>
+            </div>
+            <div className="mode-toggle" role="tablist" aria-label="Authentication mode">
+              <button type="button" role="tab" aria-selected={!register} className={!register ? "active" : ""} onClick={() => setRegister(false)}>Sign In</button>
+              <button type="button" role="tab" aria-selected={register} className={register ? "active" : ""} onClick={() => setRegister(true)}>Register</button>
+            </div>
+          </div>
 
           {!register && (
-            <div className="role-list">
+            <div className="role-list role-grid">
               {ROLE_PRESETS.map((r) => (
                 <button
                   type="button"
@@ -152,15 +178,18 @@ function Login({ signedIn }) {
                   className={`role-option ${roleChoice === r.key ? "selected" : ""}`}
                   onClick={() => pickRole(r)}
                 >
-                  <Icon name={r.icon} size={17} />
-                  <span>{r.label}</span>
-                  <small>{r.demoUser}</small>
+                  <span className="role-icon"><Icon name={r.icon} size={16} /></span>
+                  <span className="role-meta">
+                    <span className="role-label">{r.label}</span>
+                    <small>{r.demoUser}</small>
+                  </span>
                 </button>
               ))}
             </div>
           )}
 
           <Form
+            className="stack login-form"
             onSubmit={(d) =>
               run(register ? "register" : "login", values(d), "Signed in.", (r) => signedIn(r.user))
             }
@@ -191,13 +220,13 @@ function Login({ signedIn }) {
                 placeholder="Enter password"
               />
             </Field>
-            <button className="primary" disabled={busy}>
+            <button className="primary login-submit" disabled={busy}>
               {register ? "Create account →" : "Continue →"}
             </button>
           </Form>
 
-          <p style={{ marginTop: 12, textAlign: "center" }}>
-            <button className="link" onClick={() => setRegister(!register)}>
+          <p className="login-switch">
+            <button type="button" className="link" onClick={() => setRegister(!register)}>
               {register ? "I already have an account" : "New citizen? Create an account"}
             </button>
           </p>
