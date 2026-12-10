@@ -33,10 +33,11 @@ ASSETS = [
 def seed(con):
     if con.execute("SELECT COUNT(*) FROM assets").fetchone()[0]:
         return False
-    con.executemany("INSERT INTO teams VALUES(?,?,?)", TEAMS)
+    con.executemany("INSERT OR IGNORE INTO teams VALUES(?,?,?)", TEAMS)
     for username, password, name, role, team in USERS:
-        con.execute("INSERT INTO users(username,name,password_hash,role,team) VALUES(?,?,?,?,?)",
-                    (username, name, generate_password_hash(password), role, team))
+        if not con.execute("SELECT 1 FROM users WHERE LOWER(username)=?", (username.lower(),)).fetchone():
+            con.execute("INSERT INTO users(username,name,password_hash,role,team) VALUES(?,?,?,?,?)",
+                        (username, name, generate_password_hash(password), role, team))
     citizen = con.execute("SELECT id FROM users WHERE username='citizen'").fetchone()[0]
     ago = lambda days: service.today() - timedelta(days=days)
     for i, kind, name, place, x, y, age, crit, exposed, cond, inspected, failures, complaints in ASSETS:

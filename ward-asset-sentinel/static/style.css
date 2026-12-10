@@ -651,6 +651,47 @@ tr:hover td { background: rgba(37, 99, 235, 0.05); }
   box-shadow: none;
 }
 
+/* ---------- Auth & Admin User Controls ---------- */
+.pw-wrap { position: relative; display: flex; align-items: center; }
+.pw-wrap input { width: 100%; padding-right: 40px; }
+.pw-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted);
+}
+.pw-toggle:hover:not(:disabled) { background: rgba(59, 130, 246, 0.16); color: #fff; }
+.auth-badge {
+  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+  background: rgba(37, 99, 235, 0.18); border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #60a5fa; display: grid; place-items: center;
+}
+.auth-alert {
+  margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+}
+.auth-alert.error {
+  background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.45); color: #fca5a5;
+}
+.auth-alert.success {
+  background: rgba(34, 197, 94, 0.14); border: 1px solid rgba(34, 197, 94, 0.45); color: #86efac;
+}
+.auth-divider {
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
+  text-align: center; font-size: 13px;
+}
+.cred-banner {
+  border-color: rgba(34, 197, 94, 0.42);
+  background: linear-gradient(135deg, rgba(20, 83, 45, 0.35), rgba(15, 27, 54, 0.92));
+}
+.temp-pw {
+  background: rgba(8, 16, 36, 0.9); border: 1px solid rgba(96, 165, 250, 0.35);
+  padding: 2px 8px; border-radius: 6px; font-weight: 700; color: #93c5fd;
+}
+.search-wrap {
+  position: relative; display: inline-flex; align-items: center; color: var(--muted);
+}
+.search-wrap svg { position: absolute; left: 10px; pointer-events: none; }
+.search-wrap input { padding-left: 30px; min-width: 210px; }
+
 /* ---------- Modal ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 40;

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { api, useData } from "./api";
-import { Field, Form, GoogleMapWidget, Icon, KpiCard, Loading, Photo, Pill, useAction, values } from "./common";
+import { Field, Form, GoogleMapWidget, Icon, KpiCard, Loading, Photo, Pill, Toast, useAction, values } from "./common";
 
 function TrendChart({ trend = [] }) {
   const w = 460;
@@ -149,44 +149,288 @@ export function Orders() {
 }
 
 export function Users() {
+  const toast = React.useContext(Toast);
   const state = useData("users");
   const overview = useData("overview");
   const [role, setRole] = useState("employee");
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [issuedCreds, setIssuedCreds] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [editRole, setEditRole] = useState("employee");
   const [busy, run] = useAction();
+
+  const teams = overview.data?.teams ?? [];
+
+  const copyCreds = (creds) => {
+    const txt = `Username: ${creds.user.username}\nEmail: ${creds.user.email || "—"}\nTemporary Password: ${creds.temporary_password}`;
+    navigator.clipboard?.writeText(txt).then(() => toast("Credentials copied to clipboard.")).catch(() => toast("Copy manually from the card."));
+  };
+
+  const roleLabel = (r) => (r === "public" ? "Customer" : r.charAt(0).toUpperCase() + r.slice(1));
+
   return (
-    <div className="split">
-      <Loading state={state}>{(list) => (
-        <div className="panel scroll">
-          <h2>Registered Users</h2>
-          <table style={{ marginTop: 10 }}>
-            <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Team</th></tr></thead>
-            <tbody>{list.map((u) => (
-              <tr key={u.id}>
-                <td><b>{u.username}</b></td><td>{u.name}</td><td><Pill tone="Info">{u.role}</Pill></td><td>{u.team || "—"}</td>
-              </tr>
-            ))}</tbody>
-          </table>
+    <div className="stack">
+      <div className="row between">
+        <div>
+          <h1>User &amp; Staff Management</h1>
+          <p className="muted">Create Employee and Technician accounts, manage status, and issue temporary password resets.</p>
         </div>
-      )}</Loading>
-      <div className="panel">
-        <h2>Add a user</h2>
-        <Form onSubmit={(d, form) => run("users", values(d), "User added.", () => { form.reset(); setRole("employee"); state.reload(); })}>
-          <Field label="Name"><input name="name" required /></Field>
-          <Field label="Username"><input name="username" required /></Field>
-          <Field label="Password (8 or more characters)"><input name="password" type="password" minLength="8" required /></Field>
-          <Field label="Role">
-            <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-              {["employee", "technician", "admin", "public"].map((r) => <option key={r}>{r}</option>)}
-            </select>
-          </Field>
-          {role === "technician" && (
-            <Field label="Team">
-              <select name="team">{overview.data?.teams.map((t) => <option key={t.name}>{t.name}</option>)}</select>
-            </Field>
-          )}
-          <button className="primary" disabled={busy}>Add user</button>
-        </Form>
       </div>
+
+      {issuedCreds && (
+        <div className="panel cred-banner">
+          <div className="row between" style={{ alignItems: "flex-start" }}>
+            <div className="stack" style={{ gap: 6 }}>
+              <b>Temporary Credentials Ready — {issuedCreds.user.name} ({roleLabel(issuedCreds.user.role)})</b>
+              <p className="muted">Share these credentials securely. This temporary password is shown once and must be changed on first login.</p>
+              <div className="row" style={{ gap: 16, marginTop: 4 }}>
+                <span><span className="muted">Username:</span> <code>{issuedCreds.user.username}</code></span>
+                {issuedCreds.user.email && <span><span className="muted">Email:</span> <code>{issuedCreds.user.email}</code></span>}
+                <span><span className="muted">Temporary Password:</span> <code className="temp-pw">{issuedCreds.temporary_password}</code></span>
+              </div>
+            </div>
+            <div className="row">
+              <button type="button" className="btn-sm primary" onClick={() => copyCreds(issuedCreds)}>
+                <Icon name="copy" size={14} /> Copy
+              </button>
+              <button type="button" className="btn-sm" onClick={() => setIssuedCreds(null)}>Dismiss</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="split">
+        <Loading state={state}>{(list) => {
+          const q = search.trim().toLowerCase();
+          const filtered = list.filter((u) => {
+            if (roleFilter !== "all" && u.role !== roleFilter) return false;
+            if (statusFilter === "active" && !u.is_active) return false;
+            if (statusFilter === "inactive" && u.is_active) return false;
+            if (!q) return true;
+            return (
+              u.name.toLowerCase().includes(q) ||
+              u.username.toLowerCase().includes(q) ||
+              (u.email || "").toLowerCase().includes(q) ||
+              (u.phone || "").toLowerCase().includes(q)
+            );
+          });
+
+          return (
+            <div className="panel scroll">
+              <div className="row between" style={{ marginBottom: 12 }}>
+                <h2>Registered Accounts ({filtered.length})</h2>
+                <div className="row" style={{ gap: 8 }}>
+                  <div className="search-wrap">
+                    <Icon name="search" size={14} />
+                    <input
+                      aria-label="Search users"
+                      placeholder="Search name, email, phone..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </div>
+                  <select aria-label="Filter by role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+                    <option value="all">All Roles</option>
+                    <option value="public">Customer</option>
+                    <option value="employee">Employee</option>
+                    <option value="technician">Technician</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+                    <option value="all">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+              </div>
+
+              <table>
+                <thead>
+                  <tr><th>User</th><th>Contact</th><th>Role</th><th>Team</th><th>Status</th><th>Actions</th></tr>
+                </thead>
+                <tbody>
+                  {filtered.map((u) => (
+                    <tr key={u.id} style={!u.is_active ? { opacity: 0.6 } : undefined}>
+                      <td>
+                        <b>{u.name}</b><br />
+                        <span className="muted" style={{ fontSize: 12 }}>@{u.username}</span>
+                      </td>
+                      <td>
+                        <span>{u.email || "—"}</span><br />
+                        <span className="muted" style={{ fontSize: 12 }}>{u.phone || "—"}</span>
+                      </td>
+                      <td><Pill tone="Info">{roleLabel(u.role)}</Pill></td>
+                      <td>{u.team || "—"}</td>
+                      <td>
+                        <div className="row" style={{ gap: 6 }}>
+                          <Pill tone={u.is_active ? "Low" : "Critical"}>{u.is_active ? "Active" : "Inactive"}</Pill>
+                          {u.must_change_password && <Pill tone="Pending">Temp PW</Pill>}
+                        </div>
+                      </td>
+                      <td>
+                        <div className="row" style={{ gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            onClick={() => {
+                              setEditing(u);
+                              setEditRole(u.role);
+                            }}
+                          >
+                            <Icon name="edit" size={13} /> Edit
+                          </button>
+                          {u.role !== "admin" && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  run(
+                                    `users/${u.id}`,
+                                    { is_active: !u.is_active },
+                                    u.is_active ? "Account deactivated." : "Account activated.",
+                                    () => state.reload(),
+                                    "PATCH",
+                                  )
+                                }
+                              >
+                                {u.is_active ? "Deactivate" : "Activate"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-sm"
+                                disabled={busy}
+                                onClick={() =>
+                                  run(
+                                    `users/${u.id}/reset-password`,
+                                    {},
+                                    "Temporary password generated.",
+                                    (res) => {
+                                      setIssuedCreds(res);
+                                      state.reload();
+                                    },
+                                  )
+                                }
+                              >
+                                Reset PW
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filtered.length === 0 && (
+                    <tr><td colSpan="6" className="muted">No matching accounts found.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          );
+        }}</Loading>
+
+        <div className="panel">
+          <h2>Create Staff Account</h2>
+          <p className="muted" style={{ marginBottom: 12 }}>
+            Employee and Technician accounts receive a generated temporary password that must be changed on first sign-in.
+          </p>
+          <Form
+            onSubmit={(d, form) =>
+              run(
+                "users",
+                values(d),
+                "Staff account created with temporary credentials.",
+                (res) => {
+                  setIssuedCreds(res);
+                  form.reset();
+                  setRole("employee");
+                  state.reload();
+                },
+              )
+            }
+          >
+            <Field label="Full Name"><input name="name" required placeholder="e.g. Rajesh Kumar" /></Field>
+            <Field label="Email Address"><input name="email" type="email" required placeholder="staff@ward.gov.in" /></Field>
+            <Field label="Phone Number"><input name="phone" type="tel" required placeholder="+91 98765 43210" /></Field>
+            <Field label="Role">
+              <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
+                <option value="employee">Employee (Ward Officer)</option>
+                <option value="technician">Technician (Field Crew)</option>
+              </select>
+            </Field>
+            {role === "technician" && (
+              <Field label="Assigned Team">
+                <select name="team" required>
+                  {teams.map((t) => <option key={t.name} value={t.name}>{t.name} ({t.skill})</option>)}
+                </select>
+              </Field>
+            )}
+            <button className="primary" disabled={busy}>Create Staff Account →</button>
+          </Form>
+        </div>
+      </div>
+
+      {editing && (
+        <div className="modal-backdrop" onClick={() => setEditing(null)}>
+          <div className="panel modal-card stack" onClick={(e) => e.stopPropagation()}>
+            <div className="row between">
+              <h2>Edit Account · @{editing.username}</h2>
+              <button type="button" className="btn-sm" onClick={() => setEditing(null)}>Close</button>
+            </div>
+            <Form
+              onSubmit={(d) => {
+                const payload = {
+                  name: d.get("name"),
+                  email: d.get("email"),
+                  phone: d.get("phone"),
+                  is_active: d.has("is_active"),
+                };
+                if (editing.role !== "admin") {
+                  payload.role = d.get("role");
+                  if (d.get("role") === "technician") payload.team = d.get("team");
+                }
+                run(`users/${editing.id}`, payload, "Account updated.", () => {
+                  setEditing(null);
+                  state.reload();
+                }, "PATCH");
+              }}
+            >
+              <Field label="Full Name"><input name="name" required defaultValue={editing.name} /></Field>
+              <Field label="Email Address"><input name="email" type="email" defaultValue={editing.email || ""} placeholder="Optional for legacy demo accounts" /></Field>
+              <Field label="Phone Number"><input name="phone" type="tel" defaultValue={editing.phone || ""} placeholder="Optional for legacy demo accounts" /></Field>
+              {editing.role !== "admin" && (
+                <Field label="Role">
+                  <select name="role" value={editRole} onChange={(e) => setEditRole(e.target.value)}>
+                    <option value="employee">Employee</option>
+                    <option value="technician">Technician</option>
+                    <option value="public">Customer</option>
+                  </select>
+                </Field>
+              )}
+              {editing.role !== "admin" && editRole === "technician" && (
+                <Field label="Assigned Team">
+                  <select name="team" defaultValue={editing.team || teams[0]?.name}>
+                    {teams.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                  </select>
+                </Field>
+              )}
+              {editing.role !== "admin" && (
+                <label className="row" style={{ gap: 8 }}>
+                  <input type="checkbox" name="is_active" defaultChecked={editing.is_active} />
+                  <span>Account Active</span>
+                </label>
+              )}
+              <div className="row">
+                <button className="primary" disabled={busy}>Save Changes</button>
+                <button type="button" onClick={() => setEditing(null)}>Cancel</button>
+              </div>
+            </Form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
