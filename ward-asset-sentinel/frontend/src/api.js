@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 
-export async function api(path, body) {
+export async function api(path, body, method) {
   const options = { headers: { "X-Ward": "1" } };
   if (body !== undefined) {
-    options.method = "POST";
+    options.method = method || "POST";
     if (body instanceof FormData) options.body = body;
     else {
       options.headers["Content-Type"] = "application/json";
       options.body = JSON.stringify(body);
     }
+  } else if (method) {
+    options.method = method;
   }
   const res = await fetch("/api/" + path, options).catch(() => {
     throw new Error("Cannot reach the server.");

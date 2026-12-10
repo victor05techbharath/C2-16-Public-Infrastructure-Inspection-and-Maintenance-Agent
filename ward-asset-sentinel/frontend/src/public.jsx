@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useData } from "./api";
-import { Field, Form, GoogleMapWidget, Icon, KpiCard, Loading, Photo, Pill, useAction } from "./common";
+import { Field, Form, GoogleMapWidget, Icon, KpiCard, Loading, PasswordInput, Photo, Pill, useAction } from "./common";
 
 function statusTone(status) {
   if (status === "Resolved") return "Resolved";
@@ -206,14 +206,49 @@ export function Complaints() {
 }
 
 export function Profile({ user }) {
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [busy, run] = useAction();
+
   return (
-    <div className="panel narrow">
-      <h2>Account Profile</h2>
-      <div className="stack" style={{ marginTop: 14 }}>
-        <div className="row between"><span className="muted">Name</span><b>{user.name}</b></div>
-        <div className="row between"><span className="muted">Username</span><b>{user.username}</b></div>
-        <div className="row between"><span className="muted">Role</span><Pill tone="Info">{user.role}</Pill></div>
-        {user.team && <div className="row between"><span className="muted">Assigned Team</span><b>{user.team}</b></div>}
+    <div className="stack narrow">
+      <div className="panel">
+        <h2>Account Profile</h2>
+        <div className="stack" style={{ marginTop: 14 }}>
+          <div className="row between"><span className="muted">Name</span><b>{user.name}</b></div>
+          <div className="row between"><span className="muted">Username</span><b>{user.username}</b></div>
+          {user.email && <div className="row between"><span className="muted">Email</span><b>{user.email}</b></div>}
+          {user.phone && <div className="row between"><span className="muted">Phone</span><b>{user.phone}</b></div>}
+          <div className="row between"><span className="muted">Role</span><Pill tone="Info">{user.role === "public" ? "customer" : user.role}</Pill></div>
+          {user.team && <div className="row between"><span className="muted">Assigned Team</span><b>{user.team}</b></div>}
+        </div>
+      </div>
+
+      <div className="panel">
+        <h2>Change Password</h2>
+        <form
+          className="stack"
+          style={{ marginTop: 12 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(
+              "change-password",
+              { current_password: currentPassword, new_password: newPassword, confirm_password: confirmPassword },
+              "Password updated.",
+              () => {
+                setCurrentPassword("");
+                setNewPassword("");
+                setConfirmPassword("");
+              },
+            );
+          }}
+        >
+          <PasswordInput label="Current Password" name="current_password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+          <PasswordInput label="New Password" name="new_password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" placeholder="At least 8 chars with letters & numbers" />
+          <PasswordInput label="Confirm New Password" name="confirm_password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+          <button type="submit" className="primary" disabled={busy}>{busy ? "Updating…" : "Update Password"}</button>
+        </form>
       </div>
     </div>
   );
