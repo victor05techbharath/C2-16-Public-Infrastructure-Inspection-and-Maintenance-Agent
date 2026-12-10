@@ -14,6 +14,7 @@ H = {"X-Ward": "1"}
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     app = create_app(tmp_path, ai_in_background=False)
     con = db.connect(app.config["DB"])
     seed(con)

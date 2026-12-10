@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useData } from "./api";
 import { AssistantPanel, Field, Form, Icon, Toast, useAction, values } from "./common";
-import { CitizenDashboard, Complaints, Profile, Report } from "./public";
+import { CitizenDashboard, ComplaintMapView, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
 import { AdminAnalytics, AgentLog, Orders, Settings, Users } from "./admin";
 
@@ -10,12 +10,14 @@ const NAV = {
   public: [
     ["dashboard", "Dashboard", "dashboard"],
     ["track", "My Complaints", "complaints"],
+    ["complaint_map", "Complaint Map", "pin"],
     ["report", "Report Issue", "report"],
     ["profile", "Profile", "profile"],
   ],
   employee: [
     ["dashboard", "Dashboard", "dashboard"],
     ["track", "Complaints", "complaints"],
+    ["complaint_map", "Complaint Map", "pin"],
     ["assets", "Assets", "assets"],
     ["map", "Risk Map", "map"],
     ["verify", "Verify Work", "orders"],
@@ -31,6 +33,7 @@ const NAV = {
     ["dashboard", "Dashboard", "dashboard"],
     ["users", "Users", "users"],
     ["assets", "Assets", "assets"],
+    ["complaint_map", "Complaint Map", "pin"],
     ["orders", "Work Orders", "orders"],
     ["verify", "Verify Work", "check"],
     ["schedule", "Schedule", "clock"],
@@ -244,6 +247,7 @@ function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState(null);
   const [selected, select] = useState(null);
+  const [selectedComplaintId, selectComplaint] = useState(null);
   const [chatOpen, setChatOpen] = useState(true);
   const [message, setMessage] = useState("");
   const timer = useRef();
@@ -273,6 +277,10 @@ function App() {
     select(id);
     setTab("assets");
   };
+  const openComplaintOnMap = (id) => {
+    selectComplaint(id);
+    setTab("complaint_map");
+  };
 
   const views = user && {
     dashboard:
@@ -284,7 +292,15 @@ function App() {
         <OfficerDashboard mapsKey={me.maps_key} go={setTab} openAsset={openAsset} />
       ),
     report: <Report go={setTab} mapsKey={me.maps_key} openChat={() => setChatOpen(true)} />,
-    track: <Complaints mapsKey={me.maps_key} />,
+    track: <Complaints mapsKey={me.maps_key} go={setTab} openOnMap={openComplaintOnMap} />,
+    complaint_map: (
+      <ComplaintMapView
+        mapsKey={me.maps_key}
+        go={setTab}
+        selectedComplaintId={selectedComplaintId}
+        selectComplaint={selectComplaint}
+      />
+    ),
     profile: <Profile user={user} />,
     jobs: <Jobs user={user} />,
     verify: <Verify ai={me.ai} />,

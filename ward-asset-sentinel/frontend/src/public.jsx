@@ -184,117 +184,371 @@ function hasValidCoords(c) {
   return c.lat != null && c.lng != null && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng));
 }
 
-export function Complaints({ mapsKey }) {
+function inferAssetType(assetId = "") {
+  const prefix = String(assetId).split("-")[0].toUpperCase();
+  const map = {
+    SL: "Streetlight",
+    WP: "Water pump",
+    DR: "Drain",
+    RD: "Road segment",
+    PT: "Public toilet",
+    CC: "CCTV camera",
+    PK: "Park equipment",
+    FX: "Fire extinguisher",
+  };
+  return map[prefix] || "Infrastructure asset";
+}
+
+function complaintMarkerStyle(c) {
+  let markerColor = "#f59e0b"; // Received / pending
+  if (c.status === "Resolved") markerColor = "#22c55e";
+  else if (c.status === "Work done, being checked") markerColor = "#8b5cf6";
+  else if (c.status === "Team assigned") markerColor = "#3b82f6";
+  const isUrgent = c.ai_urgency === "high" && c.status !== "Resolved";
+  return {
+    markerColor,
+    markerRingColor: isUrgent ? "#ef4444" : undefined,
+    isUrgent,
+  };
+}
+
+function ComplaintModeBar({ mode, go }) {
+  if (!go) return null;
+  return (
+    <div className="tabs" role="tablist" aria-label="Complaint view mode">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "list"}
+        className={`tab-btn ${mode === "list" ? "active" : ""}`}
+        onClick={() => go("track")}
+      >
+        Complaint List
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "map"}
+        className={`tab-btn ${mode === "map" ? "active" : ""}`}
+        onClick={() => go("complaint_map")}
+      >
+        Complaint Map
+      </button>
+    </div>
+  );
+}
+
+export function Complaints({ mapsKey, go, openOnMap }) {
   const state = useData("complaints");
   const [openLocId, setOpenLocId] = useState(null);
 
   return (
-    <Loading state={state} empty="No complaints yet.">{(list) => (
-      <div className="cards">{list.map((c) => {
-        const hasGps = hasValidCoords(c);
-        const lat = hasGps ? Number(c.lat) : null;
-        const lng = hasGps ? Number(c.lng) : null;
-        const isOpen = openLocId === c.id;
+    <div className="stack">
+      <div className="row between">
+        <div>
+          <h1>Complaints</h1>
+          <p className="muted">Track reported issues and view captured GPS locations.</p>
+        </div>
+        <ComplaintModeBar mode="list" go={go} />
+      </div>
+
+      <Loading state={state} empty="No complaints yet.">{(list) => (
+        <div className="cards">{list.map((c) => {
+          const hasGps = hasValidCoords(c);
+          const lat = hasGps ? Number(c.lat) : null;
+          const lng = hasGps ? Number(c.lng) : null;
+          const isOpen = openLocId === c.id;
+
+          return (
+            <article className="panel" key={c.id}>
+              <div className="row between">
+                <b>C-{c.id} · {c.asset_name}</b>
+                <div className="row" style={{ gap: 8 }}>
+                  {hasGps && openOnMap && (
+                    <button type="button" className="btn-sm" onClick={() => openOnMap(c.id)}>
+                      <Icon name="map" size={14} /> Open on Complaint Map
+                    </button>
+                  )}
+                  {hasGps && (
+                    <button
+                      type="button"
+                      className={isOpen ? "btn-sm primary" : "btn-sm"}
+                      onClick={() => setOpenLocId(isOpen ? null : c.id)}
+                    >
+                      <Icon name="pin" size={14} /> {isOpen ? "Close Location" : "View Location"}
+                    </button>
+                  )}
+                  <Pill tone={statusTone(c.status)}>{c.status}</Pill>
+                </div>
+              </div>
+              <p style={{ marginTop: 6 }}>{c.text}</p>
+              <p className="muted">
+                {c.place} · {c.created_on}
+                {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
+              </p>
+              {!hasGps && (
+                <p className="muted" style={{ marginTop: 6 }}>
+                  GPS location was not captured for this complaint.
+                </p>
+              )}
+
+              {hasGps && isOpen && (
+                <div className="location-preview stack">
+                  <div className="row between">
+                    <div>
+                      <b>C-{c.id} · {c.asset_name}</b>
+                      <div className="muted" style={{ marginTop: 2 }}>
+                        {c.text} · Reported at {c.place}
+                      </div>
+                    </div>
+                    <button type="button" className="btn-sm" onClick={() => setOpenLocId(null)}>
+                      Close
+                    </button>
+                  </div>
+
+                  <div className="row between">
+                    <span className="muted">
+                      Captured Coordinates: <b>{lat.toFixed(6)}, {lng.toFixed(6)}</b>
+                    </span>
+                  </div>
+
+                  <GoogleMapWidget
+                    mapsKey={mapsKey}
+                    height={250}
+                    requireLiveMap
+                    selectedId={`C-${c.id}`}
+                    points={[
+                      {
+                        id: `C-${c.id}`,
+                        name: `C-${c.id} · ${c.asset_name}`,
+                        place: `${c.place} (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
+                        statusLabel: c.status,
+                        markerLabel: String(c.id),
+                        ...complaintMarkerStyle(c),
+                        lat,
+                        lng,
+                      },
+                    ]}
+                  />
+
+                  <div className="row location-actions">
+                    <a
+                      className="btn-link primary"
+                      href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Show on Google Maps ↗
+                    </a>
+                    <a
+                      className="btn-link"
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Get Directions ↗
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              <Photo name={c.photo} label={`Photo for complaint ${c.id}`} />
+            </article>
+          );
+        })}</div>
+      )}</Loading>
+    </div>
+  );
+}
+
+export function ComplaintMapView({ mapsKey, go, selectedComplaintId, selectComplaint }) {
+  // Poll every 20 seconds while Complaint Map is open + instant reload via ward-refresh event
+  const state = useData("complaints", 20000);
+  const [filter, setFilter] = useState("all");
+  const [localPicked, setLocalPicked] = useState(selectedComplaintId ?? null);
+
+  const pickedId = selectedComplaintId ?? localPicked;
+  const pick = (id) => {
+    setLocalPicked(id);
+    selectComplaint?.(id);
+  };
+
+  return (
+    <div className="stack">
+      <div className="row between">
+        <div>
+          <h1>Complaint Map</h1>
+          <p className="muted">Interactive geographical view of registered complaints (auto-refreshes every 20s).</p>
+        </div>
+        <ComplaintModeBar mode="map" go={go} />
+      </div>
+
+      <Loading state={state} empty="No complaints recorded yet.">{(list) => {
+        const gpsList = list.filter(hasValidCoords);
+        const noGpsCount = list.length - gpsList.length;
+        const visibleList = list.filter((c) => {
+          if (filter === "gps") return hasValidCoords(c);
+          if (filter === "nogps") return !hasValidCoords(c);
+          if (filter === "urgent") return c.ai_urgency === "high";
+          return true;
+        });
+
+        const selected = list.find((c) => c.id === pickedId) || gpsList[0] || list[0] || null;
+        const selectedHasGps = selected && hasValidCoords(selected);
+
+        const points = gpsList.map((c) => ({
+          id: `C-${c.id}`,
+          complaintId: c.id,
+          name: `C-${c.id} · ${c.asset_name}`,
+          place: c.place,
+          statusLabel: c.status,
+          markerLabel: String(c.id),
+          ...complaintMarkerStyle(c),
+          lat: Number(c.lat),
+          lng: Number(c.lng),
+        }));
 
         return (
-          <article className="panel" key={c.id}>
+          <div className="stack">
             <div className="row between">
-              <b>C-{c.id} · {c.asset_name}</b>
-              <div className="row" style={{ gap: 8 }}>
-                {hasGps && (
-                  <button
-                    type="button"
-                    className={isOpen ? "btn-sm primary" : "btn-sm"}
-                    onClick={() => setOpenLocId(isOpen ? null : c.id)}
-                  >
-                    <Icon name="pin" size={14} /> {isOpen ? "Close Location" : "View Location"}
-                  </button>
-                )}
-                <Pill tone={statusTone(c.status)}>{c.status}</Pill>
+              <div className="tabs" style={{ marginBottom: 0 }}>
+                <button type="button" className={`tab-btn ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>All ({list.length})</button>
+                <button type="button" className={`tab-btn ${filter === "gps" ? "active" : ""}`} onClick={() => setFilter("gps")}>With GPS ({gpsList.length})</button>
+                <button type="button" className={`tab-btn ${filter === "nogps" ? "active" : ""}`} onClick={() => setFilter("nogps")}>No GPS ({noGpsCount})</button>
+                <button type="button" className={`tab-btn ${filter === "urgent" ? "active" : ""}`} onClick={() => setFilter("urgent")}>High Urgency</button>
               </div>
+              <button type="button" className="btn-sm" onClick={state.reload}>Refresh Now</button>
             </div>
-            <p style={{ marginTop: 6 }}>{c.text}</p>
-            <p className="muted">
-              {c.place} · {c.created_on}
-              {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
-            </p>
-            {!hasGps && (
-              <p className="muted" style={{ marginTop: 6 }}>
-                GPS location was not captured for this complaint.
-              </p>
-            )}
 
-            {hasGps && isOpen && (
-              <div className="location-preview stack">
-                <div className="row between">
-                  <div>
-                    <b>C-{c.id} · {c.asset_name}</b>
-                    <div className="muted" style={{ marginTop: 2 }}>
-                      {c.text} · Reported at {c.place}
+            <div className="complaint-map-layout">
+              <div className="panel complaint-list-pane">
+                <div className="row between" style={{ marginBottom: 10 }}>
+                  <h2>Complaints ({visibleList.length})</h2>
+                  <span className="muted" style={{ fontSize: 12 }}>Select to focus</span>
+                </div>
+                <div className="complaint-scroll">
+                  {visibleList.length === 0 ? (
+                    <p className="muted">No complaints match this filter.</p>
+                  ) : visibleList.map((c) => {
+                    const hasGps = hasValidCoords(c);
+                    const isSelected = selected?.id === c.id;
+                    return (
+                      <button
+                        type="button"
+                        key={c.id}
+                        className="complaint-list-item"
+                        aria-current={isSelected ? "true" : undefined}
+                        onClick={() => pick(c.id)}
+                      >
+                        <div className="row between" style={{ width: "100%" }}>
+                          <b>C-{c.id} · {c.asset_name}</b>
+                          <Pill tone={statusTone(c.status)}>{c.status}</Pill>
+                        </div>
+                        <div className="muted" style={{ fontSize: 12, textAlign: "left" }}>{c.text}</div>
+                        <div className="row between" style={{ width: "100%", fontSize: 11.5 }}>
+                          <span className="muted">
+                            {hasGps ? `📍 ${Number(c.lat).toFixed(4)}, ${Number(c.lng).toFixed(4)}` : "No GPS captured"}
+                          </span>
+                          {c.ai_urgency && <Pill tone={c.ai_urgency === "high" ? "High" : c.ai_urgency === "low" ? "Low" : "Medium"}>{c.ai_urgency}</Pill>}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="stack">
+                <div className="panel stack">
+                  <div className="row between">
+                    <h2>Live Geographical Map</h2>
+                    <div className="row map-legend muted">
+                      <span><span className="dot" style={{ background: "#f59e0b" }} />Pending</span>
+                      <span><span className="dot" style={{ background: "#3b82f6" }} />Assigned</span>
+                      <span><span className="dot" style={{ background: "#8b5cf6" }} />Verification</span>
+                      <span><span className="dot" style={{ background: "#22c55e" }} />Resolved</span>
+                      <span><span className="dot" style={{ background: "#ef4444" }} />High Urgency Ring</span>
                     </div>
                   </div>
-                  <button type="button" className="btn-sm" onClick={() => setOpenLocId(null)}>
-                    Close
-                  </button>
+
+                  <GoogleMapWidget
+                    mapsKey={mapsKey}
+                    points={points}
+                    selectedId={selectedHasGps ? `C-${selected.id}` : null}
+                    onSelect={(pt) => pick(pt.complaintId)}
+                    height={430}
+                    tall
+                    requireLiveMap
+                  />
                 </div>
 
-                <div className="row between">
-                  <span className="muted">
-                    Captured Coordinates: <b>{lat.toFixed(6)}, {lng.toFixed(6)}</b>
-                  </span>
-                </div>
+                {selected && (
+                  <div className="panel stack" aria-label="Selected complaint details">
+                    <div className="row between">
+                      <div>
+                        <h2>C-{selected.id} · {selected.asset_name}</h2>
+                        <p className="muted">{inferAssetType(selected.asset_id)} ({selected.asset_id}) · Reported {selected.created_on}</p>
+                      </div>
+                      <div className="row" style={{ gap: 8 }}>
+                        {selected.ai_urgency && (
+                          <Pill tone={selected.ai_urgency === "high" ? "High" : selected.ai_urgency === "low" ? "Low" : "Medium"}>
+                            Urgency: {selected.ai_urgency}
+                          </Pill>
+                        )}
+                        <Pill tone={statusTone(selected.status)}>{selected.status}</Pill>
+                      </div>
+                    </div>
 
-                <GoogleMapWidget
-                  mapsKey={mapsKey}
-                  height={250}
-                  selectedId={`C-${c.id}`}
-                  points={[
-                    {
-                      id: `C-${c.id}`,
-                      name: `C-${c.id} · ${c.asset_name}`,
-                      place: `${c.place} (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
-                      lat,
-                      lng,
-                      risk: {
-                        band: c.ai_urgency === "high" ? "High" : c.status === "Resolved" ? "Low" : "Medium",
-                        score: String(c.id),
-                      },
-                    },
-                  ]}
-                />
+                    <p>{selected.text}</p>
 
-                {!mapsKey && (
-                  <p className="muted" style={{ fontSize: 12 }}>
-                    Live map tiles are unavailable without a Google Maps API key. The schematic preview is not an exact geographic map; use the captured coordinates or external Google Maps links below.
-                  </p>
+                    <div className="row between">
+                      <span className="muted">
+                        Location: <b>{selected.place}</b>
+                        {selected.ai_category && ` · Category: ${selected.ai_category}`}
+                      </span>
+                    </div>
+
+                    {selectedHasGps ? (
+                      <>
+                        <div className="muted">
+                          Exact Coordinates: <b>{Number(selected.lat).toFixed(6)}, {Number(selected.lng).toFixed(6)}</b>
+                        </div>
+                        <div className="row location-actions">
+                          <a
+                            className="btn-link primary"
+                            href={`https://www.google.com/maps/search/?api=1&query=${Number(selected.lat)},${Number(selected.lng)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Show on Google Maps ↗
+                          </a>
+                          <a
+                            className="btn-link"
+                            href={`https://www.google.com/maps/dir/?api=1&destination=${Number(selected.lat)},${Number(selected.lng)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Get Directions ↗
+                          </a>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="advice">
+                        <b>GPS location was not captured for this complaint.</b>
+                        <p className="muted" style={{ marginTop: 4 }}>
+                          No coordinates were recorded when this complaint was lodged, so no marker is fabricated on the map.
+                        </p>
+                      </div>
+                    )}
+
+                    <Photo name={selected.photo} label={`Photo for complaint ${selected.id}`} />
+                  </div>
                 )}
-
-                <div className="row location-actions">
-                  <a
-                    className="btn-link primary"
-                    href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Show on Google Maps ↗
-                  </a>
-                  <a
-                    className="btn-link"
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    Get Directions ↗
-                  </a>
-                </div>
               </div>
-            )}
-
-            <Photo name={c.photo} label={`Photo for complaint ${c.id}`} />
-          </article>
+            </div>
+          </div>
         );
-      })}</div>
-    )}</Loading>
+      }}</Loading>
+    </div>
   );
 }
 

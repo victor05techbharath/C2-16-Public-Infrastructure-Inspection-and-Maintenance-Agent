@@ -181,23 +181,42 @@ function svgToGeo(x, y) {
   return { lat, lng };
 }
 
-/** Real interactive Google Map with risk-colored markers and rich GIS Ward Map fallback. */
-export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, onMapClick, height = 300, tall = false }) {
+/** Real interactive Google Map with status/risk markers, live tile error reporting, and Asset Map fallback. */
+export function GoogleMapWidget({
+  mapsKey,
+  points = [],
+  selectedId,
+  onSelect,
+  onMapClick,
+  height = 300,
+  tall = false,
+  requireLiveMap = false,
+}) {
   const hostRef = useRef(null);
   const [fallback, setFallback] = useState(!mapsKey || gmapsAuthFailed);
   const [authNote, setAuthNote] = useState(
     gmapsAuthFailed
-      ? "Live Google Maps tiles unavailable (API key not authorized) — schematic preview"
+      ? "Google Maps JavaScript API authentication failed (check API key, billing, and HTTP referrer restrictions)."
       : !mapsKey
-        ? "Live Google Maps tiles unavailable (API key not configured) — schematic preview"
+        ? "GOOGLE_MAPS_API_KEY is not configured on the server. Live Google Maps tiles cannot load."
         : "",
   );
   const mapRef = useRef(null);
   const markersRef = useRef([]);
+  const infoRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      markersRef.current.forEach((m) => m.setMap(null));
+      markersRef.current = [];
+      mapRef.current = null;
+      infoRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     const onAuthFail = () => {
-      setAuthNote("Enable Maps JavaScript API on key for live Google tiles");
+      setAuthNote("Google Maps JavaScript API authentication failed (enable Maps JavaScript API & allow localhost referrer).");
       setFallback(true);
     };
     authListeners.add(onAuthFail);
@@ -209,11 +228,12 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
       setFallback(true);
       setAuthNote(
         gmapsAuthFailed
-          ? "Live Google Maps tiles unavailable (API key not authorized) — schematic preview"
-          : "Live Google Maps tiles unavailable (API key not configured) — schematic preview",
+          ? "Google Maps JavaScript API authentication failed (check API key, billing, and HTTP referrer restrictions)."
+          : "GOOGLE_MAPS_API_KEY is not configured on the server. Live Google Maps tiles cannot load.",
       );
       return;
     }
+    setFallback(false);
     setAuthNote("");
     let cancelled = false;
     loadGoogleMaps(mapsKey)
@@ -222,8 +242,9 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
           if (gmapsAuthFailed) setFallback(true);
           return;
         }
-        const center = points[0]?.lat != null
-          ? { lat: points[0].lat, lng: points[0].lng }
+        const validPoints = points.filter((p) => p.lat != null && p.lng != null && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
+        const center = validPoints[0]
+          ? { lat: Number(validPoints[0].lat), lng: Number(validPoints[0].lng) }
           : { lat: 12.9716, lng: 77.5946 };
 
         if (!mapRef.current) {
@@ -232,9 +253,14 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
             zoom: 14,
             styles: DARK_MAP_STYLES,
             disableDefaultUI: false,
+            zoomControl: true,
             mapTypeControl: true,
+            mapTypeControlOptions: {
+              mapTypeIds: ["roadmap", "satellite", "hybrid"],
+            },
             streetViewControl: false,
             fullscreenControl: true,
+            gestureHandling: "greedy",
           });
         }
         const map = mapRef.current;
@@ -243,45 +269,68 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
         markersRef.current = [];
 
         const bounds = new maps.LatLngBounds();
-        const info = new maps.InfoWindow();
+        if (!infoRef.current) infoRef.current = new maps.InfoWindow();
+        const info = infoRef.current;
 
-        points.forEach((p) => {
-          if (p.lat == null || p.lng == null) return;
+        let selectedMarker = null;
+        let selectedPos = null;
+
+        validPoints.forEach((p) => {
           const pos = { lat: Number(p.lat), lng: Number(p.lng) };
           bounds.extend(pos);
-          const color = bandColor(p.risk?.band);
+          const color = p.markerColor || bandColor(p.risk?.band);
+          const isSelected = selectedId === p.id;
+          const strokeColor = isSelected ? "#ffffff" : (p.markerRingColor || "#ffffff");
+          const strokeWeight = isSelected ? 3.5 : (p.markerRingColor ? 2.5 : 1.5);
           const marker = new maps.Marker({
             position: pos,
             map,
-            title: `${p.name} (${p.risk?.band ?? "Info"})`,
-            label: p.risk?.score != null ? { text: String(p.risk.score), color: "#fff", fontSize: "11px", fontWeight: "700" } : undefined,
+            title: `${p.name} (${p.statusLabel || p.risk?.band || "Info"})`,
+            label: p.markerLabel != null
+              ? { text: String(p.markerLabel), color: "#fff", fontSize: "11px", fontWeight: "700" }
+              : p.risk?.score != null
+                ? { text: String(p.risk.score), color: "#fff", fontSize: "11px", fontWeight: "700" }
+                : undefined,
+            zIndex: isSelected ? 999 : (p.isUrgent ? 500 : 100),
             icon: {
               path: maps.SymbolPath.CIRCLE,
-              scale: selectedId === p.id ? 15 : 12,
+              scale: isSelected ? 16 : (p.isUrgent ? 14 : 12),
               fillColor: color,
               fillOpacity: 0.95,
-              strokeColor: "#ffffff",
-              strokeWeight: selectedId === p.id ? 2.5 : 1.5,
+              strokeColor,
+              strokeWeight,
             },
           });
+          const buildInfoHtml = () => (
+            `<div style="color:#0f172a;font-family:system-ui;padding:2px 4px;max-width:240px">
+              <b>${p.name}</b><br/>
+              <span style="font-size:12px">${p.place ?? ""}</span><br/>
+              ${p.statusLabel ? `<span style="font-size:12px;font-weight:600">Status: ${p.statusLabel}</span><br/>` : ""}
+              ${p.risk && !p.statusLabel ? `<span style="font-size:12px;font-weight:600">Risk: ${p.risk.score}/100 (${p.risk.band})</span>` : ""}
+              <span style="font-size:11px;color:#475569">${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}</span>
+            </div>`
+          );
           marker.addListener("click", () => {
-            info.setContent(
-              `<div style="color:#0f172a;font-family:system-ui;padding:2px 4px">
-                <b>${p.name}</b><br/>
-                <span style="font-size:12px">${p.place ?? ""}</span><br/>
-                ${p.risk ? `<span style="font-size:12px;font-weight:600">Risk: ${p.risk.score}/100 (${p.risk.band})</span>` : ""}
-              </div>`,
-            );
+            info.setContent(buildInfoHtml());
             info.open(map, marker);
             onSelect?.(p);
           });
+          if (isSelected) {
+            selectedMarker = marker;
+            selectedPos = pos;
+            info.setContent(buildInfoHtml());
+            info.open(map, marker);
+          }
           markersRef.current.push(marker);
         });
 
-        if (points.length > 1 && !bounds.isEmpty()) {
+        if (selectedPos) {
+          map.panTo(selectedPos);
+          if ((map.getZoom() || 0) < 15) map.setZoom(16);
+        } else if (validPoints.length > 1 && !bounds.isEmpty()) {
           map.fitBounds(bounds, 48);
-        } else if (points.length === 1 && points[0].lat != null) {
-          map.setCenter({ lat: Number(points[0].lat), lng: Number(points[0].lng) });
+        } else if (validPoints.length === 1) {
+          map.setCenter({ lat: Number(validPoints[0].lat), lng: Number(validPoints[0].lng) });
           map.setZoom(15);
         }
 
@@ -294,14 +343,31 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
       })
       .catch((err) => {
         if (!cancelled) {
-          setAuthNote(err?.message ? `Live Google Maps tiles unavailable (${err.message}) — schematic preview` : "Live Google Maps tiles unavailable — schematic preview");
+          setAuthNote(err?.message ? `Google Maps JavaScript API unavailable: ${err.message}` : "Google Maps JavaScript API unavailable.");
           setFallback(true);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [mapsKey, fallback, JSON.stringify(points.map((p) => [p.id, p.lat, p.lng, p.risk?.score, p.risk?.band])), selectedId]);
+  }, [mapsKey, fallback, JSON.stringify(points.map((p) => [p.id, p.lat, p.lng, p.markerColor, p.markerRingColor, p.risk?.score, p.risk?.band])), selectedId]);
+
+  if (fallback && requireLiveMap) {
+    return (
+      <div className={`gmap-box map-error-box ${tall ? "tall" : ""}`} style={{ minHeight: height }}>
+        <div className="map-error-inner">
+          <div className="feature-icon" style={{ margin: "0 auto" }}><Icon name="report" size={22} /></div>
+          <h3>Live Google Maps Unavailable</h3>
+          <p className="muted" style={{ maxWidth: 480, margin: "0 auto" }}>
+            {authNote || "Google Maps JavaScript API could not load live geographical tiles."}
+          </p>
+          <p className="muted" style={{ fontSize: 12, maxWidth: 480, margin: "0 auto" }}>
+            Configure a valid browser-restricted <code>GOOGLE_MAPS_API_KEY</code> with Maps JavaScript API enabled and HTTP referrer rules for this origin. Complaint records and external Google Maps actions remain accessible in the list and details panel.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (fallback) {
     const handleSvgClick = (e) => {

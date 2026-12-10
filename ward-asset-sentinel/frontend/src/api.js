@@ -18,8 +18,8 @@ export async function api(path, body) {
   return data;
 }
 
-/** Loads a resource and refreshes it every 8 seconds so roles see each other's changes. */
-export function useData(path) {
+/** Loads a resource and refreshes it periodically so roles see each other's changes. */
+export function useData(path, pollMs = 8000) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const reload = useCallback(
@@ -29,12 +29,12 @@ export function useData(path) {
   useEffect(() => {
     setData(null);
     reload();
-    const timer = setInterval(reload, 8000);
+    const timer = setInterval(reload, pollMs);
     window.addEventListener("ward-refresh", reload);
     return () => {
       clearInterval(timer);
       window.removeEventListener("ward-refresh", reload);
     };
-  }, [reload]);
+  }, [reload, pollMs]);
   return { data, error, reload };
 }
