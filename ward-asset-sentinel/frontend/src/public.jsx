@@ -180,27 +180,120 @@ export function Report({ go, mapsKey, openChat }) {
   );
 }
 
-export function Complaints() {
+function hasValidCoords(c) {
+  return c.lat != null && c.lng != null && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng));
+}
+
+export function Complaints({ mapsKey }) {
   const state = useData("complaints");
+  const [openLocId, setOpenLocId] = useState(null);
+
   return (
     <Loading state={state} empty="No complaints yet.">{(list) => (
-      <div className="cards">{list.map((c) => (
-        <article className="panel" key={c.id}>
-          <div className="row between">
-            <b>C-{c.id} · {c.asset_name}</b>
-            <Pill tone={statusTone(c.status)}>{c.status}</Pill>
-          </div>
-          <p style={{ marginTop: 6 }}>{c.text}</p>
-          <p className="muted">
-            {c.place} · {c.created_on}
-            {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
-          </p>
-          {c.lat != null && (
-            <p><a href={`https://www.google.com/maps?q=${c.lat},${c.lng}`} target="_blank" rel="noreferrer">Open reported location in Google Maps</a></p>
-          )}
-          <Photo name={c.photo} label={`Photo for complaint ${c.id}`} />
-        </article>
-      ))}</div>
+      <div className="cards">{list.map((c) => {
+        const hasGps = hasValidCoords(c);
+        const lat = hasGps ? Number(c.lat) : null;
+        const lng = hasGps ? Number(c.lng) : null;
+        const isOpen = openLocId === c.id;
+
+        return (
+          <article className="panel" key={c.id}>
+            <div className="row between">
+              <b>C-{c.id} · {c.asset_name}</b>
+              <div className="row" style={{ gap: 8 }}>
+                {hasGps && (
+                  <button
+                    type="button"
+                    className={isOpen ? "btn-sm primary" : "btn-sm"}
+                    onClick={() => setOpenLocId(isOpen ? null : c.id)}
+                  >
+                    <Icon name="pin" size={14} /> {isOpen ? "Close Location" : "View Location"}
+                  </button>
+                )}
+                <Pill tone={statusTone(c.status)}>{c.status}</Pill>
+              </div>
+            </div>
+            <p style={{ marginTop: 6 }}>{c.text}</p>
+            <p className="muted">
+              {c.place} · {c.created_on}
+              {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
+            </p>
+            {!hasGps && (
+              <p className="muted" style={{ marginTop: 6 }}>
+                GPS location was not captured for this complaint.
+              </p>
+            )}
+
+            {hasGps && isOpen && (
+              <div className="location-preview stack">
+                <div className="row between">
+                  <div>
+                    <b>C-{c.id} · {c.asset_name}</b>
+                    <div className="muted" style={{ marginTop: 2 }}>
+                      {c.text} · Reported at {c.place}
+                    </div>
+                  </div>
+                  <button type="button" className="btn-sm" onClick={() => setOpenLocId(null)}>
+                    Close
+                  </button>
+                </div>
+
+                <div className="row between">
+                  <span className="muted">
+                    Captured Coordinates: <b>{lat.toFixed(6)}, {lng.toFixed(6)}</b>
+                  </span>
+                </div>
+
+                <GoogleMapWidget
+                  mapsKey={mapsKey}
+                  height={250}
+                  selectedId={`C-${c.id}`}
+                  points={[
+                    {
+                      id: `C-${c.id}`,
+                      name: `C-${c.id} · ${c.asset_name}`,
+                      place: `${c.place} (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
+                      lat,
+                      lng,
+                      risk: {
+                        band: c.ai_urgency === "high" ? "High" : c.status === "Resolved" ? "Low" : "Medium",
+                        score: String(c.id),
+                      },
+                    },
+                  ]}
+                />
+
+                {!mapsKey && (
+                  <p className="muted" style={{ fontSize: 12 }}>
+                    Live map tiles are unavailable without a Google Maps API key. The schematic preview is not an exact geographic map; use the captured coordinates or external Google Maps links below.
+                  </p>
+                )}
+
+                <div className="row location-actions">
+                  <a
+                    className="btn-link primary"
+                    href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Show on Google Maps ↗
+                  </a>
+                  <a
+                    className="btn-link"
+                    href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Get Directions ↗
+                  </a>
+                </div>
+              </div>
+            )}
+
+            <Photo name={c.photo} label={`Photo for complaint ${c.id}`} />
+          </article>
+        );
+      })}</div>
     )}</Loading>
   );
 }

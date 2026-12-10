@@ -284,7 +284,7 @@ function App() {
         <OfficerDashboard mapsKey={me.maps_key} go={setTab} openAsset={openAsset} />
       ),
     report: <Report go={setTab} mapsKey={me.maps_key} openChat={() => setChatOpen(true)} />,
-    track: <Complaints />,
+    track: <Complaints mapsKey={me.maps_key} />,
     profile: <Profile user={user} />,
     jobs: <Jobs user={user} />,
     verify: <Verify ai={me.ai} />,

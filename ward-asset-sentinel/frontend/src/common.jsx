@@ -163,9 +163,15 @@ function bandColor(band) {
   return "#22c55e";
 }
 
-function geoToSvg(lat, lng) {
-  const x = Math.max(30, Math.min(770, ((Number(lng) - 77.5800) / 0.0320) * 800));
-  const y = Math.max(30, Math.min(450, ((12.9820 - Number(lat)) / 0.0220) * 480));
+function geoToSvg(lat, lng, centerOutOfBounds = false) {
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  const inWardBounds = nLat >= 12.958 && nLat <= 12.984 && nLng >= 77.578 && nLng <= 77.614;
+  if (centerOutOfBounds && !inWardBounds) {
+    return { x: 400, y: 240 };
+  }
+  const x = Math.max(30, Math.min(770, ((nLng - 77.5800) / 0.0320) * 800));
+  const y = Math.max(30, Math.min(450, ((12.9820 - nLat) / 0.0220) * 480));
   return { x, y };
 }
 
@@ -179,7 +185,13 @@ function svgToGeo(x, y) {
 export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, onMapClick, height = 300, tall = false }) {
   const hostRef = useRef(null);
   const [fallback, setFallback] = useState(!mapsKey || gmapsAuthFailed);
-  const [authNote, setAuthNote] = useState(gmapsAuthFailed ? "Enable Maps JavaScript API on key for live Google tiles" : "");
+  const [authNote, setAuthNote] = useState(
+    gmapsAuthFailed
+      ? "Live Google Maps tiles unavailable (API key not authorized) — schematic preview"
+      : !mapsKey
+        ? "Live Google Maps tiles unavailable (API key not configured) — schematic preview"
+        : "",
+  );
   const mapRef = useRef(null);
   const markersRef = useRef([]);
 
@@ -195,8 +207,14 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
   useEffect(() => {
     if (!mapsKey || gmapsAuthFailed) {
       setFallback(true);
+      setAuthNote(
+        gmapsAuthFailed
+          ? "Live Google Maps tiles unavailable (API key not authorized) — schematic preview"
+          : "Live Google Maps tiles unavailable (API key not configured) — schematic preview",
+      );
       return;
     }
+    setAuthNote("");
     let cancelled = false;
     loadGoogleMaps(mapsKey)
       .then((maps) => {
@@ -274,8 +292,11 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
           });
         }
       })
-      .catch(() => {
-        if (!cancelled) setFallback(true);
+      .catch((err) => {
+        if (!cancelled) {
+          setAuthNote(err?.message ? `Live Google Maps tiles unavailable (${err.message}) — schematic preview` : "Live Google Maps tiles unavailable — schematic preview");
+          setFallback(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -331,7 +352,7 @@ export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, on
           <text x="645" y="285" fill="#7f96c4" fontSize="11">Hospital Road</text>
           {/* Asset markers */}
           {points.map((q) => {
-            const pos = q.x != null && q.y != null ? { x: q.x, y: q.y } : geoToSvg(q.lat ?? 12.9716, q.lng ?? 77.5946);
+            const pos = q.x != null && q.y != null ? { x: q.x, y: q.y } : geoToSvg(q.lat ?? 12.9716, q.lng ?? 77.5946, points.length === 1);
             const band = q.risk?.band ?? "Low";
             const color = bandColor(band);
             const isSelected = selectedId === q.id;

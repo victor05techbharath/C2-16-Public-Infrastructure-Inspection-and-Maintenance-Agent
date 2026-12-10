@@ -564,6 +564,37 @@ tr:hover td { background: rgba(37, 99, 235, 0.05); }
 
 .cards { display: grid; gap: 14px; }
 .proof { display: block; max-width: min(320px, 100%); margin: 8px 0; border-radius: 10px; border: 1px solid var(--line); }
+.location-preview {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(7, 15, 34, 0.78);
+  border: 1px solid var(--line-strong);
+}
+.location-actions { gap: 10px; }
+.btn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  background: rgba(18, 33, 66, 0.85);
+  border: 1px solid var(--line);
+  text-decoration: none;
+}
+.btn-link:hover {
+  text-decoration: none;
+  background: var(--surface-hover);
+  border-color: var(--line-strong);
+}
+.btn-link.primary {
+  color: #fff;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  border-color: rgba(96, 165, 250, 0.45);
+}
 
 /* ---------- Map & Charts ---------- */
 .gmap-box {
