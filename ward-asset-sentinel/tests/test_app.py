@@ -182,3 +182,17 @@ def test_chatbot_actions_and_complaints_for_all_roles(app, monkeypatch):
     ])
     assert contents[1]["parts"][0]["functionCall"]["name"] == "get_asset_history"
     assert contents[2]["parts"][0]["functionResponse"]["name"] == "get_asset_history"
+
+
+def test_csp_permits_osm_tiles_and_keeps_maps_key_compat(app, monkeypatch):
+    monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "compat-key")
+    client = app.test_client()
+    home = client.get("/")
+    assert home.status_code == 200
+    csp = home.headers.get("Content-Security-Policy", "")
+    assert "https://tile.openstreetmap.org" in csp
+    assert "maps.googleapis.com" not in csp
+    ref_policy = home.headers.get("Referrer-Policy", "").lower()
+    assert "no-referrer" not in ref_policy
+    me = client.get("/api/me").get_json()
+    assert me["maps_key"] == "compat-key"

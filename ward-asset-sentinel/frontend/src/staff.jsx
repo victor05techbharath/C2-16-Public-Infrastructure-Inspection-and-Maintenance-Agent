@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useData } from "./api";
-import { Field, Form, GoogleMapWidget, KpiCard, Loading, Photo, Pill, useAction, values } from "./common";
+import { Field, Form, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction, values } from "./common";
+import { OSM_TILE_POLICY_NOTE } from "./geo";
 
 function RiskDonut({ high = 0, medium = 0, low = 0 }) {
   const total = Math.max(1, high + medium + low);
@@ -34,7 +35,7 @@ function RiskDonut({ high = 0, medium = 0, low = 0 }) {
   );
 }
 
-export function OfficerDashboard({ mapsKey, go, openAsset }) {
+export function OfficerDashboard({ go, openAsset }) {
   const analytics = useData("analytics");
   const complaints = useData("complaints");
   const assets = useData("assets");
@@ -108,10 +109,11 @@ export function OfficerDashboard({ mapsKey, go, openAsset }) {
                 <h2>Ward Risk Map</h2>
                 <button className="link" onClick={() => go("map")}>Expand →</button>
               </div>
-              <GoogleMapWidget
-                mapsKey={mapsKey}
-                points={filteredAssets.map((a) => ({ ...a, x: a.map_x, y: a.map_y }))}
+              <LeafletMapWidget
+                mode="assets"
+                points={filteredAssets.map((a) => ({ ...a, provenance: "synthetic_asset" }))}
                 height={250}
+                provenanceNotice="Square badges = synthetic demo positions (from ward map_x/map_y)"
                 onSelect={(p) => openAsset(p.id)}
               />
             </div>
@@ -244,7 +246,7 @@ export function Assets({ user, types, selected, select }) {
   );
 }
 
-export function MapView({ user, open, mapsKey }) {
+export function MapView({ user, open }) {
   const tech = user.role === "technician";
   const state = useData(tech ? "orders" : "assets");
   const [picked, setPicked] = useState(null);
@@ -255,19 +257,22 @@ export function MapView({ user, open, mapsKey }) {
         id: tech ? x.asset_id : x.id,
         name: tech ? x.asset_name : x.name,
         place: x.place,
-        x: x.map_x,
-        y: x.map_y,
         lat: x.lat,
         lng: x.lng,
         risk: x.risk,
+        provenance: tech ? "inherited_asset" : "synthetic_asset",
       }));
       const p = points.find((q) => q.id === picked);
       return (
         <div className="panel stack">
           <div className="row between">
             <div>
-              <h2>{tech ? "My job locations" : "Ward Risk Map"}</h2>
-              <p className="muted">Interactive Google Map — colour and score indicate asset risk.</p>
+              <h2>{tech ? "My Job Locations" : "Ward Risk Map"}</h2>
+              <p className="muted">
+                {tech
+                  ? "Interactive OpenStreetMap — work orders inherit synthetic demo asset coordinates."
+                  : `Interactive OpenStreetMap — risk-coded synthetic demo asset positions. ${OSM_TILE_POLICY_NOTE}`}
+              </p>
             </div>
             <div className="row muted" style={{ fontSize: 12 }}>
               <span><span className="dot" style={{ background: "#ef4444" }} />High / Critical</span>
@@ -275,10 +280,27 @@ export function MapView({ user, open, mapsKey }) {
               <span><span className="dot" style={{ background: "#22c55e" }} />Low</span>
             </div>
           </div>
-          <GoogleMapWidget mapsKey={mapsKey} points={points} selectedId={picked} onSelect={(q) => setPicked(q.id)} height={460} tall />
+          <LeafletMapWidget
+            mode={tech ? "jobs" : "assets"}
+            points={points}
+            selectedId={picked}
+            onSelect={(q) => setPicked(q.id)}
+            height={460}
+            tall
+            provenanceNotice={
+              tech
+                ? "Synthetic positions inherited from parent asset (ward grid)"
+                : "Synthetic demo asset positions projected from ward grid (map_x/map_y)"
+            }
+          />
           {p ? (
             <div className="advice row between">
-              <div><b>{p.name}</b> · {p.place} · <Pill tone={p.risk.band}>{p.risk.band} ({p.risk.score})</Pill></div>
+              <div>
+                <b>{p.name}</b> · {p.place} · <Pill tone={p.risk.band}>{p.risk.band} ({p.risk.score})</Pill>
+                <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>
+                  ({Number(p.lat).toFixed(5)}, {Number(p.lng).toFixed(5)} · Synthetic demo position)
+                </span>
+              </div>
               {!tech && <button className="primary btn-sm" onClick={() => open(p.id)}>Open full record</button>}
             </div>
           ) : (

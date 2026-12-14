@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useData } from "./api";
-import { Field, Form, GoogleMapWidget, Icon, KpiCard, Loading, Photo, Pill, useAction } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction } from "./common";
+import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
 
 function statusTone(status) {
   if (status === "Resolved") return "Resolved";
@@ -99,7 +100,7 @@ export function CitizenDashboard({ user, go, openChat }) {
   );
 }
 
-export function Report({ go, mapsKey, openChat }) {
+export function Report({ go, openChat }) {
   const places = useData("places");
   const [where, setWhere] = useState(null);
   const [note, setNote] = useState("");
@@ -114,9 +115,18 @@ export function Report({ go, mapsKey, openChat }) {
     );
   };
 
-  const mapPoints = where
-    ? [{ id: "PIN", name: "Reported location", place: `${where.lat.toFixed(5)}, ${where.lng.toFixed(5)}`, lat: where.lat, lng: where.lng, risk: { band: "High", score: "!" } }]
-    : (places.data || []).slice(0, 10).map((a, i) => ({ ...a, x: 100 + (i % 4) * 180, y: 100 + Math.floor(i / 4) * 130 }));
+  const mapPoints = where && isValidCoordPair(where.lat, where.lng)
+    ? [{
+        id: "PIN",
+        name: "Reported location pin",
+        place: `${Number(where.lat).toFixed(5)}, ${Number(where.lng).toFixed(5)}`,
+        lat: Number(where.lat),
+        lng: Number(where.lng),
+        markerColor: "#06b6d4",
+        markerLabel: "PIN",
+        provenance: "picked_pin",
+      }]
+    : [];
 
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
@@ -165,11 +175,13 @@ export function Report({ go, mapsKey, openChat }) {
 
       <div className="panel">
         <h2>Pin Location on Map</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>Click anywhere on the ward map to attach coordinates.</p>
-        <GoogleMapWidget
-          mapsKey={mapsKey}
+        <p className="muted" style={{ marginBottom: 10 }}>Click anywhere on the OpenStreetMap street view to attach GPS coordinates.</p>
+        <LeafletMapWidget
+          mode="picker"
           points={mapPoints}
+          selectedId={mapPoints.length ? "PIN" : null}
           height={330}
+          provenanceNotice={where ? "Captured complaint pin (GPS)" : "Click map to drop exact complaint GPS pin"}
           onMapClick={(coords) => {
             setWhere(coords);
             setNote(`Pinned ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`);
@@ -181,7 +193,7 @@ export function Report({ go, mapsKey, openChat }) {
 }
 
 function hasValidCoords(c) {
-  return c.lat != null && c.lng != null && Number.isFinite(Number(c.lat)) && Number.isFinite(Number(c.lng));
+  return isValidCoordPair(c?.lat, c?.lng);
 }
 
 function inferAssetType(assetId = "") {
@@ -238,7 +250,7 @@ function ComplaintModeBar({ mode, go }) {
   );
 }
 
-export function Complaints({ mapsKey, go, openOnMap }) {
+export function Complaints({ go, openOnMap }) {
   const state = useData("complaints");
   const [openLocId, setOpenLocId] = useState(null);
 
@@ -312,11 +324,11 @@ export function Complaints({ mapsKey, go, openOnMap }) {
                     </span>
                   </div>
 
-                  <GoogleMapWidget
-                    mapsKey={mapsKey}
+                  <LeafletMapWidget
+                    mode="complaints"
                     height={250}
-                    requireLiveMap
                     selectedId={`C-${c.id}`}
+                    provenanceNotice="Source: Citizen complaint GPS"
                     points={[
                       {
                         id: `C-${c.id}`,
@@ -324,6 +336,7 @@ export function Complaints({ mapsKey, go, openOnMap }) {
                         place: `${c.place} (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
                         statusLabel: c.status,
                         markerLabel: String(c.id),
+                        provenance: "complaint_gps",
                         ...complaintMarkerStyle(c),
                         lat,
                         lng,
@@ -361,7 +374,7 @@ export function Complaints({ mapsKey, go, openOnMap }) {
   );
 }
 
-export function ComplaintMapView({ mapsKey, go, selectedComplaintId, selectComplaint }) {
+export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
   // Poll every 20 seconds while Complaint Map is open + instant reload via ward-refresh event
   const state = useData("complaints", 20000);
   const [filter, setFilter] = useState("all");
@@ -378,7 +391,7 @@ export function ComplaintMapView({ mapsKey, go, selectedComplaintId, selectCompl
       <div className="row between">
         <div>
           <h1>Complaint Map</h1>
-          <p className="muted">Interactive geographical view of registered complaints (auto-refreshes every 20s).</p>
+          <p className="muted">Interactive OpenStreetMap view of registered complaints (auto-refreshes every 20s).</p>
         </div>
         <ComplaintModeBar mode="map" go={go} />
       </div>
@@ -393,16 +406,22 @@ export function ComplaintMapView({ mapsKey, go, selectedComplaintId, selectCompl
           return true;
         });
 
-        const selected = list.find((c) => c.id === pickedId) || gpsList[0] || list[0] || null;
-        const selectedHasGps = selected && hasValidCoords(selected);
+        const selected =
+          visibleList.find((c) => c.id === pickedId) ||
+          visibleList.find(hasValidCoords) ||
+          visibleList[0] ||
+          list.find((c) => c.id === pickedId) ||
+          null;
+        const selectedHasGps = Boolean(selected && hasValidCoords(selected));
 
-        const points = gpsList.map((c) => ({
+        const points = visibleList.filter(hasValidCoords).map((c) => ({
           id: `C-${c.id}`,
           complaintId: c.id,
           name: `C-${c.id} · ${c.asset_name}`,
           place: c.place,
           statusLabel: c.status,
           markerLabel: String(c.id),
+          provenance: "complaint_gps",
           ...complaintMarkerStyle(c),
           lat: Number(c.lat),
           lng: Number(c.lng),
@@ -470,14 +489,14 @@ export function ComplaintMapView({ mapsKey, go, selectedComplaintId, selectCompl
                     </div>
                   </div>
 
-                  <GoogleMapWidget
-                    mapsKey={mapsKey}
+                  <LeafletMapWidget
+                    mode="complaints"
                     points={points}
                     selectedId={selectedHasGps ? `C-${selected.id}` : null}
                     onSelect={(pt) => pick(pt.complaintId)}
                     height={430}
                     tall
-                    requireLiveMap
+                    provenanceNotice={`Circular pins show Citizen Complaint GPS (${points.length} plotted). ${OSM_TILE_POLICY_NOTE}`}
                   />
                 </div>
 

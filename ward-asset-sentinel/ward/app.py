@@ -54,12 +54,12 @@ def create_app(data_dir=None, ai_in_background=True):
         res.headers["X-Content-Type-Options"] = "nosniff"
         res.headers["Content-Security-Policy"] = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com; "
+            "script-src 'self' 'unsafe-inline'; "
             "worker-src 'self' blob:; "
-            "img-src 'self' blob: data: https://*.googleapis.com https://*.gstatic.com https://*.ggpht.com https://*.googleusercontent.com; "
+            "img-src 'self' blob: data: https://tile.openstreetmap.org; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' data: https://fonts.gstatic.com; "
-            "connect-src 'self' https://*.googleapis.com https://*.gstatic.com"
+            "connect-src 'self'"
         )
         if request.path.startswith("/api/"):
             res.headers["Cache-Control"] = "no-store"

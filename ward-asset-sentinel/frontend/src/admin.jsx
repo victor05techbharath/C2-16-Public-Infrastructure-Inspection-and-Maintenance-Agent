@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { api, useData } from "./api";
-import { Field, Form, GoogleMapWidget, Icon, KpiCard, Loading, Photo, Pill, useAction, values } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction, values } from "./common";
+import { OSM_TILE_POLICY_NOTE } from "./geo";
 
 function TrendChart({ trend = [] }) {
   const w = 460;
@@ -49,7 +50,7 @@ function TrendChart({ trend = [] }) {
   );
 }
 
-export function AdminAnalytics({ mapsKey, openAsset }) {
+export function AdminAnalytics({ openAsset }) {
   const analytics = useData("analytics");
   const assets = useData("assets");
   return (
@@ -79,10 +80,11 @@ export function AdminAnalytics({ mapsKey, openAsset }) {
                 <span><span className="dot" style={{ background: "#22c55e" }} />Low ({d.low_risk})</span>
               </div>
             </div>
-            <GoogleMapWidget
-              mapsKey={mapsKey}
-              points={(assets.data || []).map((a) => ({ ...a, x: a.map_x, y: a.map_y }))}
+            <LeafletMapWidget
+              mode="assets"
+              points={(assets.data || []).map((a) => ({ ...a, provenance: "synthetic_asset" }))}
               height={290}
+              provenanceNotice="Synthetic demo positions projected from ward grid"
               onSelect={(p) => openAsset?.(p.id)}
             />
           </div>
@@ -312,14 +314,14 @@ export function AgentLog({ ai, go }) {
   );
 }
 
-export function Settings({ ai, mapsKey }) {
+export function Settings({ ai }) {
   return (
     <div className="panel narrow">
       <h2>System & API Integrations</h2>
       <div className="stack" style={{ marginTop: 14 }}>
         <div className="row between">
-          <span>Google Maps JavaScript API</span>
-          <Pill tone={mapsKey ? "Low" : "Pending"}>{mapsKey ? "Connected" : "SVG Fallback"}</Pill>
+          <span>Interactive GIS Map</span>
+          <Pill tone="Low">Leaflet + OpenStreetMap</Pill>
         </div>
         <div className="row between">
           <span>Gemini AI Agent</span>
@@ -329,6 +331,7 @@ export function Settings({ ai, mapsKey }) {
           <span>Risk Rule Engine & Daily Scheduler</span>
           <Pill tone="Low">Active</Pill>
         </div>
+        <p className="muted" style={{ fontSize: 12 }}>{OSM_TILE_POLICY_NOTE}</p>
       </div>
     </div>
   );

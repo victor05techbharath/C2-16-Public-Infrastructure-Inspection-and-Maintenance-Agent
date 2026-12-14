@@ -127,7 +127,7 @@ function Login({ signedIn }) {
               <h2>About WardSense</h2>
               <p className="muted" style={{ marginTop: 8 }}>
                 WardSense prioritizes municipal assets using a transparent 100-point risk model, recurring-failure detection,
-                Google Maps ward visualization, and Gemini-assisted triage.
+                OpenStreetMap GIS visualization, and AI-assisted triage.
               </p>
             </div>
           )}
@@ -287,15 +287,14 @@ function App() {
       user.role === "public" ? (
         <CitizenDashboard user={user} go={setTab} openChat={() => setChatOpen(true)} />
       ) : user.role === "admin" ? (
-        <AdminAnalytics mapsKey={me.maps_key} openAsset={openAsset} />
+        <AdminAnalytics openAsset={openAsset} />
       ) : (
-        <OfficerDashboard mapsKey={me.maps_key} go={setTab} openAsset={openAsset} />
+        <OfficerDashboard go={setTab} openAsset={openAsset} />
       ),
-    report: <Report go={setTab} mapsKey={me.maps_key} openChat={() => setChatOpen(true)} />,
-    track: <Complaints mapsKey={me.maps_key} go={setTab} openOnMap={openComplaintOnMap} />,
+    report: <Report go={setTab} openChat={() => setChatOpen(true)} />,
+    track: <Complaints go={setTab} openOnMap={openComplaintOnMap} />,
     complaint_map: (
       <ComplaintMapView
-        mapsKey={me.maps_key}
         go={setTab}
         selectedComplaintId={selectedComplaintId}
         selectComplaint={selectComplaint}
@@ -305,12 +304,12 @@ function App() {
     jobs: <Jobs user={user} />,
     verify: <Verify ai={me.ai} />,
     assets: <Assets user={user} types={me.types} selected={selected} select={select} />,
-    map: <MapView user={user} mapsKey={me.maps_key} open={openAsset} />,
+    map: <MapView user={user} open={openAsset} />,
     schedule: <Schedule />,
     orders: <Orders />,
     users: <Users />,
     agent: <AgentLog ai={me.ai} go={setTab} />,
-    settings: <Settings ai={me.ai} mapsKey={me.maps_key} />,
+    settings: <Settings ai={me.ai} />,
   };
 
   const doLogout = async () => {
