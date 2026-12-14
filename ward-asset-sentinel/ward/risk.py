@@ -37,6 +37,25 @@ _ASSET_TYPE_ALIASES = {
 CRITICALITY_FLOOR_TYPES = frozenset({"fire_safety", "water_pump"})
 POC_DEEP_FOCUS_TYPES = frozenset({"streetlight", "water_pump", "drainage"})
 
+CONDITION_SCALE_LEGACY = "1_unsafe_to_5_good"
+CONDITION_SCALE_CANONICAL = "1_best_to_5_worst"
+VALID_CONDITION_SCALES = frozenset({CONDITION_SCALE_LEGACY, CONDITION_SCALE_CANONICAL})
+
+
+def convert_condition_rating(value, *, from_scale=CONDITION_SCALE_LEGACY, to_scale=CONDITION_SCALE_CANONICAL):
+    """Converts a 1..5 condition rating between legacy and canonical scales without silent drift."""
+    if from_scale not in VALID_CONDITION_SCALES:
+        raise ValueError(f"Unsupported source condition scale: {from_scale!r}")
+    if to_scale not in VALID_CONDITION_SCALES:
+        raise ValueError(f"Unsupported target condition scale: {to_scale!r}")
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Condition rating must be an integer 1..5, got {value!r}")
+    if not 1 <= value <= 5:
+        raise ValueError(f"Condition rating out of bounds (1..5): {value!r}")
+    if from_scale == to_scale:
+        return value
+    return 6 - value
+
 # Legacy ordered standard work-order kinds preserved for service.py / agent.py compatibility
 KINDS = [
     "Preventive inspection",

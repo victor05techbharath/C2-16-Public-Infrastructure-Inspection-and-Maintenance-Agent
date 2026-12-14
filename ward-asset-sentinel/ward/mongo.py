@@ -191,7 +191,9 @@ def build_collection_schemas() -> dict[str, dict[str, Any]]:
                 "full_name": {"bsonType": "string", "minLength": 1},
                 "password_hash": {"bsonType": "string", "minLength": 1},
                 "role": {"enum": ["super_admin", "admin", "employee", "technician", "citizen"]},
-                "source_role": {"enum": ["citizen", "inspector", "supervisor", "technician", "admin", "public", None]},
+                "source_role": {
+                    "enum": ["citizen", "inspector", "supervisor", "technician", "employee", "admin", "super_admin", "public", None]
+                },
                 "status": {"enum": ["active", "disabled"]},
                 "supervisor_id": _string_or_null(),
                 "assigned_area_ids": _string_array(),
@@ -414,6 +416,7 @@ def build_collection_schemas() -> dict[str, dict[str, Any]]:
             ],
             "properties": {
                 "work_order_id": {"bsonType": "string", "minLength": 1},
+                "legacy_order_id": {"bsonType": ["int", "long", "null"], "minimum": 1},
                 "asset_id": {"bsonType": "string", "minLength": 1},
                 "area_id": {"bsonType": "string", "minLength": 1},
                 "work_order_type": {
@@ -763,6 +766,12 @@ def build_collection_indexes() -> dict[str, list[IndexModel]]:
             IndexModel([("assignee_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)], name="idx_work_orders_assignee_status_due"),
             IndexModel([("area_id", ASCENDING), ("status", ASCENDING), ("priority", ASCENDING)], name="idx_work_orders_area_status_priority"),
             IndexModel([("status", ASCENDING), ("escalated", DESCENDING), ("due_date", ASCENDING)], name="idx_work_orders_dispatch"),
+            IndexModel(
+                [("legacy_order_id", ASCENDING)],
+                name="uidx_work_orders_legacy_order_id",
+                unique=True,
+                partialFilterExpression={"legacy_order_id": {"$gt": 0}},
+            ),
         ],
         "risk_assessments": [
             IndexModel([("risk_score_id", ASCENDING)], name="uidx_risk_assessments_id", unique=True),
