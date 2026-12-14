@@ -14,12 +14,17 @@ import re
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit, urlunsplit
 
+import pymongo
 from pymongo import ASCENDING, DESCENDING, GEOSPHERE, TEXT, IndexModel, MongoClient
 from pymongo.database import Database
 from pymongo.errors import CollectionInvalid, OperationFailure, PyMongoError
 
 DEFAULT_DB_NAME = "c2_16_wardsense"
 DEFAULT_TIMEOUT_MS = 5000
+DEFAULT_MAX_POOL_SIZE = 20
+DEFAULT_CONNECT_TIMEOUT_MS = 5000
+DEFAULT_SOCKET_TIMEOUT_MS = 10000
+VALID_STORAGE_BACKENDS = frozenset({"sqlite", "mongodb"})
 
 CORE_COLLECTIONS = (
     "users",
@@ -80,6 +85,9 @@ class MongoConfig:
     uri: str
     db_name: str = DEFAULT_DB_NAME
     server_selection_timeout_ms: int = DEFAULT_TIMEOUT_MS
+    max_pool_size: int = DEFAULT_MAX_POOL_SIZE
+    connect_timeout_ms: int = DEFAULT_CONNECT_TIMEOUT_MS
+    socket_timeout_ms: int = DEFAULT_SOCKET_TIMEOUT_MS
     test_uri: str | None = None
 
     @classmethod
@@ -90,6 +98,9 @@ class MongoConfig:
         uri: str | None = None,
         db_name: str | None = None,
         server_selection_timeout_ms: int | str | None = None,
+        max_pool_size: int | str | None = None,
+        connect_timeout_ms: int | str | None = None,
+        socket_timeout_ms: int | str | None = None,
         test_uri: str | None = None,
         use_test_uri: bool = False,
     ) -> "MongoConfig":
@@ -105,24 +116,67 @@ class MongoConfig:
         if not resolved_db:
             raise MongoConfigError("MONGO_DB_NAME must not be empty.")
 
-        raw_timeout = (
-            server_selection_timeout_ms
-            if server_selection_timeout_ms is not None
-            else (env.get("MONGO_SERVER_SELECTION_TIMEOUT_MS") or DEFAULT_TIMEOUT_MS)
-        )
-        try:
-            timeout = int(raw_timeout)
-        except (TypeError, ValueError) as exc:
-            raise MongoConfigError("MONGO_SERVER_SELECTION_TIMEOUT_MS must be a positive integer.") from exc
-        if timeout <= 0:
-            raise MongoConfigError("MONGO_SERVER_SELECTION_TIMEOUT_MS must be greater than zero.")
+        def _parse_pos_int(explicit: Any, env_key: str, default_val: int) -> int:
+            raw_val = explicit if explicit is not None else (env.get(env_key) or default_val)
+            try:
+                parsed = int(raw_val)
+            except (TypeError, ValueError) as exc:
+                raise MongoConfigError(f"{env_key} must be a positive integer.") from exc
+            if parsed <= 0:
+                raise MongoConfigError(f"{env_key} must be greater than zero.")
+            return parsed
+
+        timeout = _parse_pos_int(server_selection_timeout_ms, "MONGO_SERVER_SELECTION_TIMEOUT_MS", DEFAULT_TIMEOUT_MS)
+        pool_size = _parse_pos_int(max_pool_size, "MONGO_MAX_POOL_SIZE", DEFAULT_MAX_POOL_SIZE)
+        conn_timeout = _parse_pos_int(connect_timeout_ms, "MONGO_CONNECT_TIMEOUT_MS", DEFAULT_CONNECT_TIMEOUT_MS)
+        sock_timeout = _parse_pos_int(socket_timeout_ms, "MONGO_SOCKET_TIMEOUT_MS", DEFAULT_SOCKET_TIMEOUT_MS)
 
         return cls(
             uri=resolved_uri,
             db_name=resolved_db,
             server_selection_timeout_ms=timeout,
+            max_pool_size=pool_size,
+            connect_timeout_ms=conn_timeout,
+            socket_timeout_ms=sock_timeout,
             test_uri=resolved_test_uri,
         )
+
+
+def resolve_storage_backend(
+    backend: str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolves and validates STORAGE_BACKEND ('sqlite' default or 'mongodb')."""
+    env = os.environ if environ is None else environ
+    raw = backend if backend is not None else (env.get("STORAGE_BACKEND") or "sqlite")
+    normalized = str(raw).strip().lower()
+    if normalized not in VALID_STORAGE_BACKENDS:
+        raise MongoConfigError(
+            f"Unsupported STORAGE_BACKEND={raw!r}. Expected 'sqlite' or 'mongodb'."
+        )
+    return normalized
+
+
+def resolve_scheduler_enabled(
+    storage_backend: str,
+    explicit: bool | str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> bool:
+    """Resolves ENABLE_SCHEDULER: defaults True for sqlite, opt-in False for mongodb."""
+    if isinstance(explicit, bool):
+        return explicit
+    env = os.environ if environ is None else environ
+    raw = explicit if explicit is not None else env.get("ENABLE_SCHEDULER")
+    if raw is None or str(raw).strip() == "":
+        return storage_backend == "sqlite"
+    token = str(raw).strip().lower()
+    if token in ("1", "true", "yes", "on"):
+        return True
+    if token in ("0", "false", "no", "off"):
+        return False
+    raise MongoConfigError(f"Unsupported ENABLE_SCHEDULER={raw!r}. Expected '0' or '1'.")
 
 
 def _geojson_point_schema(*, nullable: bool = False) -> dict[str, Any]:
@@ -823,14 +877,18 @@ def create_client(
     *,
     uri: str | None = None,
     server_selection_timeout_ms: int | None = None,
-    client_factory: Callable[..., MongoClient] = MongoClient,
+    client_factory: Callable[..., MongoClient] | None = None,
 ) -> MongoClient:
     """Creates a timezone-aware PyMongo client without connecting on module import."""
     cfg = config or MongoConfig.from_env(uri=uri, server_selection_timeout_ms=server_selection_timeout_ms)
+    factory = client_factory if client_factory is not None else pymongo.MongoClient
     try:
-        return client_factory(
+        return factory(
             cfg.uri,
             serverSelectionTimeoutMS=cfg.server_selection_timeout_ms,
+            maxPoolSize=cfg.max_pool_size,
+            connectTimeoutMS=cfg.connect_timeout_ms,
+            socketTimeoutMS=cfg.socket_timeout_ms,
             tz_aware=True,
             tzinfo=timezone.utc,
         )
@@ -1006,7 +1064,7 @@ class MongoManager:
         self,
         config: MongoConfig | None = None,
         *,
-        client_factory: Callable[..., MongoClient] = MongoClient,
+        client_factory: Callable[..., MongoClient] | None = None,
     ):
         self._config = config
         self._client_factory = client_factory

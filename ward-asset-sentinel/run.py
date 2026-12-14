@@ -4,7 +4,7 @@ from pathlib import Path
 
 from seed import seed
 from ward import db
-from ward.app import create_app, start_scheduler
+from ward.app import close_app_storage, create_app, start_scheduler
 
 
 def _load_env():
@@ -28,10 +28,18 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     app = create_app()
-    con = db.connect(app.config["DB"])
-    seed(con)
-    con.commit()
-    con.close()
+    if app.config["STORAGE_BACKEND"] == "sqlite":
+        con = db.connect(app.config["DB"])
+        seed(con)
+        con.commit()
+        con.close()
+    else:
+        mgr = app.extensions["mongo"]
+        info = mgr.ping()
+        print(f"MongoDB connected ({info['target']}, db={info['db_name']}); runtime services remain in Phase 3A foundation mode.")
     start_scheduler(app)
     print(f"Open http://localhost:{args.port}")
-    app.run(host=args.host, port=args.port, threaded=True)
+    try:
+        app.run(host=args.host, port=args.port, threaded=True)
+    finally:
+        close_app_storage(app)

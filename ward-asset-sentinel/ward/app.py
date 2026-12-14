@@ -1,22 +1,70 @@
+import atexit
 import os
 import secrets
 import threading
 import time
+import weakref
 from functools import wraps
 from pathlib import Path
 
 import requests
-from flask import Flask, abort, g, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, abort, current_app, g, jsonify, request, send_file, send_from_directory, session
 from PIL import Image, ImageOps, UnidentifiedImageError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import agent, db, risk, service
+from . import agent, db, mongo, risk, service
 
 ROOT = Path(__file__).resolve().parent.parent
 STAFF = ("employee", "admin")
+_ACTIVE_MONGO_MANAGERS: weakref.WeakSet = weakref.WeakSet()
 
 
-def create_app(data_dir=None, ai_in_background=True):
+def _shutdown_mongo_managers():
+    for mgr in list(_ACTIVE_MONGO_MANAGERS):
+        mgr.close()
+
+
+atexit.register(_shutdown_mongo_managers)
+
+
+def get_mongo_manager(app=None):
+    """Returns the MongoManager attached to the active Flask app instance (one per app instance)."""
+    target = app or current_app
+    mgr = target.extensions.get("mongo")
+    if mgr is None:
+        raise RuntimeError("MongoDB runtime manager is not active for this Flask application.")
+    return mgr
+
+
+def get_mongo_db(app=None):
+    """Returns the configured MongoDB Database handle from the active Flask app's MongoManager."""
+    return get_mongo_manager(app).db
+
+
+def close_app_storage(app):
+    """Explicitly shuts down app-scoped storage resources (e.g., MongoClient) on app exit."""
+    if not hasattr(app, "extensions"):
+        return
+    mgr = app.extensions.get("mongo")
+    if mgr is not None:
+        _ACTIVE_MONGO_MANAGERS.discard(mgr)
+        mgr.close()
+
+
+def create_app(
+    data_dir=None,
+    ai_in_background=True,
+    *,
+    storage_backend=None,
+    enable_scheduler=None,
+    mongo_config=None,
+    mongo_manager=None,
+    mongo_client_factory=None,
+    verify_mongo_on_startup=True,
+):
+    backend = mongo.resolve_storage_backend(storage_backend)
+    scheduler_enabled = mongo.resolve_scheduler_enabled(backend, enable_scheduler)
+
     data = Path(data_dir or os.environ.get("DATA_DIR") or ROOT / "data")
     (data / "uploads").mkdir(parents=True, exist_ok=True)
     key_file = data / "secret.key"
@@ -25,13 +73,44 @@ def create_app(data_dir=None, ai_in_background=True):
         key_file.chmod(0o600)
 
     app = Flask(__name__, static_folder=None)
-    app.config.update(SECRET_KEY=key_file.read_text(), DB=str(data / "ward.db"), UPLOADS=data / "uploads",
-                      MAX_CONTENT_LENGTH=6 * 1024 * 1024, SESSION_COOKIE_SAMESITE="Lax",
-                      SESSION_COOKIE_SECURE=os.environ.get("HTTPS") == "1")
-    db.init(app.config["DB"])
+    app.config.update(
+        SECRET_KEY=key_file.read_text(),
+        DB=str(data / "ward.db"),
+        UPLOADS=data / "uploads",
+        MAX_CONTENT_LENGTH=6 * 1024 * 1024,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("HTTPS") == "1",
+        STORAGE_BACKEND=backend,
+        SCHEDULER_ENABLED=scheduler_enabled,
+        SCHEDULER_ACTIVE=False,
+    )
+
+    if backend == "sqlite":
+        db.init(app.config["DB"])
+        app.extensions["mongo"] = None
+    else:
+        cfg = mongo_config or (mongo_manager.config if mongo_manager is not None else mongo.MongoConfig.from_env())
+        mgr = mongo_manager or mongo.MongoManager(
+            cfg,
+            client_factory=mongo_client_factory,
+        )
+        if verify_mongo_on_startup:
+            try:
+                mgr.ping()
+                mgr.db.list_collection_names()
+            except Exception:
+                mgr.close()
+                raise
+        app.extensions["mongo"] = mgr
+        _ACTIVE_MONGO_MANAGERS.add(mgr)
+
     failed_logins = {}
 
     def con():
+        if app.config["STORAGE_BACKEND"] == "mongodb":
+            raise NotImplementedError(
+                "Operational route still uses SQLite and has not yet migrated to MongoDB (Phase 3A foundation)."
+            )
         if "con" not in g:
             g.con = db.connect(app.config["DB"])
         return g.con
@@ -70,6 +149,10 @@ def create_app(data_dir=None, ai_in_background=True):
         if "con" in g:
             g.con.rollback()
         return jsonify(error=str(exc)), 400
+
+    @app.errorhandler(NotImplementedError)
+    def not_migrated(exc):
+        return jsonify(error=str(exc)), 503
 
     for code, message in ((401, "Please sign in."), (403, "You do not have access to that."),
                           (404, "Not found."), (413, "The photo is too large (6 MB limit)."), (429, "Too many attempts. Wait a few minutes.")):
@@ -454,6 +537,48 @@ def create_app(data_dir=None, ai_in_background=True):
             raise service.Refused("Choose a team for the technician.")
         return jsonify(id=create_user(role, team if role == "technician" else None)), 201
 
+    @app.get("/api/health")
+    def health():
+        backend_name = app.config["STORAGE_BACKEND"]
+        sched_active = bool(app.config.get("SCHEDULER_ACTIVE", False))
+        sched_configured = bool(app.config.get("SCHEDULER_ENABLED", False))
+        if sched_active:
+            sched_status = "running"
+        elif backend_name == "mongodb" and sched_configured:
+            sched_status = "unsupported_in_phase_3a"
+        else:
+            sched_status = "disabled"
+
+        if backend_name == "sqlite":
+            try:
+                con().execute("SELECT 1").fetchone()
+            except Exception:
+                return jsonify(
+                    ok=False,
+                    storage_backend="sqlite",
+                    scheduler_active=sched_active,
+                    scheduler_status=sched_status,
+                    error="Database connectivity check failed.",
+                ), 503
+            return jsonify(
+                ok=True,
+                storage_backend="sqlite",
+                scheduler_active=sched_active,
+                scheduler_status=sched_status,
+            )
+
+        info = get_mongo_manager(app).health_check()
+        ok = bool(info.get("ok"))
+        payload = {
+            "ok": ok,
+            "storage_backend": "mongodb",
+            "scheduler_active": sched_active,
+            "scheduler_status": sched_status,
+        }
+        if not ok:
+            payload["error"] = "Database connectivity check failed."
+        return jsonify(payload), (200 if ok else 503)
+
     # ---------- website ----------
     @app.get("/")
     def index():
@@ -467,7 +592,17 @@ def create_app(data_dir=None, ai_in_background=True):
 
 
 def start_scheduler(app, every=24 * 3600):
-    """Finds overdue inspections and re-scores assets, at startup and then daily."""
+    """Finds overdue inspections and re-scores assets, at startup and then daily (SQLite only in Phase 3A)."""
+    if not app.config.get("SCHEDULER_ENABLED", True):
+        app.config["SCHEDULER_ACTIVE"] = False
+        return False
+    if app.config.get("STORAGE_BACKEND") != "sqlite":
+        # Shared-DB distributed scheduler locking is deferred to Phase 3B/3C; never run SQLite cycle against MongoDB mode.
+        app.config["SCHEDULER_ACTIVE"] = False
+        return False
+    if app.config.get("SCHEDULER_ACTIVE"):
+        return True
+
     def loop():
         while True:
             c = db.connect(app.config["DB"])
@@ -477,4 +612,7 @@ def start_scheduler(app, every=24 * 3600):
             finally:
                 c.close()
             time.sleep(every)
+
+    app.config["SCHEDULER_ACTIVE"] = True
     threading.Thread(target=loop, daemon=True).start()
+    return True
