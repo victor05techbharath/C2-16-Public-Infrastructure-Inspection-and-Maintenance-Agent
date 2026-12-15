@@ -107,9 +107,9 @@ export function AdminAnalytics({ openAsset }) {
 
 export function Orders() {
   const state = useData("orders");
-  const overview = useData("overview");
+  const teamsState = useData("work-order-teams");
   const [busy, run] = useAction();
-  const teams = overview.data?.teams ?? [];
+  const teams = teamsState.data ?? [];
   return (
     <div className="stack">
       <Loading state={state} empty="No work orders yet. Run the agent.">{(list) => (
@@ -126,7 +126,7 @@ export function Orders() {
                 <td><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
                 <td>{o.status === "queued" || o.status === "assigned" ? (
                   <select aria-label={`Team for WO-${o.id}`} value={o.team ?? ""} disabled={busy}
-                    onChange={(e) => run(`orders/${o.id}/assign`, { team: e.target.value }, "Assigned.", () => { state.reload(); overview.reload(); })}>
+                    onChange={(e) => run(`orders/${o.id}/assign`, { team: e.target.value }, "Assigned.", () => { state.reload(); teamsState.reload(); })}>
                     <option value="" disabled>Choose team</option>
                     {teams.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                   </select>

@@ -492,11 +492,7 @@ def test_make_safe_coexistence_team_capacity_and_503_boundaries(phase3b2_env):
     assigned_elec = [w for w in db["work_orders"].docs if w.get("legacy_team_name") == "Electrical crew" and w["status"] == "assigned"]
     assert len(assigned_elec) <= 3  # never exceeds configured Electrical crew capacity
 
-    # Phase 3B-3 / 3B-4 routes intentionally remain unmigrated (HTTP 503) in MongoDB mode
-    assert adm.get("/api/orders").status_code == 503
-    assert tech.post("/api/orders/1/submit", data={"note": "done"}, headers=H).status_code == 503
-    assert emp.post("/api/orders/1/verify", json={"approved": True}, headers=H).status_code == 503
-    assert adm.post("/api/orders/1/assign", json={"team": "Electrical crew"}, headers=H).status_code == 503
+    # Phase 3B-4 routes intentionally remain unmigrated (HTTP 503) in MongoDB mode
     assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
     assert adm.get("/api/overview").status_code == 503
     assert adm.get("/api/analytics").status_code == 503
@@ -606,11 +602,9 @@ def test_structured_chat_actions_bridge_to_mongo_and_preserve_rbac(phase3b2_env,
     assert cit1.post("/api/agent/chat", json={"action": {"tool": "report_failure", "args": {"asset_id": "SL-022", "text": "x"}}}, headers=H).status_code == 400
     assert tech.post("/api/agent/chat", json={"action": {"tool": "report_failure", "args": {"asset_id": "SL-022", "text": "x"}}}, headers=H).status_code == 400
 
-    # 5. Deferred actions return HTTP 503 cleanly for permitted roles (400 for unpermitted roles)
-    assert emp.post("/api/agent/chat", json={"action": {"tool": "verify_work_order", "args": {"order_id": 1, "approved": True}}}, headers=H).status_code == 503
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "assign_team", "args": {"order_id": 1, "team": "Electrical crew"}}}, headers=H).status_code == 503
-    assert tech.post("/api/agent/chat", json={"action": {"tool": "complete_work_order", "args": {"order_id": 1, "note": "done"}}}, headers=H).status_code == 503
+    # 5. Phase 3B-4 deferred actions return HTTP 503 cleanly for permitted roles (400 for unpermitted roles)
     assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 503
+    assert emp.post("/api/agent/chat", json={"action": {"tool": "create_or_update_work_order", "args": {"asset_id": "SL-022", "kind": "Corrective repair", "days": 5, "reason": "x"}}}, headers=H).status_code == 503
     assert emp.post("/api/agent/chat", json={"action": {"tool": "assign_team", "args": {"order_id": 1, "team": "Electrical crew"}}}, headers=H).status_code == 400
     assert cit1.post("/api/agent/chat", json={"action": {"tool": "verify_work_order", "args": {"order_id": 1, "approved": True}}}, headers=H).status_code == 400
     assert adm.post("/api/agent/chat", json={"action": {"tool": "unknown_tool", "args": {}}}, headers=H).status_code == 400

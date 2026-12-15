@@ -588,9 +588,29 @@ def create_app(
         service.report_failure(con(), asset_id, text("text"), g.user)
         return jsonify(ok=True)
 
+    @app.get("/api/work-order-teams")
+    @need("admin")
+    def work_order_teams():
+        if is_mongo():
+            return jsonify(get_workflow_service().list_work_order_teams())
+        teams = service.team_load(con())
+        return jsonify([
+            {
+                "name": t["name"],
+                "skill": t["skill"],
+                "capacity": int(t["capacity"]),
+                "load": int(t["load"]),
+                "available_capacity": max(0, int(t["capacity"]) - int(t["load"])),
+            }
+            for t in teams
+        ])
+
     @app.get("/api/orders")
     @need("technician", *STAFF)
     def orders():
+        if is_mongo():
+            include_closed = request.args.get("include_closed") == "1"
+            return jsonify(get_workflow_service().list_orders(actor=g.user, include_closed=include_closed))
         sql = "SELECT o.*, a.name AS asset_name, a.place, a.map_x, a.map_y, a.type FROM orders o JOIN assets a ON a.id=o.asset_id "
         args = ()
         if g.user["role"] == "technician":
@@ -609,18 +629,43 @@ def create_app(
     @app.post("/api/orders/<int:order_id>/submit")
     @need("technician")
     def submit(order_id):
+        if is_mongo():
+            get_workflow_service().submit_work_order(
+                order_id=order_id,
+                note=text("note"),
+                photo_upload=request.files.get("photo"),
+                actor=g.user,
+            )
+            return jsonify(ok=True)
         service.submit_work(con(), order_id, text("note"), save_photo(), g.user)
         return jsonify(ok=True)
 
     @app.post("/api/orders/<int:order_id>/verify")
     @need(*STAFF)
     def verify(order_id):
+        if is_mongo():
+            raw = body()
+            get_workflow_service().verify_work_order(
+                order_id=order_id,
+                approved=raw.get("approved"),
+                replaced=raw.get("replaced"),
+                comment=text("comment", required=False),
+                actor=g.user,
+            )
+            return jsonify(ok=True)
         service.verify(con(), order_id, bool(body().get("approved")), bool(body().get("replaced")), text("comment", required=False), g.user)
         return jsonify(ok=True)
 
     @app.post("/api/orders/<int:order_id>/assign")
     @need("admin")
     def assign(order_id):
+        if is_mongo():
+            get_workflow_service().assign_work_order(
+                order_id=order_id,
+                team=text("team"),
+                actor=g.user,
+            )
+            return jsonify(ok=True)
         service.assign(con(), order_id, text("team"))
         return jsonify(ok=True)
 

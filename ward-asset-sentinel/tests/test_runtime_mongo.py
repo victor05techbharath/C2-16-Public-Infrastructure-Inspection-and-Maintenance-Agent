@@ -162,8 +162,8 @@ def test_mongodb_client_is_process_scoped_reused_and_never_mutates_startup(tmp_p
                 assert sensitive not in raw_body
         assert len(created_clients) == 1
 
-        # Unmigrated operational routes (e.g., /api/orders) keep RBAC (401 when unauthenticated) and fail 503 without SQLite fallback
-        assert client.get("/api/orders").status_code == 401
+        # Unmigrated operational routes (e.g., /api/overview) keep RBAC (401 when unauthenticated) and fail 503 without SQLite fallback
+        assert client.get("/api/overview").status_code == 401
         fake_auth_app = create_app(
             tmp_path / "unmig",
             storage_backend="mongodb",
@@ -175,7 +175,7 @@ def test_mongodb_client_is_process_scoped_reused_and_never_mutates_startup(tmp_p
             c2 = fake_auth_app.test_client()
             with c2.session_transaction() as sess:
                 sess["uid"] = 2
-            unmigrated = c2.get("/api/orders")
+            unmigrated = c2.get("/api/overview")
             assert unmigrated.status_code == 503
             assert "Phase 3A" in unmigrated.get_json()["error"]
             assert not (tmp_path / "unmig" / "ward.db").exists()

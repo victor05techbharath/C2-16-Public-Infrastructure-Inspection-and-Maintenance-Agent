@@ -68,23 +68,39 @@ def _matches_filter(doc: dict, query: dict) -> bool:
                     return False
                 continue
         val = doc
+        exists_flag = True
         for part in k.split("."):
-            if isinstance(val, dict):
+            if isinstance(val, dict) and part in val:
                 val = val.get(part)
             else:
                 val = None
+                exists_flag = False
                 break
         if isinstance(cond, dict):
-            if "$ne" in cond and val == cond["$ne"]:
+            if "$exists" in cond and bool(cond["$exists"]) != exists_flag:
                 return False
+            if "$ne" in cond:
+                if isinstance(val, list):
+                    if cond["$ne"] in val:
+                        return False
+                elif val == cond["$ne"]:
+                    return False
             if "$in" in cond and val not in cond["$in"]:
+                return False
+            if "$lt" in cond and (val is None or not (val < cond["$lt"])):
+                return False
+            if "$lte" in cond and (val is None or not (val <= cond["$lte"])):
+                return False
+            if "$gt" in cond and (val is None or not (val > cond["$gt"])):
+                return False
+            if "$gte" in cond and (val is None or not (val >= cond["$gte"])):
                 return False
             if "$regex" in cond:
                 flags = re.IGNORECASE if "i" in cond.get("$options", "") else 0
                 if not isinstance(val, str) or not re.search(cond["$regex"], val, flags):
                     return False
         else:
-            if isinstance(val, list):
+            if isinstance(val, list) and not isinstance(cond, list):
                 if cond not in val:
                     return False
             elif val != cond:
@@ -106,6 +122,30 @@ def _apply_projection(doc: dict, proj: dict | None) -> dict:
     for k in excludes:
         out.pop(k, None)
     return out
+
+
+def _apply_update_doc(base: dict, update: dict, *, is_insert: bool) -> dict:
+    doc = dict(base)
+    if is_insert and "$setOnInsert" in update:
+        doc.update(copy.deepcopy(update["$setOnInsert"]))
+    if "$set" in update:
+        doc.update(copy.deepcopy(update["$set"]))
+    for k, delta in update.get("$inc", {}).items():
+        doc[k] = int(doc.get(k, 0)) + int(delta)
+    for k, cap in update.get("$max", {}).items():
+        cur = int(doc.get(k, 0))
+        doc[k] = max(cur, int(cap))
+    for k, spec in update.get("$addToSet", {}).items():
+        arr = list(doc.get(k) or [])
+        items = spec["$each"] if isinstance(spec, dict) and "$each" in spec else [spec]
+        for item in items:
+            if item not in arr:
+                arr.append(item)
+        doc[k] = arr
+    for k, target in update.get("$pull", {}).items():
+        arr = list(doc.get(k) or [])
+        doc[k] = [el for el in arr if el != target]
+    return doc
 
 
 class StrictInMemoryCollection:
@@ -179,9 +219,7 @@ class StrictInMemoryCollection:
         with self._lock:
             for i, existing in enumerate(self.docs):
                 if _matches_filter(existing, query):
-                    updated = dict(existing)
-                    if "$set" in update:
-                        updated.update(update["$set"])
+                    updated = _apply_update_doc(existing, update, is_insert=False)
                     self._validate(updated)
                     self._check_unique(updated, ignore_idx=i)
                     self.docs[i] = updated
@@ -202,22 +240,14 @@ class StrictInMemoryCollection:
         with self._lock:
             for i, existing in enumerate(self.docs):
                 if _matches_filter(existing, query):
-                    new_doc = dict(existing)
-                    for k, delta in update.get("$inc", {}).items():
-                        new_doc[k] = int(new_doc.get(k, 0)) + int(delta)
-                    for k, cap in update.get("$max", {}).items():
-                        cur = int(new_doc.get(k, 0))
-                        new_doc[k] = max(cur, int(cap))
+                    new_doc = _apply_update_doc(existing, update, is_insert=False)
                     self._validate(new_doc)
                     self.docs[i] = new_doc
                     return dict(new_doc if return_document == ReturnDocument.AFTER else existing)
             if not upsert:
                 return None
-            created = dict(query)
-            for k, delta in update.get("$inc", {}).items():
-                created[k] = int(delta)
-            for k, cap in update.get("$max", {}).items():
-                created[k] = max(int(created.get(k, 0)), int(cap))
+            seed = {k: v for k, v in query.items() if not isinstance(v, dict)}
+            created = _apply_update_doc(seed, update, is_insert=True)
             self._validate(created)
             self.docs.append(created)
             return dict(created)
@@ -272,18 +302,27 @@ class FakeMongoManager:
 
     @contextmanager
     def transaction(self, *, require_replica_set: bool = True):
-        # Simulated rollback/commit snapshot for offline unit tests (excludes counters, matching server behavior).
+        # Simulated rollback/commit snapshot for offline unit tests (preserves monotonic ID counters while rolling back CAP:: slots).
         self.transaction_count += 1
         snapshots = {
             name: copy.deepcopy(col.docs)
             for name, col in self.db._cols.items()
             if name != "counters"
         }
+        cap_snapshots = copy.deepcopy([
+            d for d in self.db._cols["counters"].docs
+            if str(d.get("_id", "")).startswith("CAP::")
+        ])
         try:
             yield object()
         except Exception:
             for name, docs in snapshots.items():
                 self.db._cols[name].docs = docs
+            non_cap = [
+                d for d in self.db._cols["counters"].docs
+                if not str(d.get("_id", "")).startswith("CAP::")
+            ]
+            self.db._cols["counters"].docs = non_cap + cap_snapshots
             raise
 
     def close(self):
@@ -676,10 +715,10 @@ def test_mongo_asset_creation_updates_validation_and_counters(mongo_env):
         seqs = list(pool.map(lambda _: counters.next_seq("CMP"), range(25)))
     assert len(seqs) == 25 and len(set(seqs)) == 25
 
-    # Unmigrated Phase 3B-3/3B-4 routes still return 503 safely; never create local ward.db
-    assert adm.get("/api/orders").status_code == 503
+    # Unmigrated Phase 3B-4 routes still return 503 safely; never create local ward.db
     assert adm.get("/api/overview").status_code == 503
     assert adm.get("/api/analytics").status_code == 503
+    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 503
     assert adm.get("/api/log").status_code == 503
 
     # Verify PATCH DTO matches SQLite describe contract (no history) and logs risk_assessment + asset_events + audit_logs

@@ -24,7 +24,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pymongo import DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from . import risk, service
+from . import mongo, risk, service
 from .repositories import (
     CounterRepo,
     _to_iso_date,
@@ -32,6 +32,7 @@ from .repositories import (
     _utc_today,
     _validate_coordinates,
 )
+from .work_order_mongo import WorkOrderRepo, parse_strict_bool
 
 MAX_PHOTO_BYTES = 6 * 1024 * 1024
 
@@ -258,8 +259,23 @@ class AttachmentRepo:
                 wo = self.work_orders.find_one({"asset_id": att.get("asset_id"), "$or": wo_filters}, {"_id": 1})
                 return wo is not None
             if att.get("entity_type") in ("work_order_completion", "work_order_progress"):
-                wo = self.work_orders.find_one({"work_order_id": att.get("entity_id"), "$or": wo_filters}, {"_id": 1})
-                return wo is not None
+                wo = self.work_orders.find_one(
+                    {"work_order_id": att.get("entity_id")},
+                    {"_id": 0, "assignee_id": 1, "legacy_team_name": 1, "completion_evidence": 1},
+                )
+                if wo is None:
+                    return False
+                if att.get("entity_type") == "work_order_completion":
+                    ce = wo.get("completion_evidence") or {}
+                    if (
+                        ce.get("photo_attachment_id") != att.get("attachment_id")
+                        and ce.get("photo_storage_key") != storage_key
+                    ):
+                        # Rejected or superseded completion evidence is retained for staff audit, never technician access
+                        return False
+                if wo.get("assignee_id"):
+                    return bool(uid and wo["assignee_id"] == uid)
+                return bool(team and wo.get("legacy_team_name") == team)
             return False
         return False
 
@@ -515,10 +531,12 @@ class MongoWorkflowService:
         tx_factory: Callable[[], Any] | None = None,
         bucket: Any | None = None,
         bucket_factory: Callable[[Any], Any] | None = None,
+        allow_standalone_compensation: bool = False,
     ):
         self.db = db
         self.counters = counters or CounterRepo(db)
         self.tx_factory = tx_factory
+        self.allow_standalone_compensation = bool(allow_standalone_compensation)
         self.assets = db["assets"]
         self.areas = db["areas"]
         self.users = db["users"]
@@ -538,6 +556,7 @@ class MongoWorkflowService:
         )
         self.complaint_repo = ComplaintRepo(db, self.counters)
         self.inspection_failure_repo = InspectionFailureRepo(db, self.counters)
+        self.work_order_repo = WorkOrderRepo(db, self.counters)
         self._local = threading.local()
 
     def _track_insert(self, coll: Any, flt: dict[str, Any]) -> None:
@@ -545,14 +564,50 @@ class MongoWorkflowService:
         if stack is not None:
             stack.append((coll, flt))
 
+    def _track_acquired_cap(self, team_name: str) -> None:
+        cap_list = getattr(self._local, "acquired_caps", None)
+        if cap_list is not None:
+            cap_list.append(team_name)
+
+    def _track_snapshot(self, coll: Any, key_field: str, key_val: Any, doc: Any) -> None:
+        snaps = getattr(self._local, "extra_snapshots", None)
+        if snaps is None or doc is None:
+            return
+        uid = (id(coll), key_field, key_val)
+        if uid not in snaps:
+            snaps[uid] = (coll, key_field, key_val, copy.deepcopy(doc))
+
+    def _mark_dirty(self) -> None:
+        if getattr(self._local, "undo_inserts", None) is not None:
+            self._local.tx_dirty = True
+
+    def _snapshot_cap_doc(self, team_name: str | None) -> None:
+        if not team_name or getattr(self._local, "cap_snapshots", None) is None:
+            return
+        cap_id = f"CAP::{team_name}"
+        if cap_id not in self._local.cap_snapshots:
+            existing = self.counters.col.find_one({"_id": cap_id})
+            self._local.cap_snapshots[cap_id] = (existing is None, copy.deepcopy(existing))
+
     def _run_in_tx(self, fn: Callable[[Any], Any], *, asset_id: str) -> Any:
         if self.tx_factory is not None:
             with self.tx_factory() as session:
                 return fn(session)
-        # Standalone non-transactional fallback: record compensating rollback metadata
+        # Fail closed on real multi-process MongoDB clients lacking replica-set transactions unless explicitly allowed
+        if getattr(self.db, "client", None) is not None and not self.allow_standalone_compensation:
+            raise mongo.MongoTransactionError(
+                "MongoDB multi-document work-order/capacity operations require a replica-set transaction."
+            )
+        # Standalone non-transactional test fallback: record compensating rollback metadata
         prior_asset = copy.deepcopy(self.assets.find_one({"asset_id": asset_id}))
         prior_orders = copy.deepcopy(list(self.work_orders.find({"asset_id": asset_id})))
+        prior_complaints = copy.deepcopy(list(self.complaints.find({"asset_id": asset_id})))
+        prior_maint = copy.deepcopy(list(self.maintenance.find({"asset_id": asset_id})))
+        prior_techs = copy.deepcopy(list(self.users.find({"role": "technician"})))
         self._local.undo_inserts = []
+        self._local.extra_snapshots = {}
+        self._local.cap_snapshots = {}
+        self._local.tx_dirty = False
         try:
             return fn(None)
         except Exception:
@@ -561,21 +616,59 @@ class MongoWorkflowService:
                     coll.delete_one(flt)
                 except Exception:
                     pass
-            if prior_asset is not None:
-                try:
-                    restore_asset = {k: v for k, v in prior_asset.items() if k != "_id"}
-                    self.assets.update_one({"asset_id": asset_id}, {"$set": restore_asset})
-                except Exception:
-                    pass
-            for wo in prior_orders:
-                try:
-                    restore_wo = {k: v for k, v in wo.items() if k != "_id"}
-                    self.work_orders.update_one({"work_order_id": wo["work_order_id"]}, {"$set": restore_wo})
-                except Exception:
-                    pass
+            if self._local.tx_dirty or self._local.undo_inserts or self._local.extra_snapshots:
+                if prior_asset is not None:
+                    try:
+                        restore_asset = {k: v for k, v in prior_asset.items() if k != "_id"}
+                        self.assets.update_one({"asset_id": asset_id}, {"$set": restore_asset})
+                    except Exception:
+                        pass
+                for wo in prior_orders:
+                    try:
+                        restore_wo = {k: v for k, v in wo.items() if k != "_id"}
+                        self.work_orders.update_one({"work_order_id": wo["work_order_id"]}, {"$set": restore_wo})
+                    except Exception:
+                        pass
+                for c_doc in prior_complaints:
+                    try:
+                        restore_c = {k: v for k, v in c_doc.items() if k != "_id"}
+                        self.complaints.update_one({"complaint_id": c_doc["complaint_id"]}, {"$set": restore_c})
+                    except Exception:
+                        pass
+                for m_doc in prior_maint:
+                    try:
+                        restore_m = {k: v for k, v in m_doc.items() if k != "_id"}
+                        self.maintenance.update_one({"maintenance_id": m_doc["maintenance_id"]}, {"$set": restore_m})
+                    except Exception:
+                        pass
+                for coll, key_field, key_val, orig_doc in self._local.extra_snapshots.values():
+                    try:
+                        restore_doc = {k: v for k, v in orig_doc.items() if k != "_id"}
+                        coll.update_one({key_field: key_val}, {"$set": restore_doc})
+                    except Exception:
+                        pass
+                for cap_id, (was_missing, orig_cap) in self._local.cap_snapshots.items():
+                    try:
+                        if was_missing:
+                            self.counters.col.delete_one({"_id": cap_id})
+                        elif orig_cap is not None:
+                            self.counters.col.update_one(
+                                {"_id": cap_id},
+                                {"$set": {k: v for k, v in orig_cap.items() if k != "_id"}},
+                            )
+                    except Exception:
+                        pass
+                for u_doc in prior_techs:
+                    try:
+                        self.users.update_one({"user_id": u_doc["user_id"]}, {"$set": {"active_order_count": u_doc.get("active_order_count", 0)}})
+                    except Exception:
+                        pass
             raise
         finally:
             self._local.undo_inserts = None
+            self._local.extra_snapshots = None
+            self._local.cap_snapshots = None
+            self._local.tx_dirty = False
 
     @staticmethod
     def _skw(session: Any) -> dict[str, Any]:
@@ -1000,7 +1093,7 @@ class MongoWorkflowService:
             return []
 
         active_orders = list(
-            self.work_orders.find({"status": {"$in": ["assigned", "in_progress", "partial_blocked"]}}, **kw)
+            self.work_orders.find({"status": {"$in": list(WorkOrderRepo.ACTIVE_LOAD_STATUSES)}}, **kw)
         )
         load_by_team: dict[str, int] = {t["name"]: 0 for t in teams}
         for o in active_orders:
@@ -1048,6 +1141,13 @@ class MongoWorkflowService:
                 continue
             chosen = min(free, key=lambda t: (load_by_team.get(t["name"], 0), t["name"]))
             team_name = chosen["name"]
+            self._snapshot_cap_doc(team_name)
+            if not self.work_order_repo.acquire_team_slot(
+                team_name, chosen["capacity"], work_order_id=wo["work_order_id"], session=session
+            ):
+                continue
+            self._track_snapshot(self.work_orders, "work_order_id", wo["work_order_id"], wo)
+            self._track_snapshot(self.assets, "asset_id", asset["asset_id"], asset)
             assignee_uid = tech_by_team.get(team_name)
             res = self.work_orders.update_one(
                 {"work_order_id": wo["work_order_id"], "status": "queued"},
@@ -1055,8 +1155,13 @@ class MongoWorkflowService:
                 **kw,
             )
             if getattr(res, "modified_count", 1) == 0:
+                self.work_order_repo.release_team_slot(
+                    team_name, work_order_id=wo["work_order_id"], session=session
+                )
                 continue
+            self._mark_dirty()
 
+            self.work_order_repo.adjust_technician_active_count(assignee_uid, 1, session=session)
             load_by_team[team_name] = load_by_team.get(team_name, 0) + 1
             wo_updated = {**wo, "status": "assigned", "legacy_team_name": team_name, "assignee_id": assignee_uid}
             dispatched.append(wo_updated)
@@ -1081,6 +1186,7 @@ class MongoWorkflowService:
                     {"asset_id": asset["asset_id"], "status": "open", "resolved_at": None},
                     **kw,
                 ):
+                    self._track_snapshot(self.complaints, "complaint_id", comp["complaint_id"], comp)
                     self.complaints.update_one(
                         {"complaint_id": comp["complaint_id"]},
                         {"$set": {"status": "in_progress", "linked_work_order_id": wo["work_order_id"]}},
@@ -1117,6 +1223,7 @@ class MongoWorkflowService:
         today_dt: datetime,
         complaint_id: str | None = None,
         skip_plan: bool = False,
+        skip_dispatch: bool = False,
         session: Any = None,
     ) -> dict[str, Any]:
         kw = self._skw(session)
@@ -1180,7 +1287,8 @@ class MongoWorkflowService:
             "updated_at": now_dt,
         }
         self.assets.update_one({"asset_id": asset_id}, {"$set": final_asset_patch}, **kw)
-        self._dispatch_queued_orders(now_dt=now_dt, session=session)
+        if not skip_dispatch:
+            self._dispatch_queued_orders(now_dt=now_dt, session=session)
         return r
 
     # ------------------------------------------------------------------
@@ -1515,6 +1623,592 @@ class MongoWorkflowService:
 
         return self._run_in_tx(_tx, asset_id=asset_id)
 
+    # ------------------------------------------------------------------
+    # Phase 3B-3: Work-Order Listing, Assignment, Completion & Verification
+    # ------------------------------------------------------------------
+
+    def list_work_order_teams(self) -> list[dict[str, Any]]:
+        return self.work_order_repo.list_work_order_teams()
+
+    def list_orders(self, *, actor: Mapping[str, Any], include_closed: bool = False) -> list[dict[str, Any]]:
+        return self.work_order_repo.list_orders(
+            actor=actor,
+            include_closed=include_closed,
+            ref_date=_utc_today(),
+        )
+
+    def assign_work_order(
+        self,
+        *,
+        order_id: int | str,
+        team: str,
+        actor: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        clean_team = str(team or "").strip()
+        if not clean_team:
+            raise service.Refused("Please fill in: team.")
+
+        wo_pre = self.work_order_repo.get_by_legacy_or_business_id(order_id)
+        if wo_pre.get("status") not in ("queued", "assigned"):
+            raise service.Refused("Only queued or assigned work can be given to a team.")
+        asset_pre = self._get_asset_or_raise(wo_pre["asset_id"])
+        self.work_order_repo.validate_team_for_asset(clean_team, asset_pre)
+
+        now_dt = _utc_now()
+        wo_num = wo_pre.get("legacy_order_id") or wo_pre["work_order_id"]
+
+        def _tx(session: Any) -> dict[str, Any]:
+            kw = self._skw(session)
+            wo = self.work_order_repo.get_by_legacy_or_business_id(order_id, session=session)
+            if wo.get("status") not in ("queued", "assigned"):
+                raise service.Refused("Only queued or assigned work can be given to a team.")
+            asset_doc = self._get_asset_or_raise(wo["asset_id"], session=session)
+            team_meta = self.work_order_repo.validate_team_for_asset(clean_team, asset_doc, session=session)
+
+            wo_id = wo["work_order_id"]
+            actual_old_team = wo.get("legacy_team_name")
+            prev_assignee = wo.get("assignee_id")
+            new_assignee = self.work_order_repo.resolve_assignee_for_team(clean_team, session=session)
+
+            # Clear extra snapshots on pure CAS contention before tx writes so aborted contender doesn't clobber winner
+            need_slot = actual_old_team != clean_team
+            if need_slot:
+                self._snapshot_cap_doc(clean_team)
+                if not self.work_order_repo.acquire_team_slot(
+                    clean_team, team_meta["capacity"], work_order_id=wo_id, session=session
+                ):
+                    raise service.Refused(f"{clean_team} has no free capacity.")
+
+            if actual_old_team == clean_team and wo.get("status") == "assigned" and prev_assignee == new_assignee:
+                # Ensure legacy/missing capacity counter records this existing assignment idempotently
+                self._snapshot_cap_doc(clean_team)
+                self.work_order_repo.acquire_team_slot(
+                    clean_team, team_meta["capacity"], work_order_id=wo_id, session=session
+                )
+                return {"ok": True, "work_order_id": wo_id, "team": clean_team}
+
+            res = self.work_orders.update_one(
+                {
+                    "work_order_id": wo_id,
+                    "status": wo["status"],
+                    "legacy_team_name": actual_old_team,
+                },
+                {"$set": {"status": "assigned", "legacy_team_name": clean_team, "assignee_id": new_assignee}},
+                **kw,
+            )
+            if getattr(res, "modified_count", 0) == 0:
+                latest = self.work_orders.find_one(
+                    {"work_order_id": wo_id},
+                    {"_id": 0, "status": 1, "legacy_team_name": 1},
+                    **kw,
+                )
+                if latest and latest.get("status") == "assigned" and latest.get("legacy_team_name") == clean_team:
+                    return {"ok": True, "work_order_id": wo_id, "team": clean_team}
+                if need_slot:
+                    self.work_order_repo.release_team_slot(
+                        clean_team, work_order_id=wo_id, session=session
+                    )
+                raise service.Refused("Work order was modified concurrently; please retry.")
+
+            self._mark_dirty()
+            if need_slot and actual_old_team:
+                self._snapshot_cap_doc(actual_old_team)
+                self.work_order_repo.release_team_slot(
+                    actual_old_team, work_order_id=wo_id, session=session
+                )
+
+            if prev_assignee != new_assignee:
+                if prev_assignee:
+                    self.work_order_repo.adjust_technician_active_count(prev_assignee, -1, session=session)
+                if new_assignee:
+                    self.work_order_repo.adjust_technician_active_count(new_assignee, 1, session=session)
+
+            if wo.get("is_active_standard_order"):
+                cur_std = asset_doc.get("active_standard_order")
+                if not cur_std or cur_std.get("work_order_id") == wo_id:
+                    summary_order = {
+                        "work_order_id": wo_id,
+                        "legacy_order_id": wo.get("legacy_order_id"),
+                        "work_order_type": wo["work_order_type"],
+                        "status": "assigned",
+                        "due_date": wo["due_date"],
+                        "escalated": bool(wo.get("escalated")),
+                    }
+                    self.assets.update_one(
+                        {"asset_id": asset_doc["asset_id"]},
+                        {"$set": {"active_standard_order": summary_order, "updated_at": now_dt}},
+                        **kw,
+                    )
+                for comp in self.complaints.find(
+                    {"asset_id": asset_doc["asset_id"], "status": "open", "resolved_at": None},
+                    **kw,
+                ):
+                    self.complaints.update_one(
+                        {"complaint_id": comp["complaint_id"]},
+                        {"$set": {"status": "in_progress", "linked_work_order_id": wo_id}},
+                        **kw,
+                    )
+
+            self._append_event(
+                asset_doc=asset_doc,
+                event_type="work_order",
+                legacy_kind="note",
+                event_ref=wo_id,
+                actor_id=str(actor.get("user_id") or actor.get("id") or "SYSTEM"),
+                actor_name=str(actor.get("name") or "Administrator"),
+                timestamp=now_dt,
+                summary=f"WO-{wo_num} assigned to {clean_team}",
+                session=session,
+            )
+            self._append_audit(
+                actor=actor,
+                action="work_order_assigned",
+                target_type="work_order",
+                target_id=wo_id,
+                area_id=asset_doc["area_id"],
+                reason=f"Assigned work order to {clean_team}.",
+                metadata={"team": clean_team, "previous_team": actual_old_team},
+                timestamp=now_dt,
+                session=session,
+            )
+            self._append_agent_log(
+                f"WO-{wo_num}: assigned to {clean_team}.",
+                context={"asset_id": asset_doc["asset_id"], "work_order_id": wo_id},
+                at=now_dt,
+                session=session,
+            )
+            return {"ok": True, "work_order_id": wo_id, "team": clean_team}
+
+        return self._run_in_tx(_tx, asset_id=wo_pre["asset_id"])
+
+    def submit_work_order(
+        self,
+        *,
+        order_id: int | str,
+        note: str,
+        photo_upload: Any,
+        actor: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        clean_note = str(note or "").strip()[:500]
+        if not clean_note:
+            raise service.Refused("Please fill in: note.")
+
+        wo_pre = self.work_order_repo.get_by_legacy_or_business_id(order_id)
+        actor_team = actor.get("team")
+        actor_uid = str(actor.get("user_id") or "")
+        if wo_pre.get("status") != "assigned" or not actor_team or wo_pre.get("legacy_team_name") != actor_team:
+            raise service.Refused("This job is not assigned to your team.")
+        if wo_pre.get("assignee_id") and wo_pre["assignee_id"] != actor_uid:
+            raise service.Refused("This job is not assigned to your team.")
+
+        prepared_photo = self.attachment_repo.sanitize_jpeg_upload(photo_upload)
+        if prepared_photo is None:
+            raise service.Refused("Attach a photo of the finished work.")
+
+        # Stage 1: upload proof bytes to GridFS outside any DB transaction
+        staged_att_id, staged_gridfs_id = self.attachment_repo.upload_gridfs_bytes(prepared_photo)
+        now_dt = _utc_now()
+        wo_num = wo_pre.get("legacy_order_id") or wo_pre["work_order_id"]
+
+        def _tx(session: Any) -> dict[str, Any]:
+            kw = self._skw(session)
+            asset_doc = self._get_asset_or_raise(wo_pre["asset_id"], session=session)
+            cond_filter: dict[str, Any] = {
+                "work_order_id": wo_pre["work_order_id"],
+                "status": "assigned",
+                "legacy_team_name": actor_team,
+            }
+            if wo_pre.get("assignee_id"):
+                cond_filter["assignee_id"] = actor_uid
+
+            completion_doc = {
+                "submitted_by": actor_uid,
+                "submitted_at": now_dt,
+                "notes": clean_note,
+                "photo_attachment_id": staged_att_id,
+                "photo_storage_key": prepared_photo["storage_key"],
+                "ai_check": None,
+            }
+            res = self.work_orders.update_one(
+                cond_filter,
+                {"$set": {"status": "review", "completion_evidence": completion_doc}},
+                **kw,
+            )
+            if getattr(res, "modified_count", 0) == 0:
+                raise service.Refused("This job is not assigned to your team.")
+
+            att_doc = self.attachment_repo.build_attachment_doc(
+                att_id=staged_att_id,
+                prepared=prepared_photo,
+                gridfs_file_id=staged_gridfs_id,
+                entity_type="work_order_completion",
+                entity_id=wo_pre["work_order_id"],
+                asset_id=asset_doc["asset_id"],
+                area_id=asset_doc["area_id"],
+                photo_role="after_completion",
+                uploaded_by=actor_uid,
+                uploaded_at=now_dt,
+            )
+            self.attachments.insert_one(att_doc, **kw)
+            self._track_insert(self.attachments, {"attachment_id": staged_att_id})
+
+            if wo_pre.get("is_active_standard_order"):
+                cur_std = asset_doc.get("active_standard_order")
+                if cur_std and cur_std.get("work_order_id") == wo_pre["work_order_id"]:
+                    self.assets.update_one(
+                        {"asset_id": asset_doc["asset_id"]},
+                        {
+                            "$set": {
+                                "active_standard_order": {**cur_std, "status": "review"},
+                                "updated_at": now_dt,
+                            }
+                        },
+                        **kw,
+                    )
+                for comp in self.complaints.find(
+                    {"asset_id": asset_doc["asset_id"], "status": {"$in": ["open", "in_progress"]}, "resolved_at": None},
+                    **kw,
+                ):
+                    self.complaints.update_one(
+                        {"complaint_id": comp["complaint_id"]},
+                        {"$set": {"status": "under_review", "linked_work_order_id": wo_pre["work_order_id"]}},
+                        **kw,
+                    )
+
+            self._append_event(
+                asset_doc=asset_doc,
+                event_type="progress",
+                legacy_kind="note",
+                event_ref=wo_pre["work_order_id"],
+                actor_id=actor_uid,
+                actor_name=str(actor.get("name") or actor.get("username") or "Technician"),
+                timestamp=now_dt,
+                summary=f"WO-{wo_num} work reported done. {clean_note}".strip(),
+                session=session,
+            )
+            return {"ok": True, "order_id": wo_num, "status": "review"}
+
+        try:
+            return self._run_in_tx(_tx, asset_id=wo_pre["asset_id"])
+        except Exception:
+            self.attachment_repo.delete_unreferenced_gridfs_file(
+                staged_gridfs_id,
+                storage_key=prepared_photo["storage_key"],
+                attachment_id=staged_att_id,
+            )
+            raise
+
+    def verify_work_order(
+        self,
+        *,
+        order_id: int | str,
+        approved: Any,
+        replaced: Any = False,
+        comment: str = "",
+        actor: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        approved_bool = parse_strict_bool(approved, "approved")
+        replaced_bool = parse_strict_bool(replaced, "replaced", default=False)
+        clean_comment = str(comment or "").strip()[:500]
+
+        wo_pre = self.work_order_repo.get_by_legacy_or_business_id(order_id)
+        if wo_pre.get("status") != "review":
+            raise service.Refused("This job is not waiting for verification.")
+
+        now_dt = _utc_now()
+        today_dt = datetime(now_dt.year, now_dt.month, now_dt.day, tzinfo=timezone.utc)
+        wo_id = wo_pre["work_order_id"]
+        wo_num = wo_pre.get("legacy_order_id") or wo_id
+        actor_uid = str(actor.get("user_id") or actor.get("id") or "SYSTEM")
+        actor_name = str(actor.get("name") or actor.get("username") or "Officer")
+
+        def _tx(session: Any) -> dict[str, Any]:
+            kw = self._skw(session)
+            wo = self.work_order_repo.get_by_legacy_or_business_id(order_id, session=session)
+            if wo.get("status") != "review":
+                raise service.Refused("This job is not waiting for verification.")
+            asset_doc = self._get_asset_or_raise(wo["asset_id"], session=session)
+            prev_ver = dict(wo.get("verification") or {"supervisor_approval_required": False})
+
+            if not approved_bool:
+                next_status = "assigned" if wo.get("legacy_team_name") else "queued"
+                new_due = today_dt + timedelta(days=2)
+                rej_hist = list(wo.get("rejection_history") or [])
+                if wo.get("completion_evidence") is not None:
+                    rej_hist.append(
+                        {
+                            "rejected_at": now_dt,
+                            "rejected_by": actor_uid,
+                            "comment": clean_comment,
+                            "prior_evidence": wo.get("completion_evidence"),
+                        }
+                    )
+                ver_doc = {
+                    "supervisor_approval_required": bool(prev_ver.get("supervisor_approval_required", False)),
+                    "decision": "rejected",
+                    "verified_by": actor_uid,
+                    "verified_at": now_dt,
+                    "comment": clean_comment or None,
+                    "asset_replaced": False,
+                    "asset_retired": False,
+                }
+                res = self.work_orders.update_one(
+                    {"work_order_id": wo_id, "status": "review"},
+                    {
+                        "$set": {
+                            "status": next_status,
+                            "due_date": new_due,
+                            "completion_evidence": None,
+                            "verification": ver_doc,
+                            "rejection_history": rej_hist,
+                        }
+                    },
+                    **kw,
+                )
+                if getattr(res, "modified_count", 0) == 0:
+                    raise service.Refused("This job is not waiting for verification.")
+
+                if wo.get("is_active_standard_order"):
+                    cur_std = asset_doc.get("active_standard_order")
+                    if cur_std and cur_std.get("work_order_id") == wo_id:
+                        self.assets.update_one(
+                            {"asset_id": asset_doc["asset_id"]},
+                            {
+                                "$set": {
+                                    "active_standard_order": {**cur_std, "status": next_status, "due_date": new_due},
+                                    "updated_at": now_dt,
+                                }
+                            },
+                            **kw,
+                        )
+                    target_c_status = "in_progress" if next_status == "assigned" else "open"
+                    for comp in self.complaints.find(
+                        {"asset_id": asset_doc["asset_id"], "status": "under_review", "resolved_at": None},
+                        **kw,
+                    ):
+                        self.complaints.update_one(
+                            {"complaint_id": comp["complaint_id"]},
+                            {"$set": {"status": target_c_status}},
+                            **kw,
+                        )
+
+                self._append_event(
+                    asset_doc=asset_doc,
+                    event_type="verification",
+                    legacy_kind="note",
+                    event_ref=wo_id,
+                    actor_id=actor_uid,
+                    actor_name=actor_name,
+                    timestamp=now_dt,
+                    summary=f"WO-{wo_num} rejected and reopened. {clean_comment}".strip(),
+                    session=session,
+                )
+                self._append_audit(
+                    actor=actor,
+                    action="resolution_rejected",
+                    target_type="work_order",
+                    target_id=wo_id,
+                    area_id=asset_doc["area_id"],
+                    reason=clean_comment or "Work order rejected and reopened.",
+                    metadata={"next_status": next_status},
+                    timestamp=now_dt,
+                    session=session,
+                )
+                self._dispatch_queued_orders(now_dt=now_dt, session=session)
+                return {"ok": True, "order_id": wo_num, "approved": False, "released_team": None}
+
+            # Approved closure
+            ver_doc = {
+                "supervisor_approval_required": bool(prev_ver.get("supervisor_approval_required", False)),
+                "decision": "approved",
+                "verified_by": actor_uid,
+                "verified_at": now_dt,
+                "comment": clean_comment or None,
+                "asset_replaced": replaced_bool,
+                "asset_retired": False,
+            }
+            res = self.work_orders.update_one(
+                {"work_order_id": wo_id, "status": "review"},
+                {
+                    "$set": {
+                        "status": "closed",
+                        "resolved_at": now_dt,
+                        "is_active_standard_order": False,
+                        "verification": ver_doc,
+                    }
+                },
+                **kw,
+            )
+            if getattr(res, "modified_count", 0) == 0:
+                raise service.Refused("This job is not waiting for verification.")
+
+            if wo.get("assignee_id"):
+                self.work_order_repo.adjust_technician_active_count(wo["assignee_id"], -1, session=session)
+
+            # Resolve asset complaints (preserving coexisting standard order complaints if closing standalone make_safe)
+            is_make_safe = wo.get("work_order_type") == "make_safe"
+            cur_std = asset_doc.get("active_standard_order")
+            has_other_std = bool(is_make_safe and cur_std and cur_std.get("work_order_id") != wo_id)
+            if has_other_std and wo.get("source_complaint_ids"):
+                comp_filter: dict[str, Any] = {
+                    "complaint_id": {"$in": list(wo["source_complaint_ids"])},
+                    "resolved_at": None,
+                }
+            else:
+                comp_filter = {"asset_id": asset_doc["asset_id"], "resolved_at": None}
+            for comp in self.complaints.find(comp_filter, **kw):
+                self.complaints.update_one(
+                    {"complaint_id": comp["complaint_id"]},
+                    {"$set": {"status": "resolved", "resolved_at": now_dt}},
+                    **kw,
+                )
+
+            interval_days, _, _, _ = risk._asset_meta(asset_doc)
+            is_preventive = (wo.get("legacy_kind") == risk.KINDS[0]) or (
+                wo.get("work_order_type") == "preventive_maintenance"
+            )
+            asset_updates: dict[str, Any] = {}
+            cur_scale = asset_doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
+            cur_canonical = risk.convert_condition_rating(
+                int(asset_doc["condition_rating"]),
+                from_scale=cur_scale,
+                to_scale=risk.CONDITION_SCALE_CANONICAL,
+            )
+
+            if replaced_bool:
+                asset_updates.update(
+                    {
+                        "installed_on": today_dt,
+                        "replaced_on": today_dt,
+                        "condition_rating": 1,
+                        "condition_rating_scale": risk.CONDITION_SCALE_CANONICAL,
+                        "last_inspected_at": today_dt,
+                        "next_inspection_due": today_dt + timedelta(days=int(interval_days)),
+                    }
+                )
+                maint_record_type = "replacement"
+            elif not is_preventive:
+                # SQLite MAX(condition, 4) -> canonical min(rating, 2) on 1=best..5=worst
+                asset_updates.update(
+                    {
+                        "condition_rating": min(cur_canonical, 2),
+                        "condition_rating_scale": risk.CONDITION_SCALE_CANONICAL,
+                        "last_inspected_at": today_dt,
+                        "next_inspection_due": today_dt + timedelta(days=int(interval_days)),
+                    }
+                )
+                maint_record_type = "make_safe" if is_make_safe else "repair"
+            else:
+                maint_record_type = "preventive_maintenance"
+
+            # Resolve open confirmed failures on this asset on non-preventive repair or full replacement
+            if replaced_bool or not is_preventive:
+                for fail_doc in self.maintenance.find(
+                    {
+                        "asset_id": asset_doc["asset_id"],
+                        "record_type": "confirmed_failure",
+                        "failure_status": "open",
+                    },
+                    **kw,
+                ):
+                    self.maintenance.update_one(
+                        {"maintenance_id": fail_doc["maintenance_id"]},
+                        {
+                            "$set": {
+                                "failure_status": "resolved",
+                                "resolved_by_work_order_id": wo_id,
+                                "resolved_at": now_dt,
+                            }
+                        },
+                        **kw,
+                    )
+
+            # Record maintenance_history (omit failure_id on non-failure rows for sparse unique index)
+            mnt_id, _ = self.counters.next_business_id("MNT", 5)
+            maint_doc = {
+                "maintenance_id": mnt_id,
+                "asset_id": asset_doc["asset_id"],
+                "area_id": asset_doc["area_id"],
+                "record_type": maint_record_type,
+                "work_order_id": wo_id,
+                "occurred_at": now_dt,
+                "reported_by": actor_uid,
+                "confirmed_by": actor_uid,
+                "source_type": "work_order_closure",
+                "source_ref_id": wo_id,
+                "failure_category": None,
+                "severity": None,
+                "safety_hazard": False,
+                "failure_status": None,
+                "counts_toward_recurrence": False,
+                "resolved_by_work_order_id": wo_id,
+                "resolved_at": now_dt,
+                "summary": f"WO-{wo_num} verified and closed{' (asset replaced)' if replaced_bool else ''}. {clean_comment}".strip(),
+            }
+            self.maintenance.insert_one(maint_doc, **kw)
+            self._track_insert(self.maintenance, {"maintenance_id": mnt_id})
+
+            # Clear assets.active_standard_order ONLY if it points to this closed work order
+            working_asset = {**asset_doc, **asset_updates}
+            if cur_std and cur_std.get("work_order_id") == wo_id:
+                asset_updates["active_standard_order"] = None
+                working_asset["active_standard_order"] = None
+
+            self._append_event(
+                asset_doc=asset_doc,
+                event_type="replacement" if replaced_bool else ("inspection" if is_preventive else "closure"),
+                legacy_kind="inspection" if is_preventive else "maintenance",
+                event_ref=wo_id,
+                actor_id=actor_uid,
+                actor_name=actor_name,
+                timestamp=now_dt,
+                summary=f"WO-{wo_num} verified and closed{' (asset replaced)' if replaced_bool else ''}. {clean_comment}".strip(),
+                session=session,
+            )
+            self._append_audit(
+                actor=actor,
+                action="replacement_approved" if replaced_bool else "resolution_verified",
+                target_type="work_order",
+                target_id=wo_id,
+                area_id=asset_doc["area_id"],
+                reason=clean_comment or "Work order verified and closed.",
+                metadata={"replaced": replaced_bool, "maintenance_id": mnt_id},
+                timestamp=now_dt,
+                session=session,
+            )
+
+            self._sync_asset_risk_and_orders(
+                asset_doc=working_asset,
+                asset_field_updates=asset_updates,
+                trigger_type="closure",
+                now_dt=now_dt,
+                today_dt=today_dt,
+                skip_plan=True,
+                skip_dispatch=True,
+                session=session,
+            )
+            rel_team = wo.get("legacy_team_name")
+            if rel_team:
+                self._mark_dirty()
+                self._snapshot_cap_doc(rel_team)
+                self.work_order_repo.release_team_slot(
+                    rel_team, work_order_id=wo_id, session=session
+                )
+            return {
+                "ok": True,
+                "order_id": wo_num,
+                "approved": True,
+                "released_team": rel_team,
+            }
+
+        self._run_in_tx(_tx, asset_id=wo_pre["asset_id"])
+        # After transactional closure & slot release commit, dispatch eligible queued orders cleanly
+        def _dispatch_after_close(session: Any) -> list[dict[str, Any]]:
+            return self._dispatch_queued_orders(now_dt=now_dt, session=session)
+
+        self._run_in_tx(_dispatch_after_close, asset_id=wo_pre["asset_id"])
+        return {"ok": True}
+
     _CHAT_ROLE_PERMISSIONS = {
         "public": frozenset({"list_ward_assets", "submit_complaint", "list_complaints"}),
         "citizen": frozenset({"list_ward_assets", "submit_complaint", "list_complaints"}),
@@ -1532,7 +2226,35 @@ class MongoWorkflowService:
         }),
     }
     _KNOWN_CHAT_TOOLS = _CHAT_ROLE_PERMISSIONS["admin"] | _CHAT_ROLE_PERMISSIONS["technician"]
-    _SUPPORTED_STRUCTURED_ACTIONS = frozenset({"submit_complaint", "record_inspection", "report_failure"})
+    _SUPPORTED_STRUCTURED_ACTIONS = frozenset({
+        "submit_complaint",
+        "record_inspection",
+        "report_failure",
+        "list_my_work_orders",
+        "complete_work_order",
+        "verify_work_order",
+        "assign_team",
+    })
+    _FORBIDDEN_SPOOF_KEYS = frozenset({
+        "role",
+        "user_id",
+        "technician_id",
+        "assignee_id",
+        "status",
+        "citizen_id",
+        "submitted_by",
+        "verified_by",
+        "actor_id",
+    })
+
+    @staticmethod
+    def _reject_spoofed_args(args: Mapping[str, Any], *, allow_team: bool = False) -> None:
+        forbidden = set(MongoWorkflowService._FORBIDDEN_SPOOF_KEYS)
+        if not allow_team:
+            forbidden.add("team")
+        bad = sorted(k for k in args if k in forbidden)
+        if bad:
+            raise service.Refused("Unexpected identity or status argument.")
 
     def _resolve_asset_id_for_chat(self, raw_id: Any) -> str:
         q = str(raw_id or "").strip()
@@ -1573,8 +2295,92 @@ class MongoWorkflowService:
             raise service.Refused("You do not have permission for that action.")
         if tool_name not in self._SUPPORTED_STRUCTURED_ACTIONS:
             raise NotImplementedError(
-                f"Chat action '{tool_name}' is not yet migrated to MongoDB (deferred to Phase 3B-3/3B-4)."
+                f"Chat action '{tool_name}' is not yet migrated to MongoDB (deferred to Phase 3B-4)."
             )
+
+        self._reject_spoofed_args(args, allow_team=(tool_name == "assign_team"))
+
+        if tool_name == "list_my_work_orders":
+            orders = self.list_orders(actor=actor, include_closed=True)
+            slim = [
+                {
+                    "id": o["id"],
+                    "asset_id": o["asset_id"],
+                    "asset_name": o["asset_name"],
+                    "kind": o["kind"],
+                    "status": o["status"],
+                    "due_on": o["due_on"],
+                    "escalated": o["escalated"],
+                    "reason": o["reason"],
+                }
+                for o in orders
+            ]
+            return {
+                "reply": f"You have {len(slim)} work orders for your team.",
+                "actions": [],
+                "result": slim,
+            }
+
+        if tool_name == "complete_work_order":
+            raw_oid = args.get("order_id")
+            if isinstance(raw_oid, bool):
+                raise service.Refused("order_id must be a number.")
+            try:
+                oid = int(raw_oid)
+            except (TypeError, ValueError) as exc:
+                raise service.Refused("order_id must be a number.") from exc
+            note_val = str(args.get("note") or "").strip()[:500]
+            if not note_val:
+                raise service.Refused("Please provide a short note describing the work done.")
+            self.submit_work_order(order_id=oid, note=note_val, photo_upload=photo_upload, actor=actor)
+            action_msg = f"Submitted WO-{oid} for verification"
+            return {
+                "reply": action_msg,
+                "actions": [action_msg],
+                "result": {"order_id": oid, "status": "review"},
+            }
+
+        if tool_name == "verify_work_order":
+            raw_oid = args.get("order_id")
+            if isinstance(raw_oid, bool):
+                raise service.Refused("order_id must be a number.")
+            try:
+                oid = int(raw_oid)
+            except (TypeError, ValueError) as exc:
+                raise service.Refused("order_id must be a number.") from exc
+            approved_bool = parse_strict_bool(args.get("approved"), "approved")
+            replaced_bool = parse_strict_bool(args.get("replaced"), "replaced", default=False)
+            comment_val = str(args.get("comment") or "").strip()[:500]
+            self.verify_work_order(
+                order_id=oid,
+                approved=approved_bool,
+                replaced=replaced_bool,
+                comment=comment_val,
+                actor=actor,
+            )
+            action_msg = f"{'Approved & closed' if approved_bool else 'Sent back'} WO-{oid}"
+            return {
+                "reply": action_msg,
+                "actions": [action_msg],
+                "result": {"order_id": oid, "approved": approved_bool},
+            }
+
+        if tool_name == "assign_team":
+            raw_oid = args.get("order_id")
+            if isinstance(raw_oid, bool):
+                raise service.Refused("order_id must be a number.")
+            try:
+                oid = int(raw_oid)
+            except (TypeError, ValueError) as exc:
+                raise service.Refused("order_id must be a number.") from exc
+            team_name = str(args.get("team") or "").strip()
+            self.assign_work_order(order_id=oid, team=team_name, actor=actor)
+            action_msg = f"Assigned WO-{oid} to {team_name}"
+            return {
+                "reply": action_msg,
+                "actions": [action_msg],
+                "result": "assigned",
+            }
 
         if tool_name == "submit_complaint":
             aid = self._resolve_asset_id_for_chat(args.get("asset_id"))

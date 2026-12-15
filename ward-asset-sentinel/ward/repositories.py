@@ -969,6 +969,7 @@ class AreaAssetRepo:
         )
 
 
+from .work_order_mongo import WorkOrderRepo  # noqa: E402,F401
 from .workflow_mongo import (  # noqa: E402,F401
     AttachmentRepo,
     ComplaintRepo,

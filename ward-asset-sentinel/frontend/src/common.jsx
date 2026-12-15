@@ -691,20 +691,20 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const startAssignWizard = async () => {
     setBusy(true);
     try {
-      const [orders, ov] = await Promise.all([api("orders"), api("overview")]);
+      const [orders, teams] = await Promise.all([api("orders"), api("work-order-teams")]);
       const open = orders.filter((o) => o.status === "queued" || o.status === "assigned");
       if (!open.length) {
         pushAi({ text: "No queued or assignable work orders found.", options: meta.welcomeOptions.slice(0, 2) });
         return;
       }
-      setWizard({ flow: "assign", step: "order", teams: ov.teams || [] });
+      setWizard({ flow: "assign", step: "order", teams: teams || [] });
       pushAi({
         intro: "Let's assign a maintenance crew step-by-step.",
         stepTitle: "Step 1 of 2: Select Work Order",
         prompt: "Which work order do you want to assign?",
         bullets: open.slice(0, 8).map((o) => `WO-${o.id} · ${o.asset_name} (${o.team || "unassigned"})`),
         options: [
-          ...open.slice(0, 8).map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "assign_order", order: o, teams: ov.teams || [] })),
+          ...open.slice(0, 8).map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "assign_order", order: o, teams: teams || [] })),
           { label: "Cancel", kind: "cancel" },
         ],
       });
