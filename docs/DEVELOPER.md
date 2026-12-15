@@ -94,9 +94,12 @@ ward-asset-sentinel/
 ### MongoDB Infrastructure Variables (Configured in `.env.example` & `ward/mongo.py`)
 | Variable | Default / Example | Purpose |
 |---|---|---|
+| `STORAGE_BACKEND` | `sqlite` | Runtime storage selection (`sqlite` or `mongodb`). Never falls back silently to SQLite when `mongodb` fails. |
+| `ENABLE_SCHEDULER` | `1` (`sqlite`) / `0` (`mongodb`) | Background scheduler opt-in (`0` disables local scheduler; recommended off when sharing Atlas). |
 | `MONGO_URI` | `mongodb+srv://<user>:<password>@<cluster-url>/?retryWrites=true&w=majority` | MongoDB Atlas SRV or local replica-set connection string (placeholders only in `.env.example`; never commit credentials). |
 | `MONGO_DB_NAME` | `c2_16_wardsense` | Target database name. |
 | `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `5000` | PyMongo server selection timeout in milliseconds (`> 0`). |
+| `MONGO_MAX_POOL_SIZE` | `20` | Connection pool size per Flask-app `MongoManager` (`> 0`). |
 | `MONGO_TEST_URI` | *(unset / optional)* | Dedicated replica-set or Atlas URI for live MongoDB integration tests (`tests/test_mongo.py`). |
 | `STORAGE_DIR` / `ATTACHMENT_STORAGE_BACKEND` | `./data/uploads` / `local` | *(Planned)* Storage configuration for citizen & technician photographs. |
 

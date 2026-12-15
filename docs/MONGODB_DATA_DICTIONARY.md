@@ -25,7 +25,7 @@
 | `full_name` | `string` | Yes | 1–100 chars | — | Display name |
 | `password_hash` | `string` | Yes | Werkzeug scrypt/pbkdf2 hash | — | Salted password digest |
 | `role` | `string` | Yes | `super_admin`, `admin`, `employee`, `technician`, `citizen` | — | Canonical RBAC role |
-| `source_role` | `string \| null` | No | `citizen`, `inspector`, `supervisor`, `technician`, `admin`, `public` | — | Preserved original role label from CSV/prototype |
+| `source_role` | `string \| null` | No | `citizen`, `inspector`, `supervisor`, `technician`, `employee`, `admin`, `super_admin`, `public` | — | Preserved original role label from CSV/prototype |
 | `status` | `string` | Yes | `active`, `disabled` | — | Account access state |
 | `supervisor_id` | `string \| null` | No | Nullable; required when `role == "technician"` (target PoC) | `users.user_id` | Responsible Employee supervising this technician |
 | `assigned_area_ids` | `array<string>` | Yes | Area IDs or `["ALL"]` for admin/super_admin | `areas.area_id` | Authorised geographical areas/wards |
@@ -182,6 +182,7 @@
 |---|---|---|---|---|---|
 | `_id` | `objectId` | Yes | Auto-generated | — | Primary document ID |
 | `work_order_id` | `string` | Yes | Unique, e.g. `WO-00001` | — | Business identifier |
+| `legacy_order_id` | `int \| null` | No | Unique positive integer (`$gt: 0` partial filter) | — | Preserved SQLite integer `orders.id` for `/api/orders/<int:order_id>/...` compatibility |
 | `asset_id` | `string` | Yes | Valid asset ID | `assets.asset_id` | Target asset |
 | `area_id` | `string` | Yes | Valid area ID | `areas.area_id` | Asset's area |
 | `work_order_type` | `string` | Yes | `preventive_maintenance`, `inspection`, `complaint_check`, `repair`, `make_safe`, `detailed_inspection`, `replacement_assessment` | — | Action type |
@@ -213,6 +214,7 @@
 - **Indexes:**
   - `unique`: `{ "work_order_id": 1 }`
   - **Partial Unique Index:** `{ "asset_id": 1 }` with `unique=True`, `partialFilterExpression={"is_active_standard_order": True}` *(uses only equality `True`—zero `$ne` operators)*
+  - **Partial Unique Index (Legacy Compatibility):** `{ "legacy_order_id": 1 }` with `unique=True`, `partialFilterExpression={"legacy_order_id": {"$gt": 0}}` *(guarantees integer API compatibility while permitting multiple native orders with `legacy_order_id: null`/absent)*
   - `compound`: `{ "assignee_id": 1, "status": 1, "due_date": 1 }`, `{ "area_id": 1, "status": 1, "priority": 1 }`, `{ "status": 1, "escalated": -1, "due_date": 1 }`
 - **`is_active_standard_order` & Coexistence Lifecycle Rules:**
   - **Standard WO Creation:** `is_active_standard_order = True`. Only one may exist open per `asset_id`; subsequent standard triggers update/tighten the existing open order.

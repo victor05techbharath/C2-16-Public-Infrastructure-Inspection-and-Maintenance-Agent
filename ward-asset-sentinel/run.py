@@ -4,7 +4,7 @@ from pathlib import Path
 
 from seed import seed
 from ward import db
-from ward.app import create_app, start_scheduler
+from ward.app import close_app_storage, create_app, start_scheduler
 
 
 def _load_env():
@@ -19,19 +19,26 @@ def _load_env():
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-_load_env()
-
 if __name__ == "__main__":
+    _load_env()
     parser = argparse.ArgumentParser(description="WardSense — Ward Asset Sentinel")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5000)
     args = parser.parse_args()
 
     app = create_app()
-    con = db.connect(app.config["DB"])
-    seed(con)
-    con.commit()
-    con.close()
+    if app.config["STORAGE_BACKEND"] == "sqlite":
+        con = db.connect(app.config["DB"])
+        seed(con)
+        con.commit()
+        con.close()
+    else:
+        mgr = app.extensions["mongo"]
+        info = mgr.ping()
+        print(f"MongoDB connected ({info['target']}, db={info['db_name']}); runtime services remain in Phase 3A foundation mode.")
     start_scheduler(app)
     print(f"Open http://localhost:{args.port}")
-    app.run(host=args.host, port=args.port, threaded=True)
+    try:
+        app.run(host=args.host, port=args.port, threaded=True)
+    finally:
+        close_app_storage(app)

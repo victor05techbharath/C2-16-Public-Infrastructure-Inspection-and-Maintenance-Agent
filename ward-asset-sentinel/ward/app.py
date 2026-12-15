@@ -1,23 +1,75 @@
+import atexit
 import os
 import secrets
 import threading
 import time
+import weakref
 from functools import wraps
 from pathlib import Path
 
 import requests
-from flask import Flask, abort, g, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, abort, current_app, g, jsonify, request, send_file, send_from_directory, session
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pymongo.errors import PyMongoError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import agent, db, risk, service
+from . import agent, db, mongo, risk, service
+from .repositories import AreaAssetRepo, CounterRepo, UserRepo
 
 ROOT = Path(__file__).resolve().parent.parent
-STAFF = ("employee", "admin", "super_admin")
-ADMINS = ("admin", "super_admin")
+STAFF = ("employee", "admin")
+ADMINS = ("admin",)
+_ACTIVE_MONGO_MANAGERS: weakref.WeakSet = weakref.WeakSet()
 
 
-def create_app(data_dir=None, ai_in_background=True):
+def _shutdown_mongo_managers():
+    for mgr in list(_ACTIVE_MONGO_MANAGERS):
+        mgr.close()
+
+
+atexit.register(_shutdown_mongo_managers)
+
+
+def get_mongo_manager(app=None):
+    """Returns the MongoManager attached to the active Flask app instance (one per app instance)."""
+    target = app or current_app
+    mgr = target.extensions.get("mongo")
+    if mgr is None:
+        raise RuntimeError("MongoDB runtime manager is not active for this Flask application.")
+    return mgr
+
+
+def get_mongo_db(app=None):
+    """Returns the configured MongoDB Database handle from the active Flask app's MongoManager."""
+    return get_mongo_manager(app).db
+
+
+def close_app_storage(app):
+    """Explicitly shuts down app-scoped storage resources (e.g., MongoClient) on app exit."""
+    if not hasattr(app, "extensions"):
+        return
+    mgr = app.extensions.get("mongo")
+    if mgr is not None:
+        _ACTIVE_MONGO_MANAGERS.discard(mgr)
+        mgr.close()
+
+
+def create_app(
+    data_dir=None,
+    ai_in_background=True,
+    *,
+    storage_backend=None,
+    enable_scheduler=None,
+    mongo_config=None,
+    mongo_manager=None,
+    mongo_client_factory=None,
+    verify_mongo_on_startup=True,
+    user_repo=None,
+    area_asset_repo=None,
+):
+    backend = mongo.resolve_storage_backend(storage_backend)
+    scheduler_enabled = mongo.resolve_scheduler_enabled(backend, enable_scheduler)
+
     data = Path(data_dir or os.environ.get("DATA_DIR") or ROOT / "data")
     (data / "uploads").mkdir(parents=True, exist_ok=True)
     key_file = data / "secret.key"
@@ -26,13 +78,44 @@ def create_app(data_dir=None, ai_in_background=True):
         key_file.chmod(0o600)
 
     app = Flask(__name__, static_folder=None)
-    app.config.update(SECRET_KEY=key_file.read_text(), DB=str(data / "ward.db"), UPLOADS=data / "uploads",
-                      MAX_CONTENT_LENGTH=6 * 1024 * 1024, SESSION_COOKIE_SAMESITE="Lax",
-                      SESSION_COOKIE_SECURE=os.environ.get("HTTPS") == "1")
-    db.init(app.config["DB"])
+    app.config.update(
+        SECRET_KEY=key_file.read_text(),
+        DB=str(data / "ward.db"),
+        UPLOADS=data / "uploads",
+        MAX_CONTENT_LENGTH=6 * 1024 * 1024,
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=os.environ.get("HTTPS") == "1",
+        STORAGE_BACKEND=backend,
+        SCHEDULER_ENABLED=scheduler_enabled,
+        SCHEDULER_ACTIVE=False,
+    )
+
+    if backend == "sqlite":
+        db.init(app.config["DB"])
+        app.extensions["mongo"] = None
+    else:
+        cfg = mongo_config or (mongo_manager.config if mongo_manager is not None else mongo.MongoConfig.from_env())
+        mgr = mongo_manager or mongo.MongoManager(
+            cfg,
+            client_factory=mongo_client_factory,
+        )
+        if verify_mongo_on_startup:
+            try:
+                mgr.ping()
+                mgr.db.list_collection_names()
+            except Exception:
+                mgr.close()
+                raise
+        app.extensions["mongo"] = mgr
+        _ACTIVE_MONGO_MANAGERS.add(mgr)
+
     failed_logins = {}
 
     def con():
+        if app.config["STORAGE_BACKEND"] == "mongodb":
+            raise NotImplementedError(
+                "Operational route still uses SQLite and has not yet migrated to MongoDB (Phase 3A foundation)."
+            )
         if "con" not in g:
             g.con = db.connect(app.config["DB"])
         return g.con
@@ -72,13 +155,43 @@ def create_app(data_dir=None, ai_in_background=True):
             g.con.rollback()
         return jsonify(error=str(exc)), 400
 
+    @app.errorhandler(NotImplementedError)
+    def not_migrated(exc):
+        return jsonify(error=str(exc)), 503
+
+    @app.errorhandler(PyMongoError)
+    @app.errorhandler(mongo.MongoInfraError)
+    def mongo_unavailable(exc):
+        return jsonify(error="Database service temporarily unavailable."), 503
+
+    def is_mongo():
+        return app.config["STORAGE_BACKEND"] == "mongodb"
+
+    def get_user_repo():
+        if user_repo is not None:
+            return user_repo
+        mgr = get_mongo_manager(app)
+        mdb = get_mongo_db(app)
+        return UserRepo(mdb, CounterRepo(mdb), tx_factory=mgr.transaction if mgr is not None else None)
+
+    def get_asset_repo():
+        if area_asset_repo is not None:
+            return area_asset_repo
+        mgr = get_mongo_manager(app)
+        mdb = get_mongo_db(app)
+        return AreaAssetRepo(mdb, CounterRepo(mdb), tx_factory=mgr.transaction if mgr is not None else None)
+
     for code, message in ((401, "Please sign in."), (403, "You do not have access to that."),
                           (404, "Not found."), (413, "The photo is too large (6 MB limit)."), (429, "Too many attempts. Wait a few minutes.")):
         app.register_error_handler(code, lambda e, m=message, c=code: (jsonify(error=m), c))
 
     def current_user():
         uid = session.get("uid")
-        row = uid and con().execute("SELECT id,username,name,role,team FROM users WHERE id=?", (uid,)).fetchone()
+        if not uid:
+            return None
+        if is_mongo():
+            return get_user_repo().get_active_session_user(uid)
+        row = con().execute("SELECT id,username,name,role,team FROM users WHERE id=?", (uid,)).fetchone()
         return dict(row) if row else None
 
     def need(*roles):
@@ -88,8 +201,13 @@ def create_app(data_dir=None, ai_in_background=True):
                 g.user = current_user()
                 if not g.user:
                     abort(401)
-                if roles and g.user["role"] not in roles:
-                    abort(403)
+                if roles:
+                    allowed = set(roles)
+                    # In SQLite mode super_admin inherits admin/staff operational views while policy/reset stay super_admin-only.
+                    if not is_mongo() and "admin" in allowed:
+                        allowed.add("super_admin")
+                    if g.user["role"] not in allowed:
+                        abort(403)
                 return fn(*args, **kwargs)
             return inner
         return wrap
@@ -160,8 +278,18 @@ def create_app(data_dir=None, ai_in_background=True):
         recent = [t for t in failed_logins.get(who, []) if t > time.time() - 300]
         if len(recent) >= 5:
             abort(429)
+        pw = str(body().get("password") or "")
+        if is_mongo():
+            user = get_user_repo().authenticate(username, pw)
+            if not user:
+                failed_logins[who] = recent + [time.time()]
+                return jsonify(error="Wrong username or password."), 401
+            failed_logins.pop(who, None)
+            session.clear()
+            session["uid"] = user["id"]
+            return jsonify(user=user)
         row = con().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-        if not row or not check_password_hash(row["password_hash"], str(body().get("password") or "")):
+        if not row or not check_password_hash(row["password_hash"], pw):
             failed_logins[who] = recent + [time.time()]
             return jsonify(error="Wrong username or password."), 401
         failed_logins.pop(who, None)
@@ -171,6 +299,19 @@ def create_app(data_dir=None, ai_in_background=True):
 
     def create_user(role, team=None):
         username, name, password = text("username", limit=30).lower(), text("name", limit=60), str(body().get("password") or "")
+        if is_mongo():
+            actor = getattr(g, "user", None)
+            created_by = actor["user_id"] if actor and actor.get("user_id") else "SELF_REGISTER"
+            created = get_user_repo().create_user(
+                username=username,
+                name=name,
+                password=password,
+                role=role,
+                team=team,
+                created_by=created_by,
+                actor_role=actor["role"] if actor else None,
+            )
+            return created["id"]
         if len(password) < 8:
             raise service.Refused("Use a password of at least 8 characters.")
         if con().execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
@@ -192,14 +333,41 @@ def create_app(data_dir=None, ai_in_background=True):
 
     @app.get("/api/me")
     def me():
-        cfg = service.get_settings(con())
+        cfg = {} if is_mongo() else service.get_settings(con())
         return jsonify(user=current_user(), ai=agent.available(), types=list(risk.TYPES),
                        maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""), settings=cfg)
 
     # ---------- public ----------
+    @app.get("/api/areas")
+    @need()
+    def areas():
+        if is_mongo():
+            include_inactive = request.args.get("include_inactive") == "1"
+            return jsonify(get_asset_repo().list_areas(include_inactive=include_inactive))
+        rows = con().execute("SELECT map_x, map_y FROM assets").fetchall()
+        if rows:
+            coords = [service.to_geo(r["map_x"], r["map_y"]) for r in rows]
+            avg_lat = round(sum(c[0] for c in coords) / len(coords), 6)
+            avg_lng = round(sum(c[1] for c in coords) / len(coords), 6)
+        else:
+            avg_lat, avg_lng = 12.9716, 77.5946
+        return jsonify([{
+            "area_id": "AREA-WARD-DEMO",
+            "ward_code": "Ward Demo",
+            "name": "WardSense Operational Demo Ward (Synthetic Grid)",
+            "lat": avg_lat,
+            "lng": avg_lng,
+            "dispatch_radius_meters": 5000,
+            "supervisor_ids": [],
+            "technician_ids": [],
+            "active": True,
+        }])
+
     @app.get("/api/places")
     @need()
     def places():
+        if is_mongo():
+            return jsonify(get_asset_repo().list_places(area_id=request.args.get("area_id") or None))
         return jsonify([dict(r) for r in con().execute("SELECT id,type,name,place FROM assets ORDER BY name")])
 
     @app.post("/api/complaints")
@@ -231,14 +399,72 @@ def create_app(data_dir=None, ai_in_background=True):
         return jsonify(out)
 
     # ---------- staff ----------
+    def _parse_asset_pagination():
+        raw_limit = request.args.get("limit")
+        raw_offset = request.args.get("offset")
+        limit = None
+        offset = 0
+        if raw_limit is not None and raw_limit != "":
+            try:
+                limit = int(raw_limit)
+            except ValueError as exc:
+                raise service.Refused("limit must be a positive integer.") from exc
+            if limit <= 0:
+                raise service.Refused("limit must be greater than zero.")
+        if raw_offset is not None and raw_offset != "":
+            try:
+                offset = int(raw_offset)
+            except ValueError as exc:
+                raise service.Refused("offset must be a non-negative integer.") from exc
+            if offset < 0:
+                raise service.Refused("offset must be zero or greater.")
+        return limit, offset
+
     @app.get("/api/assets")
     @need(*STAFF)
     def assets():
-        return jsonify(service.all_assets(con()))
+        limit, offset = _parse_asset_pagination()
+        area_id = request.args.get("area_id") or None
+        ward = request.args.get("ward") or None
+        asset_type = request.args.get("type") or request.args.get("asset_type") or None
+        band = request.args.get("band") or None
+        status_filter = request.args.get("status") or None
+        search_q = request.args.get("q") or None
+
+        if is_mongo():
+            return jsonify(
+                get_asset_repo().list_assets(
+                    area_id=area_id,
+                    ward=ward,
+                    asset_type=asset_type,
+                    band=band,
+                    status=status_filter,
+                    search=search_q,
+                    limit=limit,
+                    offset=offset,
+                )
+            )
+        items = service.all_assets(con())
+        if asset_type:
+            items = [a for a in items if a["type"].lower() == asset_type.strip().lower()]
+        if band:
+            items = [a for a in items if a["risk"]["band"].lower() == band.strip().lower()]
+        if search_q:
+            q_low = search_q.strip().lower()
+            items = [
+                a for a in items
+                if q_low in a["id"].lower() or q_low in a["name"].lower() or q_low in a["place"].lower()
+            ]
+        items = items[offset:]
+        if limit is not None:
+            items = items[:limit]
+        return jsonify(items)
 
     @app.get("/api/assets/<asset_id>")
     @need(*STAFF)
     def asset_detail(asset_id):
+        if is_mongo():
+            return jsonify(get_asset_repo().get_asset_detail(asset_id))
         item = service.describe(con(), service.get_asset(con(), asset_id))
         pol = item["policy"]
         item["history"] = [dict(r) for r in con().execute(
@@ -327,6 +553,29 @@ def create_app(data_dir=None, ai_in_background=True):
         kind = text("type")
         if kind not in risk.TYPES:
             raise service.Refused("Choose an asset type.")
+        if is_mongo():
+            raw = body()
+            has_gps = raw.get("lat") is not None and raw.get("lng") is not None
+            lat_v = coordinate("lat", 90) if has_gps else None
+            lng_v = coordinate("lng", 180) if has_gps else None
+            if has_gps and (lat_v is None or lng_v is None):
+                raise service.Refused("Coordinates are out of geographic range.")
+            mx = number("map_x", 0, 800) if (not has_gps or raw.get("map_x") not in (None, "")) else None
+            my = number("map_y", 0, 480) if (not has_gps or raw.get("map_y") not in (None, "")) else None
+            aid = get_asset_repo().create_asset(
+                asset_type=kind,
+                name=text("name", limit=80),
+                place=text("place", limit=120),
+                criticality=number("criticality", 1, 5),
+                exposed=bool(raw.get("exposed")),
+                map_x=mx,
+                map_y=my,
+                lat=lat_v,
+                lng=lng_v,
+                area_id=text("area_id", required=False) or None,
+                actor=g.user,
+            )
+            return jsonify(id=aid), 201
         count = con().execute("SELECT COUNT(*) FROM assets").fetchone()[0]
         asset_id, now = f"AS-{count + 1:03d}", service.today().isoformat()
         con().execute("INSERT INTO assets(id,type,name,place,map_x,map_y,installed_on,criticality,exposed,condition,last_inspected) "
@@ -335,6 +584,33 @@ def create_app(data_dir=None, ai_in_background=True):
                        now, number("criticality", 1, 5), 1 if body().get("exposed") else 0, now))
         service.event(con(), asset_id, "note", "Asset registered", g.user["name"])
         return jsonify(id=asset_id), 201
+
+    @app.patch("/api/assets/<asset_id>")
+    @need(*ADMINS)
+    def update_asset(asset_id):
+        payload = body()
+        if is_mongo():
+            return jsonify(get_asset_repo().update_asset(asset_id, payload, actor=g.user))
+        asset = service.get_asset(con(), asset_id)
+        cols = {}
+        if "name" in payload:
+            val = text("name", limit=80)
+            cols["name"] = val
+        if "place" in payload:
+            val = text("place", limit=120)
+            cols["place"] = val
+        if "criticality" in payload and payload["criticality"] is not None:
+            cols["criticality"] = number("criticality", 1, 5)
+        if "exposed" in payload:
+            cols["exposed"] = 1 if payload["exposed"] else 0
+        if "condition" in payload and payload["condition"] is not None:
+            cols["condition"] = number("condition", 1, 5)
+        if not cols:
+            raise service.Refused("No valid asset fields supplied for update.")
+        set_sql = ", ".join(f"{k}=?" for k in cols)
+        con().execute(f"UPDATE assets SET {set_sql} WHERE id=?", (*cols.values(), asset_id))
+        service.event(con(), asset_id, "note", "Asset updated", g.user["name"])
+        return jsonify(service.describe(con(), service.get_asset(con(), asset_id)))
 
     @app.post("/api/assets/<asset_id>/inspections")
     @need(*STAFF)
@@ -553,6 +829,8 @@ def create_app(data_dir=None, ai_in_background=True):
     @app.get("/api/users")
     @need(*ADMINS)
     def users():
+        if is_mongo():
+            return jsonify(get_user_repo().list_users())
         return jsonify([dict(r) for r in con().execute("SELECT id,username,name,role,team FROM users ORDER BY role,username")])
 
     @app.post("/api/users")
@@ -562,6 +840,10 @@ def create_app(data_dir=None, ai_in_background=True):
         allowed_roles = ("public", "employee", "technician", "admin", "super_admin") if g.user["role"] == "super_admin" else ("public", "employee", "technician", "admin")
         if role not in allowed_roles:
             raise service.Refused("Choose a valid role.")
+        if is_mongo():
+            if role not in ("public", "employee", "technician", "admin"):
+                raise service.Refused("Choose a role.")
+            return jsonify(id=create_user(role, team if role == "technician" else None)), 201
         if role == "technician" and not con().execute("SELECT 1 FROM teams WHERE name=?", (team,)).fetchone():
             raise service.Refused("Choose a team for the technician.")
         return jsonify(id=create_user(role, team if role == "technician" else None)), 201
@@ -632,7 +914,6 @@ def create_app(data_dir=None, ai_in_background=True):
     @app.post("/api/settings/test-mongo")
     @need(*ADMINS)
     def test_mongo_connection():
-        from . import mongo
         if not os.environ.get("MONGO_URI"):
             return jsonify(configured=False, ok=False, message="MONGO_URI is not configured in .env (running on SQLite).")
         try:
@@ -688,6 +969,48 @@ def create_app(data_dir=None, ai_in_background=True):
         service.audit(con(), g.user["name"], "Reset and re-seeded demo ward dataset")
         return jsonify(ok=True)
 
+    @app.get("/api/health")
+    def health():
+        backend_name = app.config["STORAGE_BACKEND"]
+        sched_active = bool(app.config.get("SCHEDULER_ACTIVE", False))
+        sched_configured = bool(app.config.get("SCHEDULER_ENABLED", False))
+        if sched_active:
+            sched_status = "running"
+        elif backend_name == "mongodb" and sched_configured:
+            sched_status = "unsupported_in_phase_3a"
+        else:
+            sched_status = "disabled"
+
+        if backend_name == "sqlite":
+            try:
+                con().execute("SELECT 1").fetchone()
+            except Exception:
+                return jsonify(
+                    ok=False,
+                    storage_backend="sqlite",
+                    scheduler_active=sched_active,
+                    scheduler_status=sched_status,
+                    error="Database connectivity check failed.",
+                ), 503
+            return jsonify(
+                ok=True,
+                storage_backend="sqlite",
+                scheduler_active=sched_active,
+                scheduler_status=sched_status,
+            )
+
+        info = get_mongo_manager(app).health_check()
+        ok = bool(info.get("ok"))
+        payload = {
+            "ok": ok,
+            "storage_backend": "mongodb",
+            "scheduler_active": sched_active,
+            "scheduler_status": sched_status,
+        }
+        if not ok:
+            payload["error"] = "Database connectivity check failed."
+        return jsonify(payload), (200 if ok else 503)
+
     # ---------- website ----------
     @app.get("/")
     def index():
@@ -701,7 +1024,17 @@ def create_app(data_dir=None, ai_in_background=True):
 
 
 def start_scheduler(app, every=24 * 3600):
-    """Finds overdue inspections and re-scores assets, at startup and then daily."""
+    """Finds overdue inspections and re-scores assets, at startup and then daily (SQLite only in Phase 3A)."""
+    if not app.config.get("SCHEDULER_ENABLED", True):
+        app.config["SCHEDULER_ACTIVE"] = False
+        return False
+    if app.config.get("STORAGE_BACKEND") != "sqlite":
+        # Shared-DB distributed scheduler locking is deferred to Phase 3B/3C; never run SQLite cycle against MongoDB mode.
+        app.config["SCHEDULER_ACTIVE"] = False
+        return False
+    if app.config.get("SCHEDULER_ACTIVE"):
+        return True
+
     def loop():
         while True:
             c = db.connect(app.config["DB"])
@@ -711,4 +1044,7 @@ def start_scheduler(app, every=24 * 3600):
             finally:
                 c.close()
             time.sleep(every)
+
+    app.config["SCHEDULER_ACTIVE"] = True
     threading.Thread(target=loop, daemon=True).start()
+    return True
