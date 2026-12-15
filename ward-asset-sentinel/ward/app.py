@@ -8,13 +8,13 @@ from functools import wraps
 from pathlib import Path
 
 import requests
-from flask import Flask, abort, current_app, g, jsonify, request, send_file, send_from_directory, session
+from flask import Flask, Response, abort, current_app, g, jsonify, request, send_file, send_from_directory, session
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pymongo.errors import PyMongoError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import agent, db, mongo, risk, service
-from .repositories import AreaAssetRepo, CounterRepo, UserRepo
+from .repositories import AreaAssetRepo, CounterRepo, MongoWorkflowService, UserRepo
 
 ROOT = Path(__file__).resolve().parent.parent
 STAFF = ("employee", "admin")
@@ -65,6 +65,8 @@ def create_app(
     verify_mongo_on_startup=True,
     user_repo=None,
     area_asset_repo=None,
+    workflow_service=None,
+    gridfs_bucket_factory=None,
 ):
     backend = mongo.resolve_storage_backend(storage_backend)
     scheduler_enabled = mongo.resolve_scheduler_enabled(backend, enable_scheduler)
@@ -179,6 +181,18 @@ def create_app(
         mgr = get_mongo_manager(app)
         mdb = get_mongo_db(app)
         return AreaAssetRepo(mdb, CounterRepo(mdb), tx_factory=mgr.transaction if mgr is not None else None)
+
+    def get_workflow_service():
+        if workflow_service is not None:
+            return workflow_service
+        mgr = get_mongo_manager(app)
+        mdb = get_mongo_db(app)
+        return MongoWorkflowService(
+            mdb,
+            CounterRepo(mdb),
+            tx_factory=mgr.transaction if mgr is not None else None,
+            bucket_factory=gridfs_bucket_factory,
+        )
 
     for code, message in ((401, "Please sign in."), (403, "You do not have access to that."),
                           (404, "Not found."), (413, "The photo is too large (6 MB limit)."), (429, "Too many attempts. Wait a few minutes.")):
@@ -366,6 +380,25 @@ def create_app(
     @app.post("/api/complaints")
     @need("public", *STAFF)
     def complain():
+        if is_mongo():
+            raw = body()
+            raw_haz = raw.get("safety_hazard")
+            if raw_haz in (None, "", False, "false", "0", 0):
+                haz = False
+            elif raw_haz in (True, "true", "1", 1):
+                haz = True
+            else:
+                raise service.Refused("safety_hazard must be a boolean.")
+            out = get_workflow_service().submit_complaint(
+                asset_id=text("asset_id"),
+                description=text("text"),
+                actor=g.user,
+                photo_upload=request.files.get("photo"),
+                raw_lat=raw.get("lat"),
+                raw_lng=raw.get("lng"),
+                safety_hazard=haz,
+            )
+            return jsonify(id=out["id"], complaint_id=out["complaint_id"]), 201
         cid = service.add_complaint(con(), text("asset_id"), g.user, text("text"), save_photo(),
                                     coordinate("lat", 90), coordinate("lng", 180))
         if agent.available():
@@ -375,6 +408,8 @@ def create_app(
     @app.get("/api/complaints")
     @need("public", *STAFF)
     def complaints():
+        if is_mongo():
+            return jsonify(get_workflow_service().list_complaints(actor=g.user))
         mine = g.user["role"] == "public"
         rows = con().execute(
             "SELECT c.*, a.name AS asset_name, a.place, "
@@ -529,12 +564,27 @@ def create_app(
     @app.post("/api/assets/<asset_id>/inspections")
     @need(*STAFF)
     def inspect(asset_id):
+        if is_mongo():
+            get_workflow_service().record_inspection(
+                asset_id=asset_id,
+                condition=number("condition", 1, 5),
+                findings=text("findings", required=False),
+                actor=g.user,
+            )
+            return jsonify(ok=True)
         service.record_inspection(con(), asset_id, number("condition", 1, 5), text("findings", required=False), g.user)
         return jsonify(ok=True)
 
     @app.post("/api/assets/<asset_id>/failures")
     @need(*STAFF)
     def failure(asset_id):
+        if is_mongo():
+            get_workflow_service().report_failure(
+                asset_id=asset_id,
+                summary=text("text"),
+                actor=g.user,
+            )
+            return jsonify(ok=True)
         service.report_failure(con(), asset_id, text("text"), g.user)
         return jsonify(ok=True)
 
@@ -588,6 +638,12 @@ def create_app(
     @app.get("/api/photos/<name>")
     @need()
     def photo(name):
+        if is_mongo():
+            res = get_workflow_service().get_photo(name=name, actor=g.user)
+            if res is None:
+                abort(404)
+            data, mime_type = res
+            return Response(data, mimetype=mime_type, headers={"Cache-Control": "no-store"})
         u = g.user
         if u["role"] not in STAFF:
             allowed = (con().execute("SELECT 1 FROM complaints WHERE photo=? AND user_id=?", (name, u["id"])).fetchone()
@@ -661,6 +717,21 @@ def create_app(
                 raw_action = json.loads(raw_action)
             except ValueError:
                 raw_action = None
+        if is_mongo():
+            if isinstance(raw_action, dict) and raw_action.get("tool"):
+                res = get_workflow_service().run_structured_chat_action(
+                    tool=str(raw_action["tool"]),
+                    args=raw_action.get("args") if isinstance(raw_action.get("args"), dict) else {},
+                    actor=g.user,
+                    photo_upload=request.files.get("photo"),
+                    raw_lat=body().get("lat"),
+                    raw_lng=body().get("lng"),
+                )
+                return jsonify(**res)
+            text("message", limit=1000)
+            return jsonify(
+                error="Interactive AI assistant chat is not yet migrated to MongoDB (deferred to Phase 3B-4). Use the guided chatbot wizards or direct forms for complaints, inspections, and failures."
+            ), 503
         photo_name = save_photo()
         lat = coordinate("lat", 90)
         lng = coordinate("lng", 180)

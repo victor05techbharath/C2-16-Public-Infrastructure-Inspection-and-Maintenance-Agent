@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useData } from "./api";
+import { buildComplaintFormData } from "./complaintPayload";
 import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
 
@@ -131,25 +132,16 @@ export function Report({ go, openChat }) {
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="panel">
-        <h2>Apply Complaint via AI Chatbot</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>Every complaint is processed through the WardSense AI Chatbot.</p>
+        <h2>Report Infrastructure Issue</h2>
+        <p className="muted" style={{ marginBottom: 10 }}>Submit a complaint directly with optional photo evidence and GPS location.</p>
         <Loading state={places}>{(list) => (
           <Form
             onSubmit={(data, form) => {
-              const assetId = data.get("asset_id");
-              const issue = data.get("text");
-              const fd = new FormData();
-              fd.set("message", `File a complaint on ${assetId}: ${issue}`);
-              const file = data.get("photo");
-              if (file && file.size > 0) fd.set("photo", file);
-              if (where) {
-                fd.set("lat", where.lat);
-                fd.set("lng", where.lng);
-              }
-              run("agent/chat", fd, (r) => r.actions?.[0] || "Sent via AI Chatbot.", () => {
+              const fd = buildComplaintFormData(data, where);
+              run("complaints", fd, (r) => `Complaint C-${r.id} submitted.`, () => {
                 form.reset();
                 setWhere(null);
-                openChat?.();
+                setNote("");
                 window.dispatchEvent(new Event("ward-refresh"));
                 go("track");
               });
@@ -168,7 +160,7 @@ export function Report({ go, openChat }) {
               <button type="button" onClick={locate}>Add my GPS location</button>
               <span className="muted">{note || (where ? `${where.lat.toFixed(4)}, ${where.lng.toFixed(4)}` : "Or click on the map")}</span>
             </div>
-            <button className="primary" disabled={busy}>Submit via AI Chatbot →</button>
+            <button className="primary" disabled={busy}>Submit Complaint →</button>
           </Form>
         )}</Loading>
       </div>

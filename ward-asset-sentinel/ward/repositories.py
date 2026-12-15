@@ -967,3 +967,11 @@ class AreaAssetRepo:
             orders_map.get(asset_id),
             now_dt.date(),
         )
+
+
+from .workflow_mongo import (  # noqa: E402,F401
+    AttachmentRepo,
+    ComplaintRepo,
+    InspectionFailureRepo,
+    MongoWorkflowService,
+)

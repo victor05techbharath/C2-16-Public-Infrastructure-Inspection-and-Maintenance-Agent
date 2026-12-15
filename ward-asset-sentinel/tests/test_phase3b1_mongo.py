@@ -139,6 +139,10 @@ class StrictInMemoryCollection:
                     continue
                 if existing.get(field) == val:
                     raise DuplicateKeyError(f"E11000 duplicate key on {self.name}.{field}: {val!r}")
+        if self.name == "work_orders" and doc.get("is_active_standard_order") is True:
+            for i, existing in enumerate(self.docs):
+                if i != ignore_idx and existing.get("is_active_standard_order") is True and existing.get("asset_id") == doc.get("asset_id"):
+                    raise DuplicateKeyError(f"E11000 duplicate active standard order on work_orders.asset_id: {doc.get('asset_id')!r}")
 
     def find_one(self, query: dict | None = None, projection: dict | None = None, *, session=None):
         if self.fail_with is not None:
@@ -227,6 +231,9 @@ class StrictInMemoryDatabase:
             "users": ("user_id", "username"),
             "areas": ("area_id", "ward_code"),
             "assets": ("asset_id",),
+            "inspections": ("inspection_id",),
+            "complaints": ("complaint_id",),
+            "attachments": ("attachment_id", "storage_key"),
             "maintenance_history": ("maintenance_id", "failure_id"),
             "work_orders": ("work_order_id", "legacy_order_id"),
             "risk_assessments": ("risk_score_id",),
@@ -669,11 +676,11 @@ def test_mongo_asset_creation_updates_validation_and_counters(mongo_env):
         seqs = list(pool.map(lambda _: counters.next_seq("CMP"), range(25)))
     assert len(seqs) == 25 and len(set(seqs)) == 25
 
-    # Unmigrated Phase 3B routes still return 503 safely; never create local ward.db
-    assert adm.get("/api/complaints").status_code == 503
+    # Unmigrated Phase 3B-3/3B-4 routes still return 503 safely; never create local ward.db
     assert adm.get("/api/orders").status_code == 503
     assert adm.get("/api/overview").status_code == 503
     assert adm.get("/api/analytics").status_code == 503
+    assert adm.get("/api/log").status_code == 503
 
     # Verify PATCH DTO matches SQLite describe contract (no history) and logs risk_assessment + asset_events + audit_logs
     assert "history" not in upd_json
