@@ -162,14 +162,25 @@ def test_mongodb_client_is_process_scoped_reused_and_never_mutates_startup(tmp_p
                 assert sensitive not in raw_body
         assert len(created_clients) == 1
 
-        # Unmigrated operational routes keep RBAC (401 when unauthenticated) and fail 503 when reaching con() without SQLite fallback
-        assert client.get("/api/assets").status_code == 401
-        with client.session_transaction() as sess:
-            sess["uid"] = 1
-        unmigrated = client.get("/api/assets")
-        assert unmigrated.status_code == 503
-        assert "Phase 3A" in unmigrated.get_json()["error"]
-        assert not (tmp_path / "ward.db").exists()
+        # Unmigrated operational routes (e.g., /api/complaints) keep RBAC (401 when unauthenticated) and fail 503 without SQLite fallback
+        assert client.get("/api/complaints").status_code == 401
+        fake_auth_app = create_app(
+            tmp_path / "unmig",
+            storage_backend="mongodb",
+            mongo_config=cfg,
+            mongo_client_factory=client_factory,
+            user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid: {"id": 1, "user_id": "USR-00001", "role": "public", "name": "Citizen", "username": "citizen", "team": None})})(),
+        )
+        try:
+            c2 = fake_auth_app.test_client()
+            with c2.session_transaction() as sess:
+                sess["uid"] = 1
+            unmigrated = c2.get("/api/complaints")
+            assert unmigrated.status_code == 503
+            assert "Phase 3A" in unmigrated.get_json()["error"]
+            assert not (tmp_path / "unmig" / "ward.db").exists()
+        finally:
+            close_app_storage(fake_auth_app)
     finally:
         close_app_storage(app)
 

@@ -19,9 +19,8 @@ def _load_env():
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-_load_env()
-
 if __name__ == "__main__":
+    _load_env()
     parser = argparse.ArgumentParser(description="WardSense — Ward Asset Sentinel")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5000)
