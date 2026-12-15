@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useData } from "./api";
 import { Field, Form, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction, values } from "./common";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
+import { getComplaintCriticalityMeta, getCriticalComplaintCount, isPhotoCheckSupported } from "./policyContract";
 
 function RiskDonut({ high = 0, medium = 0, low = 0 }) {
   const total = Math.max(1, high + medium + low);
@@ -87,6 +88,7 @@ export function OfficerDashboard({ go, openAsset }) {
                   {compList.slice(0, 4).map((c) => {
                     const tone = c.ai_urgency === "high" ? "High" : c.ai_urgency === "low" ? "Low" : c.status === "Resolved" ? "Low" : "Medium";
                     const label = c.ai_urgency ? c.ai_urgency.toUpperCase() : c.status === "Resolved" ? "Resolved" : "Open";
+                    const crit = getComplaintCriticalityMeta(c);
                     return (
                       <li key={c.id} className="row between">
                         <div style={{ minWidth: 0 }}>
@@ -94,6 +96,7 @@ export function OfficerDashboard({ go, openAsset }) {
                           <div className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200 }}>{c.text}</div>
                         </div>
                         <div className="row" style={{ gap: 8 }}>
+                          {crit && crit.isCritical && <Pill tone="Critical">Critical {crit.score}/{crit.threshold}</Pill>}
                           <Pill tone={tone}>{label}</Pill>
                           <span className="muted" style={{ fontSize: 11 }}>{c.created_on}</span>
                         </div>
@@ -142,16 +145,28 @@ function Detail({ id, changed }) {
   const [busy, run] = useAction();
   const done = (form) => () => { form.reset(); state.reload(); changed(); };
   return (
-    <Loading state={state}>{(a) => (
-      <div className="panel">
-        <div className="row between">
-          <h2>{a.name}</h2>
-          <Pill tone={a.risk.band}>{a.risk.band} · {a.risk.score}/100</Pill>
-        </div>
-        <p className="muted">{a.id} · {a.type} · {a.place} · next inspection {a.next_inspection}</p>
-        <div className="advice">
-          <b>Recommendation: {a.recommendation?.kind ?? "Keep on schedule"}</b>
-          <p>{a.recommendation?.reason ?? "No action needed before the next inspection."}</p>
+    <Loading state={state}>{(a) => {
+      const critCount = getCriticalComplaintCount(a);
+      const polVer = a.risk?.policy_version;
+      const polThresh = a.risk?.complaint_criticality_threshold;
+      return (
+        <div className="panel">
+          <div className="row between">
+            <h2>{a.name}</h2>
+            <div className="row">
+              {a.risk.recurring && <Pill tone="Critical">Recurring failures</Pill>}
+              <Pill tone={a.risk.band}>{a.risk.band} · {a.risk.score}/100</Pill>
+            </div>
+          </div>
+          <p className="muted">
+            {a.id} · {a.type} · {a.place} · next inspection {a.next_inspection}
+            {polVer != null ? ` · Policy v${polVer}` : ""}
+            {polThresh != null ? ` (cutoff ${polThresh}/100)` : ""}
+            {critCount !== null ? ` · Critical complaints: ${critCount}` : " · Critical complaints: Unavailable"}
+          </p>
+          <div className="advice">
+            <b>Rule-based Recommendation: {a.recommendation?.kind ?? "Keep on schedule"}</b>
+            <p>{a.recommendation?.reason ?? "No action needed before the next inspection."}</p>
           {a.order && (
             <p className="muted">
               WO-{a.order.id} · {a.order.status} · {a.order.team ?? "unassigned"} · due {a.order.due_on}
@@ -187,7 +202,8 @@ function Detail({ id, changed }) {
           ))}
         </ul>
       </div>
-    )}</Loading>
+      );
+    }}</Loading>
   );
 }
 
@@ -224,20 +240,40 @@ export function Assets({ user, types, selected, select }) {
   return (
     <Loading state={state}>{(list) => {
       const id = selected ?? list[0]?.id;
+      const samplePolicyAsset = list.find((item) => item.risk?.policy_version != null || item.risk?.complaint_criticality_threshold != null);
+      const polVer = samplePolicyAsset?.risk?.policy_version;
+      const polThresh = samplePolicyAsset?.risk?.complaint_criticality_threshold;
       return (
         <div className="split">
           <div className="panel">
             <h2>Assets by risk</h2>
+            {polVer != null && (
+              <p className="muted" style={{ fontSize: 12 }}>
+                Deterministic scores under Policy v{polVer}
+                {polThresh != null ? ` (critical complaint cutoff ${polThresh}/100)` : ""}.
+              </p>
+            )}
             <div style={{ marginTop: 8 }}>
-              {list.map((a) => (
-                <button className="item" key={a.id} aria-current={a.id === id} onClick={() => select(a.id)}>
-                  <span className={`score ${a.risk.band}`}>{a.risk.score}</span>
-                  <span><b>{a.name}</b><br /><span className="muted">{a.id} · {a.place}</span></span>
-                  <Pill tone={a.risk.band}>{a.risk.recurring ? "Recurring" : a.risk.band}</Pill>
-                </button>
-              ))}
+              {list.map((a) => {
+                const critCount = getCriticalComplaintCount(a);
+                return (
+                  <button className="item" key={a.id} aria-current={a.id === id} onClick={() => select(a.id)}>
+                    <span className={`score ${a.risk.band}`}>{a.risk.score}</span>
+                    <span>
+                      <b>{a.name}</b><br />
+                      <span className="muted">{a.id} · {a.place}</span>
+                      {critCount !== null && critCount > 0 && (
+                        <span className="muted" style={{ color: "#fca5a5", marginLeft: 6 }}>
+                          · {critCount} critical complaint{critCount > 1 ? "s" : ""}
+                        </span>
+                      )}
+                    </span>
+                    <Pill tone={a.risk.band}>{a.risk.recurring ? "Recurring" : a.risk.band}</Pill>
+                  </button>
+                );
+              })}
             </div>
-            {user.role === "admin" && <RegisterAsset types={types} changed={state.reload} />}
+            {(user.role === "admin" || user.role === "super_admin") && <RegisterAsset types={types} changed={state.reload} />}
           </div>
           {id && <Detail key={id} id={id} changed={state.reload} />}
         </div>
@@ -312,7 +348,10 @@ export function MapView({ user, open }) {
   );
 }
 
-export function Verify({ ai }) {
+export function Verify({ ai, storageBackend, photoCheckSupported }) {
+  const canCheckPhoto = typeof photoCheckSupported === "boolean"
+    ? Boolean(ai && photoCheckSupported)
+    : isPhotoCheckSupported({ ai, storage_backend: storageBackend });
   const state = useData("orders");
   const [busy, run] = useAction();
   return (
@@ -330,7 +369,7 @@ export function Verify({ ai }) {
             <p style={{ marginTop: 8 }}>{o.note}</p>
             <Photo name={o.photo} label={`Proof for WO-${o.id}`} />
             {o.ai_check && <div className="advice">AI photo check: {o.ai_check}</div>}
-            {ai && o.photo && (
+            {canCheckPhoto && o.photo && (
               <button style={{ marginBottom: 10 }} disabled={busy} onClick={() => run(`orders/${o.id}/check-photo`, {}, "AI photo check finished.", state.reload)}>
                 Ask AI to check photo
               </button>

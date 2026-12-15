@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS teams(name TEXT PRIMARY KEY, skill TEXT NOT NULL, capacity INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK(role IN ('public','employee','technician','admin')), team TEXT REFERENCES teams(name));
+  role TEXT NOT NULL CHECK(role IN ('public','employee','technician','admin','super_admin')), team TEXT REFERENCES teams(name));
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, place TEXT NOT NULL,
   map_x INTEGER NOT NULL, map_y INTEGER NOT NULL, installed_on TEXT NOT NULL, replaced_on TEXT,
@@ -21,3 +21,22 @@ CREATE TABLE IF NOT EXISTS orders(
   created_on TEXT NOT NULL, closed_on TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_order_per_asset ON orders(asset_id) WHERE status <> 'closed';
 CREATE TABLE IF NOT EXISTS agent_log(id INTEGER PRIMARY KEY, at TEXT NOT NULL, message TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS risk_policies(
+  policy_id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL CHECK(version >= 1),
+  complaint_criticality_threshold INTEGER NOT NULL CHECK(complaint_criticality_threshold BETWEEN 1 AND 100),
+  updated_by TEXT,
+  updated_by_role TEXT,
+  updated_at TEXT NOT NULL,
+  reason TEXT);
+CREATE TABLE IF NOT EXISTS policy_audit(
+  id INTEGER PRIMARY KEY,
+  policy_id TEXT NOT NULL,
+  previous_threshold INTEGER NOT NULL,
+  new_threshold INTEGER NOT NULL,
+  previous_version INTEGER NOT NULL,
+  new_version INTEGER NOT NULL,
+  actor_id TEXT NOT NULL,
+  actor_role TEXT NOT NULL,
+  reason TEXT,
+  changed_at TEXT NOT NULL);

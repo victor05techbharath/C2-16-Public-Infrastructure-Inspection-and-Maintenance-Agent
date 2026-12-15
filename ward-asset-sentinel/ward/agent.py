@@ -172,6 +172,7 @@ ROLE_TOOLS = {
     "technician": TECH_CHAT_TOOLS,
     "employee": OFFICER_CHAT_TOOLS,
     "admin": ADMIN_CHAT_TOOLS,
+    "super_admin": ADMIN_CHAT_TOOLS,
 }
 
 

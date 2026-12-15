@@ -41,15 +41,31 @@ def open_order(con, asset_id):
 
 
 def _complaint_dates(con, asset_id):
-    return [date.fromisoformat(r[0]) for r in con.execute(
-        "SELECT created_on FROM complaints WHERE asset_id=? AND resolved_on IS NULL", (asset_id,))]
+    return [
+        dict(r)
+        for r in con.execute(
+            "SELECT id, asset_id, created_on, resolved_on, ai_category, ai_urgency "
+            "FROM complaints WHERE asset_id=? AND resolved_on IS NULL",
+            (asset_id,),
+        )
+    ]
 
 
 def assess(con, asset):
+    from . import policy
+
     since = asset["replaced_on"] or "0000"
     failures = [date.fromisoformat(r[0]) for r in con.execute(
         "SELECT on_date FROM events WHERE asset_id=? AND kind='failure' AND on_date>?", (asset["id"], since))]
-    return risk.score(asset, failures, _complaint_dates(con, asset["id"]), today())
+    pol = policy.get_sqlite_policy(con)
+    return risk.score(
+        asset,
+        failures,
+        _complaint_dates(con, asset["id"]),
+        today(),
+        complaint_criticality_threshold=pol["complaint_criticality_threshold"],
+        policy_version=pol["version"],
+    )
 
 
 def to_geo(map_x, map_y):

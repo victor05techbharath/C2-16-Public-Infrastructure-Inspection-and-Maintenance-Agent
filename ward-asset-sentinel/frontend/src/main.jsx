@@ -4,7 +4,8 @@ import { api, useData } from "./api";
 import { AssistantPanel, Field, Form, Icon, Toast, useAction, values } from "./common";
 import { CitizenDashboard, ComplaintMapView, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
-import { AdminAnalytics, AgentLog, Orders, Settings, Users } from "./admin";
+import { AdminAnalytics, AgentLog, Orders, RiskPolicy, Settings, Users } from "./admin";
+import { isPhotoCheckSupported } from "./policyContract";
 
 const NAV = {
   public: [
@@ -31,6 +32,19 @@ const NAV = {
   ],
   admin: [
     ["dashboard", "Dashboard", "dashboard"],
+    ["users", "Users", "users"],
+    ["assets", "Assets", "assets"],
+    ["complaint_map", "Complaint Map", "pin"],
+    ["orders", "Work Orders", "orders"],
+    ["verify", "Verify Work", "check"],
+    ["schedule", "Schedule", "clock"],
+    ["map", "Risk Map", "map"],
+    ["agent", "AI Agent", "ai"],
+    ["settings", "Settings", "settings"],
+  ],
+  super_admin: [
+    ["dashboard", "Dashboard", "dashboard"],
+    ["policy", "Risk Policy", "shield"],
     ["users", "Users", "users"],
     ["assets", "Assets", "assets"],
     ["complaint_map", "Complaint Map", "pin"],
@@ -208,10 +222,11 @@ function Login({ signedIn }) {
 
 function NotificationBell({ user }) {
   const [open, setOpen] = useState(false);
-  const path = user.role === "admin" || user.role === "employee" ? "overview" : user.role === "technician" ? "orders" : "complaints";
+  const isStaff = user.role === "admin" || user.role === "super_admin" || user.role === "employee";
+  const path = isStaff ? "overview" : user.role === "technician" ? "orders" : "complaints";
   const overview = useData(path);
   const alertCount =
-    user.role === "admin" || user.role === "employee"
+    isStaff
       ? (overview.data?.high_risk || 0) + (overview.data?.overdue || 0)
       : user.role === "technician"
         ? (overview.data?.filter?.((o) => o.status === "assigned").length || 0)
@@ -226,7 +241,7 @@ function NotificationBell({ user }) {
       {open && (
         <div className="popover stack">
           <b>Notifications</b>
-          {user.role === "admin" || user.role === "employee" ? (
+          {isStaff ? (
             <div className="muted">
               <p>{overview.data?.high_risk ?? 0} high-risk assets require attention.</p>
               <p>{overview.data?.overdue ?? 0} overdue inspections.</p>
@@ -286,7 +301,7 @@ function App() {
     dashboard:
       user.role === "public" ? (
         <CitizenDashboard user={user} go={setTab} openChat={() => setChatOpen(true)} />
-      ) : user.role === "admin" ? (
+      ) : user.role === "admin" || user.role === "super_admin" ? (
         <AdminAnalytics openAsset={openAsset} />
       ) : (
         <OfficerDashboard go={setTab} openAsset={openAsset} />
@@ -302,12 +317,13 @@ function App() {
     ),
     profile: <Profile user={user} />,
     jobs: <Jobs user={user} />,
-    verify: <Verify ai={me.ai} />,
+    verify: <Verify ai={me.ai} storageBackend={me.storage_backend} photoCheckSupported={isPhotoCheckSupported(me)} />,
     assets: <Assets user={user} types={me.types} selected={selected} select={select} />,
     map: <MapView user={user} open={openAsset} />,
     schedule: <Schedule />,
     orders: <Orders />,
-    users: <Users />,
+    users: <Users currentUser={user} />,
+    policy: user.role === "super_admin" ? <RiskPolicy user={user} /> : null,
     agent: <AgentLog ai={me.ai} go={setTab} />,
     settings: <Settings ai={me.ai} />,
   };
@@ -348,7 +364,7 @@ function App() {
           <div className="workspace">
             <header className="topbar">
               <div className="muted" style={{ textTransform: "capitalize" }}>
-                WardSense · {user.role === "public" ? "Citizen Portal" : `${user.role} Workspace`}
+                WardSense · {user.role === "public" ? "Citizen Portal" : `${user.role.replace("_", " ")} Workspace`}
               </div>
               <div className="row">
                 {!chatOpen && (

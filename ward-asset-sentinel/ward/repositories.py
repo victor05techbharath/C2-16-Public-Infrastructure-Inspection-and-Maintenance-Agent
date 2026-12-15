@@ -291,6 +291,8 @@ class UserRepo:
             raise service.Refused("That username is taken.")
 
         canonical_role = _LEGACY_TO_CANONICAL_ROLE[raw_role]
+        if canonical_role == "super_admin" and str(actor_role or "").strip().lower() not in ("super_admin", "system_cli"):
+            raise PermissionError("Only super_admin can provision super_admin accounts.")
         skills: list[str] = []
         capacity = 0
         team_label: str | None = None
@@ -454,6 +456,65 @@ class AreaAssetRepo:
 
         return failures_by_asset, complaints_by_asset, open_orders_by_asset
 
+    def _build_persisted_risk_snapshot(
+        self,
+        *,
+        asset_doc: Mapping[str, Any],
+        failures: list[dict[str, Any]],
+        complaints: list[dict[str, Any]],
+        ref_date: date,
+        now_dt: datetime,
+        rs_id: str,
+        trigger_type: str = "manual",
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Computes active-policy risk snapshot and historical risk_assessments doc without duplication."""
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
+        cond_scale = asset_doc.get("condition_rating_scale", risk.CONDITION_SCALE_CANONICAL)
+        r = risk.score(
+            asset_doc,
+            failures,
+            complaints,
+            today=ref_date,
+            condition_scale=cond_scale,
+            complaint_criticality_threshold=threshold,
+            policy_version=policy_ver,
+        )
+        top_factors = sorted(r["factors"], key=lambda f: -f["contribution"])[:2]
+        explanation = f"{r['band']} risk ({r['score']}/100): " + ", ".join(
+            f"{f['label']}={f['contribution']}" for f in top_factors
+        )
+        latest_risk = {
+            "score": int(r["score"]),
+            "band": r["band"],
+            "recurring_failure": bool(r["recurring"]),
+            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
+            "policy_version": int(policy_ver),
+            "complaint_criticality_threshold": int(threshold),
+            "calculated_at": now_dt,
+            "explanation": explanation,
+        }
+        risk_doc = {
+            "risk_score_id": rs_id,
+            "asset_id": asset_doc["asset_id"],
+            "trigger_type": trigger_type,
+            "calculated_at": now_dt,
+            "risk_score": int(r["score"]),
+            "raw_weighted_score": int(r["raw_score"]),
+            "risk_band": r["band"],
+            "weights_used": dict(r["weights"]),
+            "factors_norm": {f["key"]: float(f["normalized"]) for f in r["factors"]},
+            "recurring_failure_flag": bool(r["recurring"]),
+            "recurring_rule_matched": r["recurrence_rule_matched"],
+            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
+            "policy_id": "POLICY-DEFAULT",
+            "policy_version": int(policy_ver),
+            "complaint_criticality_threshold": int(threshold),
+            "explanation": explanation,
+        }
+        return latest_risk, risk_doc
+
     def _build_asset_dto(
         self,
         doc: Mapping[str, Any],
@@ -461,6 +522,9 @@ class AreaAssetRepo:
         complaints: list[dict[str, Any]],
         open_wo: Mapping[str, Any] | None,
         ref_date: date,
+        *,
+        complaint_criticality_threshold: int | None = None,
+        policy_version: int | None = None,
     ) -> dict[str, Any]:
         cond_scale = doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
         r = risk.score(
@@ -469,6 +533,8 @@ class AreaAssetRepo:
             complaints,
             today=ref_date,
             condition_scale=cond_scale,
+            complaint_criticality_threshold=complaint_criticality_threshold,
+            policy_version=policy_version,
         )
         r["factors"] = [_factor_to_api(f) for f in r["factors"]]
         p = risk.plan(
@@ -555,6 +621,9 @@ class AreaAssetRepo:
 
         asset_ids = [d["asset_id"] for d in docs]
         failures_map, complaints_map, orders_map = self._batch_context(asset_ids)
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
         ref_date = _utc_today()
 
         items = [
@@ -564,6 +633,8 @@ class AreaAssetRepo:
                 complaints_map.get(d["asset_id"], []),
                 orders_map.get(d["asset_id"]),
                 ref_date,
+                complaint_criticality_threshold=threshold,
+                policy_version=policy_ver,
             )
             for d in docs
         ]
@@ -582,12 +653,17 @@ class AreaAssetRepo:
         if not doc:
             raise service.Refused("That asset does not exist.")
         failures_map, complaints_map, orders_map = self._batch_context([asset_id])
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
         dto = self._build_asset_dto(
             doc,
             failures_map.get(asset_id, []),
             complaints_map.get(asset_id, []),
             orders_map.get(asset_id),
             _utc_today(),
+            complaint_criticality_threshold=threshold,
+            policy_version=policy_ver,
         )
         history_docs = self.events.find(
             {"asset_id": asset_id},
@@ -700,36 +776,16 @@ class AreaAssetRepo:
             "created_at": now_dt,
             "updated_at": now_dt,
         }
-        r = risk.score(doc, [], [], today=today_dt.date(), condition_scale=risk.CONDITION_SCALE_CANONICAL)
-        top_factors = sorted(r["factors"], key=lambda f: -f["contribution"])[:2]
-        explanation = f"{r['band']} risk ({r['score']}/100): " + ", ".join(
-            f"{f['label']}={f['contribution']}" for f in top_factors
+        doc["latest_risk"], risk_doc = self._build_persisted_risk_snapshot(
+            asset_doc=doc,
+            failures=[],
+            complaints=[],
+            ref_date=today_dt.date(),
+            now_dt=now_dt,
+            rs_id=rs_id,
+            trigger_type="manual",
         )
-        doc["latest_risk"] = {
-            "score": int(r["score"]),
-            "band": r["band"],
-            "recurring_failure": bool(r["recurring"]),
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "calculated_at": now_dt,
-            "explanation": explanation,
-        }
         doc["active_standard_order"] = None
-
-        risk_doc = {
-            "risk_score_id": rs_id,
-            "asset_id": asset_id,
-            "trigger_type": "manual",
-            "calculated_at": now_dt,
-            "risk_score": int(r["score"]),
-            "raw_weighted_score": int(r["raw_score"]),
-            "risk_band": r["band"],
-            "weights_used": dict(r["weights"]),
-            "factors_norm": {f["key"]: float(f["normalized"]) for f in r["factors"]},
-            "recurring_failure_flag": bool(r["recurring"]),
-            "recurring_rule_matched": r["recurrence_rule_matched"],
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "explanation": explanation,
-        }
         event_doc = {
             "history_id": hist_id,
             "asset_id": asset_id,
@@ -868,45 +924,19 @@ class AreaAssetRepo:
         updated_doc = {**doc, **patch}
 
         failures_map, complaints_map, orders_map = self._batch_context([asset_id])
-        r = risk.score(
-            updated_doc,
-            failures_map.get(asset_id, []),
-            complaints_map.get(asset_id, []),
-            today=now_dt.date(),
-            condition_scale=updated_doc.get("condition_rating_scale", risk.CONDITION_SCALE_CANONICAL),
-        )
-        top_factors = sorted(r["factors"], key=lambda f: -f["contribution"])[:2]
-        explanation = f"{r['band']} risk ({r['score']}/100): " + ", ".join(
-            f"{f['label']}={f['contribution']}" for f in top_factors
-        )
-        patch["latest_risk"] = {
-            "score": int(r["score"]),
-            "band": r["band"],
-            "recurring_failure": bool(r["recurring"]),
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "calculated_at": now_dt,
-            "explanation": explanation,
-        }
-        updated_doc["latest_risk"] = patch["latest_risk"]
-
         rs_id, _ = self.counters.next_business_id("RS", 5)
         hist_id, _ = self.counters.next_business_id("HIST", 5)
         aud_id, _ = self.counters.next_business_id("AUD", 5)
-        risk_doc = {
-            "risk_score_id": rs_id,
-            "asset_id": asset_id,
-            "trigger_type": "manual",
-            "calculated_at": now_dt,
-            "risk_score": int(r["score"]),
-            "raw_weighted_score": int(r["raw_score"]),
-            "risk_band": r["band"],
-            "weights_used": dict(r["weights"]),
-            "factors_norm": {f["key"]: float(f["normalized"]) for f in r["factors"]},
-            "recurring_failure_flag": bool(r["recurring"]),
-            "recurring_rule_matched": r["recurrence_rule_matched"],
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "explanation": explanation,
-        }
+        patch["latest_risk"], risk_doc = self._build_persisted_risk_snapshot(
+            asset_doc=updated_doc,
+            failures=failures_map.get(asset_id, []),
+            complaints=complaints_map.get(asset_id, []),
+            ref_date=now_dt.date(),
+            now_dt=now_dt,
+            rs_id=rs_id,
+            trigger_type="manual",
+        )
+        updated_doc["latest_risk"] = patch["latest_risk"]
         is_retired = patch.get("status") == "retired"
         event_doc = {
             "history_id": hist_id,
@@ -966,6 +996,8 @@ class AreaAssetRepo:
             complaints_map.get(asset_id, []),
             orders_map.get(asset_id),
             now_dt.date(),
+            complaint_criticality_threshold=patch["latest_risk"]["complaint_criticality_threshold"],
+            policy_version=patch["latest_risk"]["policy_version"],
         )
 
 

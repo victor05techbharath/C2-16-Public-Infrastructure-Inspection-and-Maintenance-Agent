@@ -492,12 +492,12 @@ def test_make_safe_coexistence_team_capacity_and_503_boundaries(phase3b2_env):
     assigned_elec = [w for w in db["work_orders"].docs if w.get("legacy_team_name") == "Electrical crew" and w["status"] == "assigned"]
     assert len(assigned_elec) <= 3  # never exceeds configured Electrical crew capacity
 
-    # Phase 3B-4 routes intentionally remain unmigrated (HTTP 503) in MongoDB mode
+    # Remaining unmigrated Phase 3B-4D..4E routes/tools still return HTTP 503 in MongoDB mode; 3B-4B/4C return 200
     assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
-    assert adm.get("/api/overview").status_code == 503
-    assert adm.get("/api/analytics").status_code == 503
-    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 503
-    assert adm.get("/api/log").status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"message": "Hello"}, headers=H).status_code == 200
 
 
 def test_concurrent_complaints_and_inspections_preserve_single_active_order(phase3b2_env):
@@ -603,17 +603,20 @@ def test_structured_chat_actions_bridge_to_mongo_and_preserve_rbac(phase3b2_env,
     assert tech.post("/api/agent/chat", json={"action": {"tool": "report_failure", "args": {"asset_id": "SL-022", "text": "x"}}}, headers=H).status_code == 400
 
     # 5. Phase 3B-4 deferred actions return HTTP 503 cleanly for permitted roles (400 for unpermitted roles)
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 503
-    assert emp.post("/api/agent/chat", json={"action": {"tool": "create_or_update_work_order", "args": {"asset_id": "SL-022", "kind": "Corrective repair", "days": 5, "reason": "x"}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "register_asset", "args": {"type": "Streetlight", "name": "New", "place": "P", "criticality": 2, "exposed": False}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
+    assert emp.post("/api/agent/chat", json={"action": {"tool": "create_or_update_work_order", "args": {"asset_id": "SL-022", "kind": "Corrective repair", "days": 5, "reason": "x"}}}, headers=H).status_code == 200
     assert emp.post("/api/agent/chat", json={"action": {"tool": "assign_team", "args": {"order_id": 1, "team": "Electrical crew"}}}, headers=H).status_code == 400
     assert cit1.post("/api/agent/chat", json={"action": {"tool": "verify_work_order", "args": {"order_id": 1, "approved": True}}}, headers=H).status_code == 400
     assert adm.post("/api/agent/chat", json={"action": {"tool": "unknown_tool", "args": {}}}, headers=H).status_code == 400
 
-    # 6. Free-form natural-language chat returns HTTP 503 cleanly and never triggers mutations
+    # 6. Free-form natural-language chat operates in read-only Phase 3B-4B mode and never triggers mutations
     cmps_before = len(db["complaints"].docs)
     free_res = cit1.post("/api/agent/chat", json={"message": "File a complaint on SL-022: free form test"}, headers=H)
-    assert free_res.status_code == 503
-    assert "deferred to phase 3b-4" in free_res.get_json()["error"].lower()
+    assert free_res.status_code == 200
+    assert free_res.get_json()["actions"] == []
+    assert free_res.get_json()["reply"]
     assert len(db["complaints"].docs) == cmps_before
 
     # 7. Scheduler remains inactive and .env production credentials stay un-loaded

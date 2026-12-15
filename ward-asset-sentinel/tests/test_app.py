@@ -196,3 +196,25 @@ def test_csp_permits_osm_tiles_and_keeps_maps_key_compat(app, monkeypatch):
     assert "no-referrer" not in ref_policy
     me = client.get("/api/me").get_json()
     assert me["maps_key"] == "compat-key"
+    assert me["storage_backend"] == "sqlite"
+    assert me["photo_check_supported"] is False
+
+
+def test_sqlite_photo_check_preserved_when_ai_key_enabled(app, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    me = app.test_client().get("/api/me").get_json()
+    assert me["ai"] is True
+    assert me["storage_backend"] == "sqlite"
+    assert me["photo_check_supported"] is True
+
+    citizen, officer, tech = (login(app, u) for u in ("citizen", "officer", "electric"))
+    assert citizen.post("/api/complaints", json={"asset_id": "SL-014", "text": "Light out"}, headers=H).status_code == 201
+    mine = [o for o in officer.get("/api/orders").get_json() if o["asset_id"] == "SL-014"]
+    order_id = mine[0]["id"]
+    assert tech.post(f"/api/orders/{order_id}/submit", data={"note": "Fixed", "photo": photo()}, headers=H).status_code == 200
+
+    monkeypatch.setattr(agent, "check_photo", lambda con, oid, path: f"Photo verified for WO-{oid}")
+    res = officer.post(f"/api/orders/{order_id}/check-photo", json={}, headers=H)
+    assert res.status_code == 200
+    assert res.get_json()["text"] == f"Photo verified for WO-{order_id}"
+    assert citizen.post(f"/api/orders/{order_id}/check-photo", json={}, headers=H).status_code == 403

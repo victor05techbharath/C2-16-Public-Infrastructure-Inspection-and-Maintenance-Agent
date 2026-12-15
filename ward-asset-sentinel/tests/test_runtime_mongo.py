@@ -162,20 +162,21 @@ def test_mongodb_client_is_process_scoped_reused_and_never_mutates_startup(tmp_p
                 assert sensitive not in raw_body
         assert len(created_clients) == 1
 
-        # Unmigrated operational routes (e.g., /api/overview) keep RBAC (401 when unauthenticated) and fail 503 without SQLite fallback
-        assert client.get("/api/overview").status_code == 401
+        # Unmigrated operational routes (e.g., /api/orders/1/check-photo) keep RBAC (401 when unauthenticated) and fail 503 without SQLite fallback
+        assert client.post("/api/agent/run", json={}, headers={"X-Ward": "1"}).status_code == 401
+        assert client.post("/api/orders/1/check-photo", json={}, headers={"X-Ward": "1"}).status_code == 401
         fake_auth_app = create_app(
             tmp_path / "unmig",
             storage_backend="mongodb",
             mongo_config=cfg,
             mongo_client_factory=client_factory,
-            user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid: {"id": 2, "user_id": "USR-00002", "role": "employee", "name": "Officer", "username": "officer", "team": None})})(),
+            user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid: {"id": 1, "user_id": "USR-00001", "role": "admin", "name": "Admin", "username": "admin", "team": None})})(),
         )
         try:
             c2 = fake_auth_app.test_client()
             with c2.session_transaction() as sess:
-                sess["uid"] = 2
-            unmigrated = c2.get("/api/overview")
+                sess["uid"] = 1
+            unmigrated = c2.post("/api/orders/1/check-photo", json={}, headers={"X-Ward": "1"})
             assert unmigrated.status_code == 503
             assert "Phase 3A" in unmigrated.get_json()["error"]
             assert not (tmp_path / "unmig" / "ward.db").exists()
@@ -232,6 +233,52 @@ def test_mongodb_connection_failure_handled_safely_without_leaking_secrets(tmp_p
             assert sensitive not in raw_body
     finally:
         close_app_storage(app)
+
+
+def test_mongodb_me_gates_photo_check_and_startup_banner_is_accurate(tmp_path, monkeypatch):
+    import run as run_entry
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    cfg = mongo.MongoConfig(
+        uri="mongodb+srv://dbuser:TopSecretPass99@cluster.example.net/",
+        db_name="c2_16_runtime_banner_test",
+    )
+    live_admin = _TrackingAdmin()
+    app = create_app(
+        tmp_path / "mongo_me",
+        storage_backend="mongodb",
+        mongo_config=cfg,
+        mongo_client_factory=lambda u, **kw: _TrackingMongoClient(u, admin=live_admin, **kw),
+        user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid: {"id": 1, "user_id": "USR-00001", "role": "citizen", "name": "Cit", "username": "cit", "team": None})})(),
+    )
+    try:
+        client = app.test_client()
+        me = client.get("/api/me").get_json()
+        assert me["ai"] is True
+        assert me["storage_backend"] == "mongodb"
+        assert me["photo_check_supported"] is False
+
+        with client.session_transaction() as sess:
+            sess["uid"] = 1
+        assert client.post("/api/orders/1/check-photo", json={}, headers={"X-Ward": "1"}).status_code == 403
+
+        banner = run_entry.verify_and_describe_storage(app)
+        assert "Phase 3A" not in banner
+        assert "mongodb" in banner and "c2_16_runtime_banner_test" in banner
+        assert "TopSecretPass99" not in banner
+
+        live_admin.ping_exc = ServerSelectionTimeoutError("cluster offline")
+        with pytest.raises(mongo.MongoConnectionError):
+            run_entry.verify_and_describe_storage(app)
+    finally:
+        close_app_storage(app)
+
+    sql_app = create_app(tmp_path / "sql_banner", storage_backend="sqlite", enable_scheduler=False)
+    try:
+        sql_banner = run_entry.verify_and_describe_storage(sql_app)
+        assert "Storage backend: sqlite (verified db=ward.db)." == sql_banner
+    finally:
+        close_app_storage(sql_app)
 
 
 def test_atexit_handlers_do_not_accumulate_and_real_pymongo_client_options_bind(tmp_path):

@@ -568,15 +568,13 @@ def test_structured_chat_work_order_actions_and_spoofing_protection(phase3b3_env
     assert ver_res.status_code == 200 and ver_res.get_json()["result"] == {"order_id": 2, "approved": True}
     assert db["work_orders"].find_one({"legacy_order_id": 2})["status"] == "closed"
 
-    # Phase 3B-4 deferred endpoints/tools remain 503; unknown remains 400; free-form chat remains 503
+    # Remaining unmigrated Phase 3B-4D..4E tools/routes stay 503; unknown remains 400; Phase 3B-4B/4C return 200
     assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
-    assert adm.get("/api/overview").status_code == 503
-    assert adm.get("/api/analytics").status_code == 503
-    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 503
-    assert adm.get("/api/log").status_code == 503
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
     assert adm.post("/api/agent/chat", json={"action": {"tool": "nonexistent_tool", "args": {}}}, headers=H).status_code == 400
-    assert cit.post("/api/agent/chat", json={"message": "Hello bot"}, headers=H).status_code == 503
+    assert cit.post("/api/agent/chat", json={"message": "Hello bot"}, headers=H).status_code == 200
 
 
 # ---------------------------------------------------------------------------
@@ -1066,8 +1064,9 @@ def test_work_order_teams_sqlite_and_mongodb_contracts(phase3b3_env, tmp_path):
     assert tech.get("/api/work-order-teams").status_code == 403
     assert emp.get("/api/work-order-teams").status_code == 403
 
-    # MongoDB mode: accurate loads derived from work_orders, zero PII, /api/overview stays 503
-    assert adm.get("/api/overview").status_code == 503
+    # MongoDB mode: accurate loads derived from work_orders, zero PII; overview works while unmigrated check-photo stays 503
+    assert adm.get("/api/overview").status_code == 200
+    assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
     res = adm.get("/api/work-order-teams")
     assert res.status_code == 200
     teams = res.get_json()

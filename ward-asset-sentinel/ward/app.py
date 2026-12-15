@@ -13,11 +13,14 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pymongo.errors import PyMongoError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import agent, db, mongo, risk, service
+from . import agent, db, mongo, policy, risk, service
+from .agent_mongo import MongoAgentCoordinator, ProviderCircuitState, reject_spoofed_keys
+from .policy import RiskPolicyRepo
 from .repositories import AreaAssetRepo, CounterRepo, MongoWorkflowService, UserRepo
 
 ROOT = Path(__file__).resolve().parent.parent
-STAFF = ("employee", "admin")
+STAFF = ("employee", "admin", "super_admin")
+ADMINS = ("admin", "super_admin")
 _ACTIVE_MONGO_MANAGERS: weakref.WeakSet = weakref.WeakSet()
 
 
@@ -160,6 +163,12 @@ def create_app(
     def not_migrated(exc):
         return jsonify(error=str(exc)), 503
 
+    @app.errorhandler(PermissionError)
+    def forbidden_error(exc):
+        if "con" in g:
+            g.con.rollback()
+        return jsonify(error=str(exc) or "You do not have access to that."), 403
+
     @app.errorhandler(PyMongoError)
     @app.errorhandler(mongo.MongoInfraError)
     def mongo_unavailable(exc):
@@ -192,6 +201,24 @@ def create_app(
             CounterRepo(mdb),
             tx_factory=mgr.transaction if mgr is not None else None,
             bucket_factory=gridfs_bucket_factory,
+        )
+
+    def get_policy_repo():
+        mgr = get_mongo_manager(app)
+        mdb = get_mongo_db(app)
+        return RiskPolicyRepo(mdb, CounterRepo(mdb), tx_factory=mgr.transaction if mgr is not None else None)
+
+    app.extensions["agent_provider_circuit"] = ProviderCircuitState()
+
+    def get_agent_coordinator():
+        mgr = get_mongo_manager(app)
+        mdb = get_mongo_db(app)
+        return MongoAgentCoordinator(
+            mdb,
+            CounterRepo(mdb),
+            tx_factory=mgr.transaction if mgr is not None else None,
+            workflow_service=get_workflow_service(),
+            circuit_state=app.extensions["agent_provider_circuit"],
         )
 
     for code, message in ((401, "Please sign in."), (403, "You do not have access to that."),
@@ -341,8 +368,16 @@ def create_app(
 
     @app.get("/api/me")
     def me():
-        return jsonify(user=current_user(), ai=agent.available(), types=list(risk.TYPES),
-                       maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""))
+        backend = app.config["STORAGE_BACKEND"]
+        ai_available = agent.available()
+        return jsonify(
+            user=current_user(),
+            ai=ai_available,
+            storage_backend=backend,
+            photo_check_supported=(backend == "sqlite" and ai_available),
+            types=list(risk.TYPES),
+            maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""),
+        )
 
     # ---------- public ----------
     @app.get("/api/areas")
@@ -412,15 +447,25 @@ def create_app(
             return jsonify(get_workflow_service().list_complaints(actor=g.user))
         mine = g.user["role"] == "public"
         rows = con().execute(
-            "SELECT c.*, a.name AS asset_name, a.place, "
+            "SELECT c.*, a.name AS asset_name, a.place, a.type AS asset_type, a.criticality AS asset_criticality, a.exposed AS asset_exposed, "
             "(SELECT status FROM orders o WHERE o.asset_id=c.asset_id AND o.status<>'closed') AS order_status "
             "FROM complaints c JOIN assets a ON a.id=c.asset_id " + ("WHERE c.user_id=? " if mine else "") + "ORDER BY c.id DESC",
             (g.user["id"],) if mine else ()).fetchall()
+        pol = policy.get_sqlite_policy(con())
         labels = {None: "Received", "queued": "Received", "assigned": "Team assigned", "review": "Work done, being checked"}
         out = []
         for r in rows:
             item = {k: r[k] for k in ("id", "asset_id", "asset_name", "place", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency")}
-            item.update(status="Resolved" if r["resolved_on"] else labels[r["order_status"]], photo=r["photo"])
+            crit_eval = risk.score_complaint(
+                dict(r),
+                {"type": r["asset_type"], "criticality": r["asset_criticality"], "exposed": r["asset_exposed"]},
+                threshold=pol["complaint_criticality_threshold"],
+            )
+            item.update(
+                complaint_criticality=crit_eval,
+                status="Resolved" if r["resolved_on"] else labels[r["order_status"]],
+                photo=r["photo"],
+            )
             out.append(item)
         return jsonify(out)
 
@@ -497,7 +542,7 @@ def create_app(
         return jsonify(item)
 
     @app.post("/api/assets")
-    @need("admin")
+    @need(*ADMINS)
     def add_asset():
         kind = text("type")
         if kind not in risk.TYPES:
@@ -535,7 +580,7 @@ def create_app(
         return jsonify(id=asset_id), 201
 
     @app.patch("/api/assets/<asset_id>")
-    @need("admin")
+    @need(*ADMINS)
     def update_asset(asset_id):
         payload = body()
         if is_mongo():
@@ -589,7 +634,7 @@ def create_app(
         return jsonify(ok=True)
 
     @app.get("/api/work-order-teams")
-    @need("admin")
+    @need(*ADMINS)
     def work_order_teams():
         if is_mongo():
             return jsonify(get_workflow_service().list_work_order_teams())
@@ -657,7 +702,7 @@ def create_app(
         return jsonify(ok=True)
 
     @app.post("/api/orders/<int:order_id>/assign")
-    @need("admin")
+    @need(*ADMINS)
     def assign(order_id):
         if is_mongo():
             get_workflow_service().assign_work_order(
@@ -706,6 +751,8 @@ def create_app(
     @app.get("/api/overview")
     @need(*STAFF)
     def overview():
+        if is_mongo():
+            return jsonify(get_workflow_service().build_overview(assets=get_asset_repo().list_assets()))
         items = service.all_assets(con())
         now = service.today().isoformat()
         return jsonify(high_risk=sum(a["risk"]["score"] >= 50 for a in items), recurring=sum(a["risk"]["recurring"] for a in items),
@@ -716,6 +763,8 @@ def create_app(
     @app.get("/api/analytics")
     @need(*STAFF)
     def analytics():
+        if is_mongo():
+            return jsonify(get_workflow_service().build_analytics(assets=get_asset_repo().list_assets()))
         from datetime import date, timedelta
         items = service.all_assets(con())
         today = service.today()
@@ -763,20 +812,32 @@ def create_app(
             except ValueError:
                 raw_action = None
         if is_mongo():
+            payload_body = body()
+            reject_spoofed_keys(payload_body, allow_team=False)
             if isinstance(raw_action, dict) and raw_action.get("tool"):
                 res = get_workflow_service().run_structured_chat_action(
                     tool=str(raw_action["tool"]),
                     args=raw_action.get("args") if isinstance(raw_action.get("args"), dict) else {},
                     actor=g.user,
                     photo_upload=request.files.get("photo"),
-                    raw_lat=body().get("lat"),
-                    raw_lng=body().get("lng"),
+                    raw_lat=payload_body.get("lat"),
+                    raw_lng=payload_body.get("lng"),
                 )
                 return jsonify(**res)
-            text("message", limit=1000)
-            return jsonify(
-                error="Interactive AI assistant chat is not yet migrated to MongoDB (deferred to Phase 3B-4). Use the guided chatbot wizards or direct forms for complaints, inspections, and failures."
-            ), 503
+            question = text("message", limit=1000)
+            raw_hist = payload_body.get("history")
+            if isinstance(raw_hist, str):
+                try:
+                    raw_hist = json.loads(raw_hist)
+                except ValueError:
+                    raw_hist = []
+            history = raw_hist if isinstance(raw_hist, list) else []
+            res = get_agent_coordinator().chat_for_user(
+                actor=g.user,
+                question=question,
+                history=history,
+            )
+            return jsonify(reply=res["reply"], actions=res["actions"])
         photo_name = save_photo()
         lat = coordinate("lat", 90)
         lng = coordinate("lng", 180)
@@ -807,8 +868,13 @@ def create_app(
             return jsonify(reply="The AI service could not complete that request right now. Please try again in a moment.", actions=[])
 
     @app.post("/api/agent/run")
-    @need("admin")
+    @need(*ADMINS)
     def agent_run():
+        if is_mongo():
+            payload_body = body()
+            reject_spoofed_keys(payload_body, allow_team=False)
+            res = get_agent_coordinator().plan_all_for_user(actor=g.user)
+            return jsonify(**res)
         created = service.cycle(con())
         con().commit()
         summary = f"Rule check raised {created} new work orders."
@@ -822,23 +888,61 @@ def create_app(
         return jsonify(summary=summary)
 
     @app.get("/api/log")
-    @need("admin")
+    @need(*ADMINS)
     def agent_log():
+        if is_mongo():
+            return jsonify(get_workflow_service().list_agent_logs(limit=200))
         return jsonify([dict(r) for r in con().execute("SELECT at,message FROM agent_log ORDER BY id DESC LIMIT 200")])
 
+    @app.get("/api/admin/risk-policy")
+    @need("super_admin")
+    def get_risk_policy():
+        if is_mongo():
+            repo = get_policy_repo()
+            dto = repo.get_policy()
+            dto["audit_history"] = repo.list_policy_audit()
+            return jsonify(dto)
+        dto = policy.get_sqlite_policy(con())
+        dto["audit_history"] = policy.list_sqlite_policy_audit(con())
+        return jsonify(dto)
+
+    @app.patch("/api/admin/risk-policy")
+    @need("super_admin")
+    def patch_risk_policy():
+        raw = request.get_json(silent=True) if request.is_json else None
+        if not isinstance(raw, dict):
+            raise service.Refused("Request body must be a JSON object.")
+        if is_mongo():
+            repo = get_policy_repo()
+            dto = repo.update_policy(payload=raw, actor=g.user)
+            dto["audit_history"] = repo.list_policy_audit()
+            return jsonify(dto)
+        dto = policy.update_sqlite_policy(con(), payload=raw, actor=g.user)
+        dto["audit_history"] = policy.list_sqlite_policy_audit(con())
+        return jsonify(dto)
+
+    @app.get("/api/admin/risk-policy/audit")
+    @need("super_admin")
+    def get_risk_policy_audit():
+        if is_mongo():
+            return jsonify(get_policy_repo().list_policy_audit())
+        return jsonify(policy.list_sqlite_policy_audit(con()))
+
     @app.get("/api/users")
-    @need("admin")
+    @need(*ADMINS)
     def users():
         if is_mongo():
             return jsonify(get_user_repo().list_users())
         return jsonify([dict(r) for r in con().execute("SELECT id,username,name,role,team FROM users ORDER BY role,username")])
 
     @app.post("/api/users")
-    @need("admin")
+    @need(*ADMINS)
     def add_user():
-        role, team = text("role"), text("team", required=False) or None
-        if role not in ("public", "employee", "technician", "admin"):
+        role, team = text("role").lower(), text("team", required=False) or None
+        if role not in ("public", "employee", "technician", "admin", "super_admin"):
             raise service.Refused("Choose a role.")
+        if role == "super_admin" and g.user["role"] != "super_admin":
+            abort(403)
         if is_mongo():
             return jsonify(id=create_user(role, team if role == "technician" else None)), 201
         if role == "technician" and not con().execute("SELECT 1 FROM teams WHERE name=?", (team,)).fetchone():

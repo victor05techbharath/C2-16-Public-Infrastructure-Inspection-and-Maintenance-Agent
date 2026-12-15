@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import { api, useData } from "./api";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction, values } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, useAction, values } from "./common";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
+import { buildRiskPolicyPatchPayload } from "./policyContract";
 
 function TrendChart({ trend = [] }) {
   const w = 460;
@@ -150,11 +151,14 @@ export function Orders() {
   );
 }
 
-export function Users() {
+export function Users({ currentUser }) {
   const state = useData("users");
   const overview = useData("overview");
   const [role, setRole] = useState("employee");
   const [busy, run] = useAction();
+  const roles = currentUser?.role === "super_admin"
+    ? ["employee", "technician", "admin", "super_admin", "public"]
+    : ["employee", "technician", "admin", "public"];
   return (
     <div className="split">
       <Loading state={state}>{(list) => (
@@ -178,12 +182,12 @@ export function Users() {
           <Field label="Password (8 or more characters)"><input name="password" type="password" minLength="8" required /></Field>
           <Field label="Role">
             <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-              {["employee", "technician", "admin", "public"].map((r) => <option key={r}>{r}</option>)}
+              {roles.map((r) => <option key={r}>{r}</option>)}
             </select>
           </Field>
           {role === "technician" && (
             <Field label="Team">
-              <select name="team">{overview.data?.teams.map((t) => <option key={t.name}>{t.name}</option>)}</select>
+              <select name="team">{overview.data?.teams?.map((t) => <option key={t.name}>{t.name}</option>)}</select>
             </Field>
           )}
           <button className="primary" disabled={busy}>Add user</button>
@@ -328,11 +332,204 @@ export function Settings({ ai }) {
           <Pill tone={ai ? "Low" : "Pending"}>{ai ? "Connected (Gemini AI)" : "Disabled"}</Pill>
         </div>
         <div className="row between">
-          <span>Risk Rule Engine & Daily Scheduler</span>
+          <span>Risk Rule Engine</span>
           <Pill tone="Low">Active</Pill>
         </div>
+        <p className="muted" style={{ fontSize: 12 }}>
+          Runtime backend configuration, credentials, and team capacity rules are managed server-side.
+        </p>
         <p className="muted" style={{ fontSize: 12 }}>{OSM_TILE_POLICY_NOTE}</p>
       </div>
     </div>
   );
+}
+
+function RiskPolicyConsole() {
+  const toast = useContext(Toast);
+  const state = useData("admin/risk-policy");
+  const auditState = useData("admin/risk-policy/audit");
+  const [busy, run] = useAction();
+  const [thresholdDraft, setThresholdDraft] = useState(null);
+  const [reasonDraft, setReasonDraft] = useState("");
+
+  return (
+    <Loading state={state}>{(d) => {
+      const currentVal = thresholdDraft ?? d.complaint_criticality_threshold;
+      const auditRows = Array.isArray(auditState.data) ? auditState.data : (d.audit_history || []);
+      const scoring = d.complaint_scoring || {};
+      const components = scoring.components || {};
+      const weights = d.weights || {};
+      const bands = d.bands || {};
+
+      const submitPolicy = () => {
+        let payload;
+        try {
+          payload = buildRiskPolicyPatchPayload(currentVal, reasonDraft);
+        } catch (err) {
+          toast(err.message);
+          return;
+        }
+        run(
+          "admin/risk-policy",
+          payload,
+          (res) => `Saved ${res.policy_id} v${res.version} (cutoff ${res.complaint_criticality_threshold}/100).`,
+          () => {
+            setThresholdDraft(null);
+            setReasonDraft("");
+            state.reload();
+            auditState.reload();
+            window.dispatchEvent(new Event("ward-refresh"));
+          },
+          "PATCH",
+        );
+      };
+
+      return (
+        <div className="stack">
+          <div className="row between">
+            <div>
+              <h1>Risk Policy &amp; Audit</h1>
+              <p className="muted">Configure the 0–100 complaint criticality threshold used by the deterministic asset risk engine.</p>
+            </div>
+            <div className="row">
+              <Pill tone="Info">{d.policy_id}</Pill>
+              <Pill tone="Info">Active v{d.version}</Pill>
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="panel stack">
+              <div className="row between">
+                <h2>Complaint Criticality Threshold</h2>
+                <Pill tone={d.complaint_criticality_threshold <= 40 ? "Critical" : "Info"}>
+                  {d.complaint_criticality_threshold}/100
+                </Pill>
+              </div>
+              <p className="muted">
+                Complaints scoring at or above <b>{d.complaint_criticality_threshold}/100</b> are marked critical and
+                weighted by <b>{scoring.critical_complaint_multiplier ?? 1.5}x</b> within the fixed{" "}
+                <b>{scoring.max_asset_risk_contribution ?? 15}-point</b> citizen complaint cap.
+              </p>
+              <Field label="Critical complaint threshold (1 to 100)">
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  step="1"
+                  disabled={busy}
+                  value={currentVal ?? ""}
+                  onChange={(e) => setThresholdDraft(e.target.value)}
+                />
+              </Field>
+              <Field label="Policy change reason (optional)">
+                <input
+                  placeholder="Optional explanation for audit log"
+                  maxLength={300}
+                  disabled={busy}
+                  value={reasonDraft}
+                  onChange={(e) => setReasonDraft(e.target.value)}
+                />
+              </Field>
+              <div className="locked-box">
+                Last updated by <b>{d.updated_by}</b> ({d.updated_by_role}) at {d.updated_at}
+                {d.reason ? ` · "${d.reason}"` : ""}
+              </div>
+              <div>
+                <button className="primary" disabled={busy} onClick={submitPolicy}>
+                  {busy ? "Saving…" : "Save New Policy Version"}
+                </button>
+              </div>
+            </div>
+
+            <div className="panel stack">
+              <h2>Deterministic Model Reference</h2>
+              <div>
+                <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Complaint Criticality Scoring ({scoring.scale || "0_to_100"})</div>
+                <div className="grid-2" style={{ gap: 8 }}>
+                  {Object.entries(components).map(([k, v]) => (
+                    <div key={k} className="row between locked-box" style={{ padding: "6px 10px" }}>
+                      <span>{k.replaceAll("_", " ")}</span>
+                      <b>+{v}</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>100-Point Asset Risk Weights (Locked)</div>
+                <div className="grid-2" style={{ gap: 8 }}>
+                  {Object.entries(weights).map(([k, v]) => (
+                    <div key={k} className="row between locked-box" style={{ padding: "6px 10px" }}>
+                      <span>{k.replaceAll("_", " ")}</span>
+                      <b>{v} pts</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Risk Bands</div>
+                <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+                  {Object.entries(bands).map(([band, range]) => (
+                    <Pill key={band} tone={band}>{band}: {Array.isArray(range) ? `${range[0]}–${range[1]}` : String(range)}</Pill>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel scroll">
+            <div className="row between" style={{ marginBottom: 10 }}>
+              <h2>Immutable Policy Audit History</h2>
+              <span className="muted" style={{ fontSize: 12 }}>{auditRows.length} change record(s)</span>
+            </div>
+            {auditRows.length === 0 ? (
+              <p className="muted">No policy threshold changes recorded yet.</p>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Audit ID</th>
+                    <th>Timestamp</th>
+                    <th>Actor</th>
+                    <th>Action</th>
+                    <th>Target</th>
+                    <th>Threshold</th>
+                    <th>Version</th>
+                    <th>Reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {auditRows.map((row) => (
+                    <tr key={row.audit_id}>
+                      <td><b>{row.audit_id}</b></td>
+                      <td className="muted">{row.timestamp}</td>
+                      <td>{row.actor_id} <span className="muted">({row.actor_role})</span></td>
+                      <td><Pill tone="Info">{row.action}</Pill></td>
+                      <td>{row.target_id}</td>
+                      <td>{row.previous_threshold} → <b>{row.new_threshold}</b></td>
+                      <td>v{row.previous_version} → <b>v{row.new_version}</b></td>
+                      <td>{row.reason || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      );
+    }}</Loading>
+  );
+}
+
+export function RiskPolicy({ user }) {
+  if (user?.role !== "super_admin") {
+    return (
+      <div className="panel narrow">
+        <h2>Risk Policy Configuration</h2>
+        <p className="muted" style={{ marginTop: 8 }}>
+          Only a Super Admin can view or update the Complaint Criticality Policy. Backend authorization remains enforced.
+        </p>
+      </div>
+    );
+  }
+  return <RiskPolicyConsole />;
 }

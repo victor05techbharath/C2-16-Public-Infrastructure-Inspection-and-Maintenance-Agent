@@ -44,11 +44,21 @@ class _FakeCursor:
             def _sort_key(d, _f=field):
                 v = d.get(_f)
                 if v is None:
-                    return (1, "")
-                return (0, str(v) if isinstance(v, datetime) else v)
+                    return (1, 0, "")
+                if isinstance(v, datetime):
+                    v_utc = v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v.astimezone(timezone.utc)
+                    return (0, 0, v_utc.timestamp())
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    return (0, 1, v)
+                return (0, 2, str(v))
 
             result.sort(key=_sort_key, reverse=reverse)
         return _FakeCursor(result)
+
+    def limit(self, count: int):
+        if count and count > 0:
+            return _FakeCursor(self._docs[:count])
+        return _FakeCursor(list(self._docs))
 
     def __iter__(self):
         return iter(self._docs)
@@ -293,6 +303,7 @@ class FakeMongoManager:
         self.config = mongo.MongoConfig(uri="mongodb://localhost:27017/", db_name=db.name)
         self.closed = False
         self.transaction_count = 0
+        self.active_transactions = 0
 
     def ping(self):
         return {"ok": True, "ping": 1, "is_replica_set": True, "set_name": "rs0", "db_name": self.db.name, "target": "***"}
@@ -304,6 +315,7 @@ class FakeMongoManager:
     def transaction(self, *, require_replica_set: bool = True):
         # Simulated rollback/commit snapshot for offline unit tests (preserves monotonic ID counters while rolling back CAP:: slots).
         self.transaction_count += 1
+        self.active_transactions += 1
         snapshots = {
             name: copy.deepcopy(col.docs)
             for name, col in self.db._cols.items()
@@ -324,6 +336,8 @@ class FakeMongoManager:
             ]
             self.db._cols["counters"].docs = non_cap + cap_snapshots
             raise
+        finally:
+            self.active_transactions -= 1
 
     def close(self):
         self.closed = True
@@ -533,7 +547,7 @@ def _seed_migrated_baseline(db: StrictInMemoryDatabase):
     })
 
     # Counters pre-seeded above migrated IDs matching Phase 2C live Atlas state
-    for cname, seq in (("USR", 10), ("AREA", 1), ("RS", 10), ("HIST", 57), ("AUD", 1)):
+    for cname, seq in (("USR", 10), ("AREA", 1), ("WO", 1), ("RS", 10), ("HIST", 57), ("AUD", 1)):
         db["counters"].insert_one({"_id": cname, "seq": seq})
 
 
@@ -715,18 +729,19 @@ def test_mongo_asset_creation_updates_validation_and_counters(mongo_env):
         seqs = list(pool.map(lambda _: counters.next_seq("CMP"), range(25)))
     assert len(seqs) == 25 and len(set(seqs)) == 25
 
-    # Unmigrated Phase 3B-4 routes still return 503 safely; never create local ward.db
-    assert adm.get("/api/overview").status_code == 503
-    assert adm.get("/api/analytics").status_code == 503
-    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 503
-    assert adm.get("/api/log").status_code == 503
-
     # Verify PATCH DTO matches SQLite describe contract (no history) and logs risk_assessment + asset_events + audit_logs
     assert "history" not in upd_json
     assert len(list(db["risk_assessments"].find({"asset_id": aid}))) == 2
     assert [ev["event_type"] for ev in db["asset_events"].find({"asset_id": aid})] == ["registration", "risk_update"]
     assert adm.patch(f"/api/assets/{aid}", json={"condition": True}, headers=H).status_code == 400
     assert adm.post("/api/assets", json={"type": "Streetlight", "name": "BadMap", "place": "P", "criticality": 3, "map_x": "abc", "map_y": 100}, headers=H).status_code == 400
+
+    # Remaining unmigrated routes/tools (check-photo, register_asset, record_triage) return 503; Phase 3B-4B/4C agent actions return 200
+    assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"message": "Hello"}, headers=H).status_code == 200
 
 
 def test_mongo_outage_returns_503_without_sqlite_fallback(mongo_env, tmp_path):
@@ -767,13 +782,14 @@ def test_adversarial_rbac_forged_roles_and_sort_order(mongo_env):
         doc = db["users"].find_one({"username": uname})
         assert doc["role"] == "citizen" and doc["legacy_team_name"] is None and doc["skills"] == []
 
-    # Admin /api/users rejects super_admin creation just like SQLite and preserves role sort order
+    # Admin /api/users rejects unknown roles (400) and super_admin escalation (403) while preserving role sort order
     adm, _ = _login(app, "admin", "admin123")
-    assert adm.post("/api/users", json={"username": "sa", "name": "SA", "password": "password123", "role": "super_admin"}, headers=H).status_code == 400
+    assert adm.post("/api/users", json={"username": "badrole", "name": "Bad", "password": "password123", "role": "unknown_role"}, headers=H).status_code == 400
+    assert adm.post("/api/users", json={"username": "sa", "name": "SA", "password": "password123", "role": "super_admin"}, headers=H).status_code == 403
     roles_order = [u["role"] for u in adm.get("/api/users").get_json()]
     assert roles_order == sorted(roles_order) and roles_order.index("employee") < roles_order.index("public")
 
-    # Seeded super_admin must not implicitly expand admin or staff privileges without explicit grant
+    # Seeded super_admin has explicit admin/staff + policy access, while ordinary admin is blocked (403) from policy routes
     db["users"].insert_one({
         "user_id": "USR-00099",
         "legacy_user_id": 99,
@@ -795,8 +811,10 @@ def test_adversarial_rbac_forged_roles_and_sort_order(mongo_env):
     })
     sa, sa_res = _login(app, "superadm", "super12345")
     assert sa_res.status_code == 200 and sa_res.get_json()["user"]["role"] == "super_admin"
-    assert sa.get("/api/users").status_code == 403
-    assert sa.get("/api/assets").status_code == 403
+    assert sa.get("/api/users").status_code == 200
+    assert sa.get("/api/assets").status_code == 200
+    assert sa.get("/api/admin/risk-policy").status_code == 200
+    assert adm.get("/api/admin/risk-policy").status_code == 403
 
 
 def test_sqlite_vs_mongodb_asset_api_contract_parity(mongo_env, tmp_path):

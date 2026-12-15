@@ -3,6 +3,7 @@ import { useData } from "./api";
 import { buildComplaintFormData } from "./complaintPayload";
 import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
+import { getComplaintCriticalityMeta } from "./policyContract";
 
 function statusTone(status) {
   if (status === "Resolved") return "Resolved";
@@ -262,6 +263,7 @@ export function Complaints({ go, openOnMap }) {
           const lat = hasGps ? Number(c.lat) : null;
           const lng = hasGps ? Number(c.lng) : null;
           const isOpen = openLocId === c.id;
+          const crit = getComplaintCriticalityMeta(c);
 
           return (
             <article className="panel" key={c.id}>
@@ -282,6 +284,9 @@ export function Complaints({ go, openOnMap }) {
                       <Icon name="pin" size={14} /> {isOpen ? "Close Location" : "View Location"}
                     </button>
                   )}
+                  {crit && crit.isCritical && (
+                    <Pill tone="Critical">Critical · {crit.score}/{crit.threshold}</Pill>
+                  )}
                   <Pill tone={statusTone(c.status)}>{c.status}</Pill>
                 </div>
               </div>
@@ -289,6 +294,7 @@ export function Complaints({ go, openOnMap }) {
               <p className="muted">
                 {c.place} · {c.created_on}
                 {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
+                {crit && ` · Criticality ${crit.score}/${crit.threshold}`}
               </p>
               {!hasGps && (
                 <p className="muted" style={{ marginTop: 6 }}>

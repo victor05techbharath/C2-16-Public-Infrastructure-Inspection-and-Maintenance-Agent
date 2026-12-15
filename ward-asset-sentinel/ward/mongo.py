@@ -737,12 +737,15 @@ def build_collection_schemas() -> dict[str, dict[str, Any]]:
             "properties": {
                 "policy_id": {"bsonType": "string", "minLength": 1},
                 "version": {"bsonType": ["int", "long"], "minimum": 1},
+                "complaint_criticality_threshold": {"bsonType": ["int", "long"], "minimum": 1, "maximum": 100},
                 "weights": {"bsonType": "object"},
                 "bands": {"bsonType": "object"},
                 "inspection_intervals_days": {"bsonType": "object"},
                 "criticality_floor_types": _string_array(),
                 "updated_by": _string_or_null(),
+                "updated_by_role": _string_or_null(),
                 "updated_at": {"bsonType": "date"},
+                "policy_reason": _string_or_null(),
             },
         },
         "agent_logs": {

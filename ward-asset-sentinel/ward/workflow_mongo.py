@@ -13,7 +13,7 @@ import re
 import secrets
 import hashlib
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -81,6 +81,54 @@ def _to_gridfs_object_id(raw_id: Any) -> Any:
         except Exception:
             return raw_id
     return raw_id
+
+
+_LOG_SECRET_PATTERNS = (
+    re.compile(r"mongodb(?:\+srv)?://\S+", re.IGNORECASE),
+    re.compile(r"data:image/[^;\s]+;base64,[A-Za-z0-9+/=]+", re.IGNORECASE),
+    re.compile(r"(?i)\bbearer\s+\S+"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{10,}\b"),
+    re.compile(r"\bsk-ant-[0-9A-Za-z_-]{10,}\b"),
+    re.compile(r"(?i)\b(?:password|secret|api[_-]?key|token)\s*[:=]\s*\S+"),
+)
+
+
+def _parse_utc_datetime(val: Any) -> datetime | None:
+    if isinstance(val, datetime):
+        return val.replace(tzinfo=timezone.utc) if val.tzinfo is None else val.astimezone(timezone.utc)
+    if isinstance(val, date):
+        return datetime(val.year, val.month, val.day, tzinfo=timezone.utc)
+    if isinstance(val, str):
+        raw = val.strip()
+        if not raw:
+            return None
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+        except ValueError:
+            try:
+                d = date.fromisoformat(raw[:10])
+                return datetime(d.year, d.month, d.day, tzinfo=timezone.utc)
+            except ValueError:
+                return None
+    return None
+
+
+def _parse_utc_date(val: Any) -> date | None:
+    dt = _parse_utc_datetime(val)
+    return dt.date() if dt is not None else None
+
+
+def _format_log_timestamp(val: Any) -> str:
+    dt = _parse_utc_datetime(val)
+    return dt.strftime("%Y-%m-%d %H:%M:%S") if dt is not None else ""
+
+
+def _redact_sensitive_log_text(message: Any) -> str:
+    text = str(message or "")
+    for pat in _LOG_SECRET_PATTERNS:
+        text = pat.sub("[REDACTED]", text)
+    return text
 
 
 class AttachmentRepo:
@@ -220,7 +268,7 @@ class AttachmentRepo:
 
     def _is_authorized(self, att: Mapping[str, Any], storage_key: str, actor: Mapping[str, Any]) -> bool:
         role = str(actor.get("role") or "").strip().lower()
-        if role in ("employee", "admin"):
+        if role in ("employee", "admin", "super_admin"):
             return True
         uid = actor.get("user_id")
         if role in ("public", "citizen"):
@@ -368,19 +416,31 @@ class ComplaintRepo:
             doc["coordinate_provenance"] = "missing_gps"
         return doc
 
-    def list_complaints(self, *, actor: Mapping[str, Any]) -> list[dict[str, Any]]:
+    def list_complaints(
+        self,
+        *,
+        actor: Mapping[str, Any],
+        allow_technician_summary: bool = False,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
         role = str(actor.get("role") or "").strip().lower()
         query: dict[str, Any] = {}
         if role in ("public", "citizen"):
             query["citizen_id"] = actor["user_id"]
-        elif role not in ("employee", "admin"):
+        elif role == "technician":
+            if not allow_technician_summary:
+                return []
+        elif role not in ("employee", "admin", "super_admin"):
             return []
 
-        docs = list(
-            self.complaints.find(query).sort(
-                [("reported_at", DESCENDING), ("legacy_complaint_id", DESCENDING)]
-            )
+        cursor = self.complaints.find(query).sort(
+            [("reported_at", DESCENDING), ("legacy_complaint_id", DESCENDING)]
         )
+        if limit is not None and limit > 0:
+            limit_fn = getattr(cursor, "limit", None)
+            docs = list(limit_fn(int(limit)) if callable(limit_fn) else list(cursor)[: int(limit)])
+        else:
+            docs = list(cursor)
         if not docs:
             return []
 
@@ -389,9 +449,21 @@ class ComplaintRepo:
             a["asset_id"]: a
             for a in self.assets.find(
                 {"asset_id": {"$in": asset_ids}},
-                {"_id": 0, "asset_id": 1, "asset_name": 1, "location_name": 1, "ward": 1},
+                {
+                    "_id": 0,
+                    "asset_id": 1,
+                    "asset_name": 1,
+                    "asset_type": 1,
+                    "criticality": 1,
+                    "exposed_location": 1,
+                    "location_name": 1,
+                    "ward": 1,
+                },
             )
         } if asset_ids else {}
+        from .policy import RiskPolicyRepo
+
+        active_threshold, _ = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
 
         open_orders_by_asset: dict[str, dict[str, Any]] = {}
         if asset_ids:
@@ -428,6 +500,7 @@ class ComplaintRepo:
                 else c.get("legacy_photo_key")
             )
             legacy_id = c.get("legacy_complaint_id")
+            crit_eval = risk.score_complaint(c, asset, threshold=active_threshold)
             out.append(
                 {
                     "id": legacy_id if legacy_id is not None else c["complaint_id"],
@@ -441,6 +514,7 @@ class ComplaintRepo:
                     "lng": coords[0],
                     "ai_category": c.get("category"),
                     "ai_urgency": c.get("ai_urgency"),
+                    "complaint_criticality": crit_eval,
                     "status": label,
                     "photo": photo_key,
                 }
@@ -589,7 +663,7 @@ class MongoWorkflowService:
             existing = self.counters.col.find_one({"_id": cap_id})
             self._local.cap_snapshots[cap_id] = (existing is None, copy.deepcopy(existing))
 
-    def _run_in_tx(self, fn: Callable[[Any], Any], *, asset_id: str) -> Any:
+    def _run_in_tx(self, fn: Callable[[Any], Any], *, asset_id: str | None = None) -> Any:
         if self.tx_factory is not None:
             with self.tx_factory() as session:
                 return fn(session)
@@ -599,10 +673,10 @@ class MongoWorkflowService:
                 "MongoDB multi-document work-order/capacity operations require a replica-set transaction."
             )
         # Standalone non-transactional test fallback: record compensating rollback metadata
-        prior_asset = copy.deepcopy(self.assets.find_one({"asset_id": asset_id}))
-        prior_orders = copy.deepcopy(list(self.work_orders.find({"asset_id": asset_id})))
-        prior_complaints = copy.deepcopy(list(self.complaints.find({"asset_id": asset_id})))
-        prior_maint = copy.deepcopy(list(self.maintenance.find({"asset_id": asset_id})))
+        prior_asset = copy.deepcopy(self.assets.find_one({"asset_id": asset_id})) if asset_id else None
+        prior_orders = copy.deepcopy(list(self.work_orders.find({"asset_id": asset_id}))) if asset_id else []
+        prior_complaints = copy.deepcopy(list(self.complaints.find({"asset_id": asset_id}))) if asset_id else []
+        prior_maint = copy.deepcopy(list(self.maintenance.find({"asset_id": asset_id}))) if asset_id else []
         prior_techs = copy.deepcopy(list(self.users.find({"role": "technician"})))
         self._local.undo_inserts = []
         self._local.extra_snapshots = {}
@@ -750,6 +824,11 @@ class MongoWorkflowService:
             "recurring_failure_flag": bool(r["recurring"]),
             "recurring_rule_matched": r["recurrence_rule_matched"],
             "criticality_floor_applied": bool(r["criticality_floor_applied"]),
+            "policy_id": "POLICY-DEFAULT",
+            "policy_version": int(r.get("policy_version") or 1),
+            "complaint_criticality_threshold": int(
+                r.get("complaint_criticality_threshold") or risk.DEFAULT_COMPLAINT_CRITICALITY_THRESHOLD
+            ),
             "explanation": explanation,
         }
         self.risk_assessments.insert_one(snap, **self._skw(session))
@@ -759,6 +838,8 @@ class MongoWorkflowService:
             "band": r["band"],
             "recurring_failure": bool(r["recurring"]),
             "criticality_floor_applied": bool(r["criticality_floor_applied"]),
+            "policy_version": snap["policy_version"],
+            "complaint_criticality_threshold": snap["complaint_criticality_threshold"],
             "calculated_at": now_dt,
             "explanation": explanation,
         }
@@ -1047,10 +1128,15 @@ class MongoWorkflowService:
             merged_complaints.append(complaint_id)
             updates["source_complaint_ids"] = merged_complaints
 
-        if upgraded or legacy_source == "ai":
+        higher_prio = (
+            self._PRIORITY_ORDER.get(r["band"], 0)
+            > self._PRIORITY_ORDER.get(str(std_order.get("priority") or "Low"), 0)
+        )
+        if upgraded or higher_prio or legacy_source == "ai":
             chosen_kind = kind if upgraded else existing_kind
             chosen_type = _WORK_ORDER_KIND_MAP[chosen_kind]
             min_due = min(due_dt, std_order["due_date"])
+            chosen_priority = self._max_priority(std_order.get("priority"), r["band"])
             updates.update(
                 {
                     "legacy_kind": chosen_kind,
@@ -1058,7 +1144,7 @@ class MongoWorkflowService:
                     "reason": reason,
                     "source": _map_order_source(legacy_source, chosen_type),
                     "legacy_source": legacy_source,
-                    "priority": r["band"],
+                    "priority": chosen_priority,
                     "due_date": min_due,
                 }
             )
@@ -1231,6 +1317,11 @@ class MongoWorkflowService:
         merged_asset = {**asset_doc, **asset_field_updates}
         failures, open_complaints, std_order, make_safe_orders = self._load_asset_context(asset_id, session=session)
         cond_scale = merged_asset.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version(
+            session=session
+        )
 
         r = risk.score(
             merged_asset,
@@ -1238,6 +1329,8 @@ class MongoWorkflowService:
             open_complaints,
             today=now_dt.date(),
             condition_scale=cond_scale,
+            complaint_criticality_threshold=threshold,
+            policy_version=policy_ver,
         )
         latest_risk = self._record_risk_snapshot(
             asset_doc=merged_asset,
@@ -1629,6 +1722,161 @@ class MongoWorkflowService:
 
     def list_work_order_teams(self) -> list[dict[str, Any]]:
         return self.work_order_repo.list_work_order_teams()
+
+    # ------------------------------------------------------------------
+    # Phase 3B-4A: Dashboard Overview, Analytics & Activity Log Reads
+    # ------------------------------------------------------------------
+
+    def _get_assets_for_summary(self, assets: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+        if assets is not None:
+            return list(assets)
+        from .repositories import AreaAssetRepo
+
+        return AreaAssetRepo(self.db, self.counters, tx_factory=self.tx_factory).list_assets()
+
+    def build_overview(self, *, assets: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Read-only MongoDB equivalent of GET /api/overview preserving SQLite team_load ('assigned') semantics."""
+        items = self._get_assets_for_summary(assets)
+        today = _utc_today()
+        high_risk = 0
+        recurring = 0
+        overdue = 0
+        for a in items:
+            risk_obj = a.get("risk") or {}
+            if int(risk_obj.get("score") or 0) >= 50:
+                high_risk += 1
+            if bool(risk_obj.get("recurring")):
+                recurring += 1
+            due_d = _parse_utc_date(a.get("next_inspection"))
+            if due_d is not None and due_d < today:
+                overdue += 1
+        return {
+            "high_risk": high_risk,
+            "recurring": recurring,
+            "overdue": overdue,
+            "open_orders": self.work_order_repo.count_open_orders(),
+            "teams": self.work_order_repo.list_work_order_teams(statuses=("assigned",)),
+        }
+
+    def build_analytics(self, *, assets: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """Read-only MongoDB equivalent of GET /api/analytics using UTC dates and non-double-counted events."""
+        items = self._get_assets_for_summary(assets)
+        today = _utc_today()
+        high_risk = 0
+        medium_risk = 0
+        low_risk = 0
+        recurring = 0
+        overdue = 0
+        for a in items:
+            risk_obj = a.get("risk") or {}
+            band = risk_obj.get("band")
+            if band in ("Critical", "High"):
+                high_risk += 1
+            elif band == "Medium":
+                medium_risk += 1
+            elif band == "Low":
+                low_risk += 1
+            if bool(risk_obj.get("recurring")):
+                recurring += 1
+            due_d = _parse_utc_date(a.get("next_inspection"))
+            if due_d is not None and due_d < today:
+                overdue += 1
+
+        c_docs = list(
+            self.complaints.find(
+                {},
+                {"_id": 0, "reported_at": 1, "resolved_at": 1, "status": 1},
+            )
+        )
+        total_complaints = len(c_docs)
+        resolved_count = 0
+        durations: list[int] = []
+        for c in c_docs:
+            is_resolved = c.get("resolved_at") is not None or c.get("status") == "resolved"
+            if not is_resolved:
+                continue
+            resolved_count += 1
+            rep_d = _parse_utc_date(c.get("reported_at"))
+            res_d = _parse_utc_date(c.get("resolved_at"))
+            if rep_d is not None and res_d is not None:
+                durations.append(max(0, (res_d - rep_d).days))
+        avg_days = round(sum(durations) / len(durations), 1) if durations else 0.0
+
+        # Inspection & complaint (including duplicate_complaint without double-counting) events by UTC YYYY-MM
+        insp_by_ym: dict[str, int] = {}
+        cmp_refs_by_ym: dict[str, set[str]] = {}
+        cmp_fallback_by_ym: dict[str, int] = {}
+        ev_cursor = self.events.find(
+            {"event_type": {"$in": ["inspection", "complaint", "duplicate_complaint"]}},
+            {"_id": 1, "history_id": 1, "event_type": 1, "event_ref": 1, "timestamp": 1},
+        )
+        for ev in ev_cursor:
+            ev_d = _parse_utc_date(ev.get("timestamp"))
+            if ev_d is None:
+                continue
+            ym = ev_d.strftime("%Y-%m")
+            etype = ev.get("event_type")
+            if etype == "inspection":
+                insp_by_ym[ym] = insp_by_ym.get(ym, 0) + 1
+            elif etype in ("complaint", "duplicate_complaint"):
+                ref = str(ev.get("event_ref") or ev.get("history_id") or ev.get("_id") or "").strip()
+                if ref:
+                    cmp_refs_by_ym.setdefault(ym, set()).add(ref)
+                else:
+                    cmp_fallback_by_ym[ym] = cmp_fallback_by_ym.get(ym, 0) + 1
+
+        trend: list[dict[str, Any]] = []
+        for offset in range(5, -1, -1):
+            month_date = (today.replace(day=1) - timedelta(days=offset * 28)).replace(day=1)
+            ym = month_date.strftime("%Y-%m")
+            trend.append(
+                {
+                    "label": month_date.strftime("%b"),
+                    "inspections": insp_by_ym.get(ym, 0),
+                    "complaints": len(cmp_refs_by_ym.get(ym, ())) + cmp_fallback_by_ym.get(ym, 0),
+                }
+            )
+
+        return {
+            "assets_total": len(items),
+            "high_risk": high_risk,
+            "medium_risk": medium_risk,
+            "low_risk": low_risk,
+            "recurring": recurring,
+            "overdue": overdue,
+            "complaints": {
+                "total": total_complaints,
+                "resolved": resolved_count,
+                "pending": total_complaints - resolved_count,
+            },
+            "avg_resolution_days": avg_days,
+            "open_orders": self.work_order_repo.count_open_orders(),
+            "trend": trend,
+        }
+
+    def list_agent_logs(self, *, limit: int = 200) -> list[dict[str, Any]]:
+        """Returns latest admin activity log entries with deterministic DESC ordering and secret redaction."""
+        safe_limit = max(1, min(int(limit), 200))
+        cursor = self.agent_logs.find(
+            {},
+            {"_id": 1, "at": 1, "message": 1, "agent_log_id": 1, "legacy_agent_log_id": 1},
+        ).sort(
+            [
+                ("at", DESCENDING),
+                ("legacy_agent_log_id", DESCENDING),
+                ("agent_log_id", DESCENDING),
+                ("_id", DESCENDING),
+            ]
+        )
+        limit_fn = getattr(cursor, "limit", None)
+        docs = list(limit_fn(safe_limit) if callable(limit_fn) else list(cursor)[:safe_limit])
+        return [
+            {
+                "at": _format_log_timestamp(d.get("at")),
+                "message": _redact_sensitive_log_text(d.get("message")),
+            }
+            for d in docs
+        ]
 
     def list_orders(self, *, actor: Mapping[str, Any], include_closed: bool = False) -> list[dict[str, Any]]:
         return self.work_order_repo.list_orders(
@@ -2209,6 +2457,986 @@ class MongoWorkflowService:
         self._run_in_tx(_dispatch_after_close, asset_id=wo_pre["asset_id"])
         return {"ok": True}
 
+    # ------------------------------------------------------------------
+    # Phase 3B-4C: Controlled Work-Order Upsert, Inspection Scheduling,
+    # Escalation, and Deterministic Planning Cycle
+    # ------------------------------------------------------------------
+
+    _PRIORITY_ORDER = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
+
+    @classmethod
+    def _max_priority(cls, left: str | None, right: str | None) -> str:
+        l_val = left if left in cls._PRIORITY_ORDER else "Low"
+        r_val = right if right in cls._PRIORITY_ORDER else "Low"
+        return l_val if cls._PRIORITY_ORDER[l_val] >= cls._PRIORITY_ORDER[r_val] else r_val
+
+    @staticmethod
+    def _actor_identity(actor: Mapping[str, Any]) -> tuple[str, str, str]:
+        actor_uid = str(actor.get("user_id") or actor.get("id") or "SYSTEM")
+        actor_name = str(actor.get("name") or actor.get("username") or "Staff")
+        actor_role = str(actor.get("role") or "").strip().lower()
+        return actor_uid, actor_name, actor_role
+
+    @staticmethod
+    def _order_brief(wo: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "id": wo.get("legacy_order_id") if wo.get("legacy_order_id") is not None else wo.get("work_order_id"),
+            "work_order_id": wo.get("work_order_id"),
+            "asset_id": wo.get("asset_id"),
+            "kind": wo.get("legacy_kind") or wo.get("work_order_type"),
+            "work_order_type": wo.get("work_order_type"),
+            "status": wo.get("status"),
+            "priority": wo.get("priority"),
+            "due_on": _to_iso_date(wo.get("due_date")),
+            "escalated": bool(wo.get("escalated")),
+            "team": wo.get("legacy_team_name"),
+            "source": wo.get("source"),
+            "reason": wo.get("reason"),
+        }
+
+    def upsert_work_order_from_agent(
+        self,
+        *,
+        asset_id: Any,
+        kind: Any,
+        days: Any,
+        reason: Any,
+        actor: Mapping[str, Any],
+        source: str = "ai",
+    ) -> dict[str, Any]:
+        """Creates or tightens an asset work order without bypassing deterministic risk, policy, or verification."""
+        actor_uid, actor_name, actor_role = self._actor_identity(actor)
+        if actor_role not in ("employee", "admin", "super_admin"):
+            raise service.Refused("You do not have permission for that action.")
+
+        aid = self._resolve_asset_id_for_chat(asset_id)
+        req_kind = str(kind or "").strip()
+        if req_kind not in risk.KINDS and req_kind != risk.MAKE_SAFE_KIND:
+            raise service.Refused("Unknown task kind.")
+        if isinstance(days, bool):
+            raise service.Refused("days must be a positive integer.")
+        try:
+            req_days = int(days)
+        except (TypeError, ValueError) as exc:
+            raise service.Refused("days must be a positive integer.") from exc
+        if req_days < 1 or req_days > 365:
+            raise service.Refused("days must be between 1 and 365.")
+        eff_days = min(30, req_days)
+
+        clean_reason = str(reason or "").strip()[:600]
+        if not clean_reason:
+            raise service.Refused("Please fill in: reason.")
+
+        now_dt = _utc_now()
+        today_dt = datetime(now_dt.year, now_dt.month, now_dt.day, tzinfo=timezone.utc)
+
+        def _tx(session: Any) -> dict[str, Any]:
+            kw = self._skw(session)
+            asset_doc = self._get_asset_or_raise(aid, session=session)
+            if asset_doc.get("status") == "retired":
+                raise service.Refused("Cannot create a work order for a retired asset.")
+            self._track_snapshot(self.assets, "asset_id", aid, asset_doc)
+            self._mark_dirty()
+
+            failures, open_complaints, std_order, make_safe_orders = self._load_asset_context(aid, session=session)
+            cond_scale = asset_doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
+            from .policy import RiskPolicyRepo
+
+            threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version(
+                session=session
+            )
+            r = risk.score(
+                asset_doc,
+                failures,
+                open_complaints,
+                today=today_dt.date(),
+                condition_scale=cond_scale,
+                complaint_criticality_threshold=threshold,
+                policy_version=policy_ver,
+            )
+            det_plan = risk.plan(
+                asset_doc,
+                r,
+                open_complaints,
+                today=today_dt.date(),
+                has_open_standard_order=bool(std_order),
+                condition_scale=cond_scale,
+            )
+
+            eff_kind = req_kind
+            final_days = eff_days
+            if det_plan is not None and det_plan[0] == risk.MAKE_SAFE_KIND:
+                eff_kind = risk.MAKE_SAFE_KIND
+                final_days = 1
+            elif eff_kind == risk.MAKE_SAFE_KIND:
+                final_days = min(final_days, 1)
+            else:
+                if r.get("recurring"):
+                    eff_kind = risk.KINDS[3]
+                    final_days = min(final_days, 3)
+                if det_plan is not None and det_plan[0] in risk.KINDS:
+                    if risk.KINDS.index(det_plan[0]) > risk.KINDS.index(eff_kind):
+                        eff_kind = det_plan[0]
+                    if r["band"] in ("High", "Critical") or risk.KINDS.index(det_plan[0]) >= risk.KINDS.index(eff_kind):
+                        final_days = min(final_days, int(det_plan[1]))
+
+            is_make_safe = eff_kind == risk.MAKE_SAFE_KIND
+            target_due = today_dt + timedelta(days=max(1, min(30, final_days)))
+            det_priority = "Critical" if is_make_safe else r["band"]
+            existing = next((wo for wo in make_safe_orders if wo.get("status") != "closed"), None) if is_make_safe else std_order
+
+            if existing is not None:
+                if existing.get("status") == "review":
+                    return {
+                        "created": False,
+                        "updated": False,
+                        "duplicate_prevented": True,
+                        "order": self._order_brief(existing),
+                        "risk": r,
+                        "policy_version": policy_ver,
+                    }
+
+                existing_kind = existing.get("legacy_kind") or (
+                    risk.MAKE_SAFE_KIND if is_make_safe else risk.KINDS[0]
+                )
+                if not is_make_safe:
+                    cur_idx = risk.KINDS.index(existing_kind) if existing_kind in risk.KINDS else 0
+                    new_idx = risk.KINDS.index(eff_kind) if eff_kind in risk.KINDS else 0
+                    chosen_kind = eff_kind if new_idx > cur_idx else existing_kind
+                else:
+                    chosen_kind = risk.MAKE_SAFE_KIND
+
+                chosen_due = min(target_due, existing["due_date"])
+                chosen_priority = self._max_priority(existing.get("priority"), det_priority)
+                existing_due_date = _to_iso_date(existing.get("due_date"))
+                target_due_date = _to_iso_date(chosen_due)
+                no_change = (
+                    chosen_kind == existing_kind
+                    and existing_due_date == target_due_date
+                    and chosen_priority == existing.get("priority")
+                    and clean_reason == str(existing.get("reason") or "").strip()
+                )
+                if no_change:
+                    return {
+                        "created": False,
+                        "updated": False,
+                        "duplicate_prevented": True,
+                        "order": self._order_brief(existing),
+                        "risk": r,
+                        "policy_version": policy_ver,
+                    }
+
+                self._track_snapshot(self.work_orders, "work_order_id", existing["work_order_id"], existing)
+                chosen_type = _WORK_ORDER_KIND_MAP[chosen_kind]
+                needs_sup = bool(
+                    is_make_safe
+                    or r["band"] in ("High", "Critical")
+                    or r.get("recurring")
+                    or chosen_type == "replacement_assessment"
+                    or (existing.get("verification") or {}).get("supervisor_approval_required")
+                )
+                upd_fields = {
+                    "legacy_kind": chosen_kind,
+                    "work_order_type": chosen_type,
+                    "priority": chosen_priority,
+                    "due_date": chosen_due,
+                    "reason": clean_reason,
+                    "source": existing.get("source") if source == "rules" else _map_order_source(source, chosen_type),
+                    "legacy_source": source,
+                    "verification.supervisor_approval_required": needs_sup,
+                    "updated_by_actor_id": actor_uid,
+                    "updated_by_role": actor_role,
+                    "updated_at": now_dt,
+                }
+                self.work_orders.update_one(
+                    {"work_order_id": existing["work_order_id"]},
+                    {"$set": upd_fields},
+                    **kw,
+                )
+                updated_wo = self.work_orders.find_one({"work_order_id": existing["work_order_id"]}, **kw) or {
+                    **existing,
+                    **upd_fields,
+                }
+                latest_risk = self._record_risk_snapshot(
+                    asset_doc=asset_doc, r=r, trigger_type="manual", now_dt=now_dt, session=session
+                )
+                asset_patch: dict[str, Any] = {"latest_risk": latest_risk, "updated_at": now_dt}
+                if updated_wo.get("is_active_standard_order"):
+                    asset_patch["active_standard_order"] = {
+                        "work_order_id": updated_wo["work_order_id"],
+                        "legacy_order_id": updated_wo.get("legacy_order_id"),
+                        "work_order_type": updated_wo["work_order_type"],
+                        "status": updated_wo["status"],
+                        "due_date": updated_wo["due_date"],
+                        "escalated": bool(updated_wo.get("escalated")),
+                    }
+                self.assets.update_one({"asset_id": aid}, {"$set": asset_patch}, **kw)
+                wo_label = f"WO-{updated_wo['legacy_order_id']}" if updated_wo.get("legacy_order_id") else updated_wo["work_order_id"]
+                self._append_event(
+                    asset_doc=asset_doc,
+                    event_type="work_order",
+                    legacy_kind="note",
+                    event_ref=updated_wo["work_order_id"],
+                    actor_id=actor_uid,
+                    actor_name=actor_name,
+                    timestamp=now_dt,
+                    summary=f"{wo_label} updated to {chosen_kind} ({chosen_priority}) due {_to_iso_date(chosen_due)}: {clean_reason}",
+                    session=session,
+                )
+                self._append_audit(
+                    actor=actor,
+                    action="priority_overridden" if chosen_priority != existing.get("priority") else "risk_recalculated",
+                    target_type="work_order",
+                    target_id=updated_wo["work_order_id"],
+                    area_id=asset_doc["area_id"],
+                    reason=clean_reason,
+                    metadata={
+                        "asset_id": aid,
+                        "source": source,
+                        "kind": chosen_kind,
+                        "priority": chosen_priority,
+                        "due_on": _to_iso_date(chosen_due),
+                        "policy_version": policy_ver,
+                    },
+                    timestamp=now_dt,
+                    session=session,
+                )
+                self._append_agent_log(
+                    f"{wo_label}: updated to {chosen_kind.lower()} ({source} by {actor_uid}).",
+                    context={"asset_id": aid, "work_order_id": updated_wo["work_order_id"], "actor_id": actor_uid},
+                    at=now_dt,
+                    session=session,
+                )
+                return {
+                    "created": False,
+                    "updated": True,
+                    "duplicate_prevented": False,
+                    "order": self._order_brief(updated_wo),
+                    "risk": r,
+                    "policy_version": policy_ver,
+                }
+
+            # Create new order via shared helper
+            created_wo = self._upsert_internal_order(
+                asset_doc=asset_doc,
+                r=r,
+                open_complaints=open_complaints,
+                std_order=std_order,
+                make_safe_orders=make_safe_orders,
+                plan_tuple=(eff_kind, final_days, clean_reason),
+                now_dt=now_dt,
+                today_dt=today_dt,
+                legacy_source=source,
+                session=session,
+            )
+            self.work_orders.update_one(
+                {"work_order_id": created_wo["work_order_id"]},
+                {"$set": {"requested_by_actor_id": actor_uid, "requested_by_role": actor_role}},
+                **kw,
+            )
+            created_wo = {**created_wo, "requested_by_actor_id": actor_uid, "requested_by_role": actor_role}
+            latest_risk = self._record_risk_snapshot(
+                asset_doc=asset_doc, r=r, trigger_type="manual", now_dt=now_dt, session=session
+            )
+            open_ms_count = sum(
+                1
+                for wo in self.work_orders.find(
+                    {"asset_id": aid, "work_order_type": "make_safe", "status": {"$ne": "closed"}}, **kw
+                )
+            )
+            self.assets.update_one(
+                {"asset_id": aid},
+                {
+                    "$set": {
+                        "latest_risk": latest_risk,
+                        "active_standard_order": asset_doc.get("active_standard_order"),
+                        "open_make_safe_count": open_ms_count,
+                        "updated_at": now_dt,
+                    }
+                },
+                **kw,
+            )
+            self._append_audit(
+                actor=actor,
+                action="risk_recalculated",
+                target_type="work_order",
+                target_id=created_wo["work_order_id"],
+                area_id=asset_doc["area_id"],
+                reason=clean_reason,
+                metadata={
+                    "asset_id": aid,
+                    "source": source,
+                    "kind": eff_kind,
+                    "priority": created_wo["priority"],
+                    "due_on": _to_iso_date(created_wo["due_date"]),
+                    "policy_version": policy_ver,
+                },
+                timestamp=now_dt,
+                session=session,
+            )
+            return {
+                "created": True,
+                "updated": False,
+                "duplicate_prevented": False,
+                "order": self._order_brief(created_wo),
+                "risk": r,
+                "policy_version": policy_ver,
+            }
+
+        return self._run_in_tx(_tx, asset_id=aid)
+
+    def schedule_inspection_from_agent(
+        self,
+        *,
+        asset_id: Any,
+        days: Any = None,
+        due_date: Any = None,
+        reason: Any = "",
+        actor: Mapping[str, Any],
+        source: str = "ai",
+    ) -> dict[str, Any]:
+        """Schedules a preventive inspection while enforcing intervals, risk/policy precedence, and duplicate guards."""
+        actor_uid, actor_name, actor_role = self._actor_identity(actor)
+        if actor_role not in ("employee", "admin", "super_admin"):
+            raise service.Refused("You do not have permission for that action.")
+
+        aid = self._resolve_asset_id_for_chat(asset_id)
+        clean_reason = str(reason or "").strip()[:600]
+        if not clean_reason:
+            raise service.Refused("Please fill in: reason.")
+
+        now_dt = _utc_now()
+        today_dt = datetime(now_dt.year, now_dt.month, now_dt.day, tzinfo=timezone.utc)
+
+        def _tx(session: Any) -> dict[str, Any]:
+            kw = self._skw(session)
+            asset_doc = self._get_asset_or_raise(aid, session=session)
+            if asset_doc.get("status") == "retired":
+                raise service.Refused("Cannot schedule an inspection for a retired asset.")
+            self._track_snapshot(self.assets, "asset_id", aid, asset_doc)
+            self._mark_dirty()
+
+            default_interval, _, _, _ = risk._asset_meta(asset_doc)
+            interval_days = int(asset_doc.get("inspection_interval_days") or default_interval or 90)
+
+            if days is not None:
+                if isinstance(days, bool):
+                    raise service.Refused("days must be a positive integer.")
+                try:
+                    sched_days = int(days)
+                except (TypeError, ValueError) as exc:
+                    raise service.Refused("days must be a positive integer.") from exc
+                if sched_days < 1 or sched_days > interval_days:
+                    raise service.Refused(
+                        f"Inspection days must be between 1 and {interval_days} for this asset type."
+                    )
+                target_due_dt = today_dt + timedelta(days=sched_days)
+            elif due_date is not None:
+                raw_date = str(due_date).strip()
+                try:
+                    parsed_d = date.fromisoformat(raw_date)
+                except ValueError as exc:
+                    raise service.Refused("due_date must be a valid YYYY-MM-DD date.") from exc
+                sched_days = (parsed_d - today_dt.date()).days
+                if sched_days < 1 or sched_days > interval_days:
+                    raise service.Refused(
+                        f"Inspection due_date must be between 1 and {interval_days} days from today."
+                    )
+                target_due_dt = datetime(parsed_d.year, parsed_d.month, parsed_d.day, tzinfo=timezone.utc)
+            else:
+                raise service.Refused("Please provide inspection days or due_date.")
+
+            failures, open_complaints, std_order, make_safe_orders = self._load_asset_context(aid, session=session)
+            cond_scale = asset_doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
+            from .policy import RiskPolicyRepo
+
+            threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version(
+                session=session
+            )
+            r = risk.score(
+                asset_doc,
+                failures,
+                open_complaints,
+                today=today_dt.date(),
+                condition_scale=cond_scale,
+                complaint_criticality_threshold=threshold,
+                policy_version=policy_ver,
+            )
+            det_plan = risk.plan(
+                asset_doc,
+                r,
+                open_complaints,
+                today=today_dt.date(),
+                has_open_standard_order=bool(std_order),
+                condition_scale=cond_scale,
+            )
+
+            # Reject contradictory schedules against higher-priority orders or active risk/policy requirements
+            if std_order is not None:
+                if std_order.get("status") == "review":
+                    raise service.Refused("Asset has a work order awaiting verification; cannot schedule routine inspection.")
+                if std_order.get("work_order_type") in ("repair", "replacement_assessment", "complaint_check"):
+                    raise service.Refused(
+                        "Asset already has an active higher-priority work order; cannot downgrade to preventive inspection."
+                    )
+            if make_safe_orders:
+                raise service.Refused("Asset has an active Make-Safe safety task; resolve hazard before routine inspection scheduling.")
+            if r.get("recurring") or r["band"] in ("High", "Critical"):
+                raise service.Refused(
+                    "Asset risk or recurring-failure status requires corrective/detailed maintenance rather than routine preventive scheduling."
+                )
+            if det_plan is not None and det_plan[0] != risk.KINDS[0]:
+                raise service.Refused(
+                    f"Active risk/complaint policy requires '{det_plan[0]}' rather than a routine preventive inspection."
+                )
+
+            # Overdue asset cannot postpone beyond deterministic inspection window (7 days)
+            existing_next_date = risk._to_utc_date(asset_doc.get("next_inspection_due"))
+            det_due = risk.due_date(asset_doc)
+            is_overdue = (existing_next_date is not None and existing_next_date < today_dt.date()) or (
+                det_due is not None and det_due < today_dt.date()
+            )
+            if is_overdue and sched_days > 7:
+                raise service.Refused(
+                    "Overdue inspections must be scheduled within 7 days and cannot be postponed."
+                )
+
+            # Duplicate equivalent schedule check
+            if std_order is not None and std_order.get("work_order_type") == "preventive_maintenance":
+                cur_due_date = risk._to_utc_date(std_order.get("due_date"))
+                cur_due_iso = cur_due_date.isoformat() if cur_due_date else _to_iso_date(std_order.get("due_date"))
+                target_due_iso = target_due_dt.date().isoformat()
+                if cur_due_iso == target_due_iso:
+                    return {
+                        "created": False,
+                        "updated": False,
+                        "duplicate_prevented": True,
+                        "asset_id": aid,
+                        "due_on": target_due_iso,
+                        "order": self._order_brief(std_order),
+                        "policy_version": policy_ver,
+                    }
+                if cur_due_date is not None and target_due_dt.date() > cur_due_date:
+                    raise service.Refused(
+                        f"Cannot postpone existing preventive inspection due on {cur_due_iso}."
+                    )
+
+            # Never postpone an earlier existing inspection date regardless of open work order presence
+            if existing_next_date is not None and today_dt.date() <= existing_next_date < target_due_dt.date():
+                raise service.Refused(
+                    f"Cannot postpone earlier inspection due on {existing_next_date.isoformat()}."
+                )
+
+            due_iso = _to_iso_date(target_due_dt)
+            if std_order is None:
+                wo_seq = self.counters.next_seq("WO")
+                wo_id = f"WO-{wo_seq:05d}"
+                wo_doc = {
+                    "work_order_id": wo_id,
+                    "legacy_order_id": wo_seq,
+                    "asset_id": aid,
+                    "area_id": asset_doc["area_id"],
+                    "work_order_type": "preventive_maintenance",
+                    "legacy_kind": risk.KINDS[0],
+                    "is_active_standard_order": True,
+                    "source": "ai_agent" if source == "ai" else "scheduler",
+                    "legacy_source": source,
+                    "source_complaint_ids": [],
+                    "priority": r["band"],
+                    "risk_score_at_creation": int(r["score"]),
+                    "risk_band_at_creation": r["band"],
+                    "reason": clean_reason,
+                    "safety_hazard": False,
+                    "escalated": False,
+                    "is_overdue": False,
+                    "status": "queued",
+                    "assignee_id": None,
+                    "supervisor_id": self._default_supervisor_id(asset_doc["area_id"], session=session),
+                    "legacy_team_name": None,
+                    "assignment_override": None,
+                    "progress_updates": [],
+                    "completion_evidence": None,
+                    "verification": {"supervisor_approval_required": bool(r["band"] in ("High", "Critical"))},
+                    "rejection_history": [],
+                    "requested_by_actor_id": actor_uid,
+                    "requested_by_role": actor_role,
+                    "created_at": now_dt,
+                    "due_date": target_due_dt,
+                    "resolved_at": None,
+                }
+                self.work_orders.insert_one(wo_doc, **kw)
+                self._track_insert(self.work_orders, {"work_order_id": wo_id})
+                created_flag, updated_flag = True, False
+            else:
+                self._track_snapshot(self.work_orders, "work_order_id", std_order["work_order_id"], std_order)
+                self.work_orders.update_one(
+                    {"work_order_id": std_order["work_order_id"]},
+                    {
+                        "$set": {
+                            "due_date": target_due_dt,
+                            "reason": clean_reason,
+                            "priority": self._max_priority(std_order.get("priority"), r["band"]),
+                            "legacy_source": source,
+                            "updated_by_actor_id": actor_uid,
+                            "updated_by_role": actor_role,
+                            "updated_at": now_dt,
+                        }
+                    },
+                    **kw,
+                )
+                wo_doc = self.work_orders.find_one({"work_order_id": std_order["work_order_id"]}, **kw) or std_order
+                created_flag, updated_flag = False, True
+
+            latest_risk = self._record_risk_snapshot(
+                asset_doc=asset_doc, r=r, trigger_type="scheduled", now_dt=now_dt, session=session
+            )
+            active_summary = {
+                "work_order_id": wo_doc["work_order_id"],
+                "legacy_order_id": wo_doc.get("legacy_order_id"),
+                "work_order_type": "preventive_maintenance",
+                "status": wo_doc["status"],
+                "due_date": target_due_dt,
+                "escalated": bool(wo_doc.get("escalated")),
+            }
+            self.assets.update_one(
+                {"asset_id": aid},
+                {
+                    "$set": {
+                        "next_inspection_due": target_due_dt,
+                        "inspection_interval_days": interval_days,
+                        "active_standard_order": active_summary,
+                        "latest_risk": latest_risk,
+                        "updated_at": now_dt,
+                    }
+                },
+                **kw,
+            )
+            self._append_event(
+                asset_doc=asset_doc,
+                event_type="inspection",
+                legacy_kind="inspection",
+                event_ref=wo_doc["work_order_id"],
+                actor_id=actor_uid,
+                actor_name=actor_name,
+                timestamp=now_dt,
+                summary=f"Preventive inspection scheduled for {due_iso}: {clean_reason}",
+                session=session,
+            )
+            self._append_audit(
+                actor=actor,
+                action="inspection_logged",
+                target_type="work_order",
+                target_id=wo_doc["work_order_id"],
+                area_id=asset_doc["area_id"],
+                reason=clean_reason,
+                metadata={
+                    "asset_id": aid,
+                    "schedule_action": "scheduled",
+                    "due_on": due_iso,
+                    "interval_days": interval_days,
+                    "source": source,
+                    "policy_version": policy_ver,
+                },
+                timestamp=now_dt,
+                session=session,
+            )
+            self._append_agent_log(
+                f"WO-{wo_doc.get('legacy_order_id') or wo_doc['work_order_id']}: inspection scheduled for {aid} on {due_iso} ({source}).",
+                context={"asset_id": aid, "work_order_id": wo_doc["work_order_id"], "actor_id": actor_uid},
+                at=now_dt,
+                session=session,
+            )
+            return {
+                "created": created_flag,
+                "updated": updated_flag,
+                "duplicate_prevented": False,
+                "asset_id": aid,
+                "due_on": due_iso,
+                "order": self._order_brief(wo_doc),
+                "policy_version": policy_ver,
+            }
+
+        return self._run_in_tx(_tx, asset_id=aid)
+
+    def escalate_from_agent(
+        self,
+        *,
+        asset_id: Any = None,
+        order_id: Any = None,
+        reason: Any = "",
+        actor: Mapping[str, Any],
+        source: str = "ai",
+    ) -> dict[str, Any]:
+        """Evidence-based escalation of an active work order without lowering severity or bypassing review."""
+        actor_uid, actor_name, actor_role = self._actor_identity(actor)
+        if actor_role not in ("employee", "admin", "super_admin"):
+            raise service.Refused("You do not have permission for that action.")
+
+        clean_reason = str(reason or "").strip()[:500]
+        if not clean_reason:
+            raise service.Refused("Please fill in: reason.")
+        if not asset_id and not order_id:
+            raise service.Refused("Specify an asset_id or order_id to escalate.")
+
+        resolved_aid = self._resolve_asset_id_for_chat(asset_id) if asset_id else None
+
+        def _tx(session: Any) -> dict[str, Any]:
+            kw = self._skw(session)
+            now_dt = _utc_now()
+            today_dt = datetime(now_dt.year, now_dt.month, now_dt.day, tzinfo=timezone.utc)
+
+            wo_doc: dict[str, Any] | None = None
+            if order_id is not None:
+                wo_doc = self.work_order_repo.get_by_legacy_or_business_id(order_id, session=session)
+                if wo_doc.get("status") == "closed":
+                    raise service.Refused("Cannot escalate a closed work order.")
+                if resolved_aid and wo_doc.get("asset_id") != resolved_aid:
+                    raise service.Refused("Work order does not belong to the specified asset.")
+                aid = wo_doc["asset_id"]
+            else:
+                aid = resolved_aid
+                open_orders = list(self.work_orders.find({"asset_id": aid, "status": {"$ne": "closed"}}, **kw))
+                wo_doc = next((w for w in open_orders if w.get("is_active_standard_order")), None) or (
+                    open_orders[0] if open_orders else None
+                )
+                if wo_doc is None:
+                    raise service.Refused("Create a work order first.")
+
+            asset_doc = self._get_asset_or_raise(aid, session=session)
+            if asset_doc.get("status") == "retired":
+                raise service.Refused("Cannot escalate work on a retired asset.")
+
+            failures, open_complaints, _, _ = self._load_asset_context(aid, session=session)
+            cond_scale = asset_doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
+            from .policy import RiskPolicyRepo
+
+            threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version(
+                session=session
+            )
+            r = risk.score(
+                asset_doc,
+                failures,
+                open_complaints,
+                today=today_dt.date(),
+                condition_scale=cond_scale,
+                complaint_criticality_threshold=threshold,
+                policy_version=policy_ver,
+            )
+
+            cond_canonical = risk.convert_condition_rating(
+                int(asset_doc.get("condition_rating") or 1),
+                from_scale=cond_scale,
+                to_scale=risk.CONDITION_SCALE_CANONICAL,
+            )
+            has_open_failure = any(f.get("failure_status") != "resolved" for f in failures)
+            has_hazard = bool(r.get("safety_hazard") or wo_doc.get("safety_hazard"))
+            is_overdue = bool(wo_doc.get("due_date") and wo_doc["due_date"] < today_dt)
+            has_evidence = bool(
+                r["band"] in ("High", "Critical")
+                or r["score"] >= 50
+                or r.get("recurring")
+                or has_hazard
+                or has_open_failure
+                or len(open_complaints) > 0
+                or cond_canonical >= 4
+                or is_overdue
+            )
+            if not has_evidence:
+                raise service.Refused(
+                    "Escalation requires supporting risk, safety hazard, overdue order, complaint, or failure evidence."
+                )
+
+            target_priority = (
+                "Critical" if (has_hazard or r["band"] == "Critical" or r.get("recurring")) else "High"
+            )
+            new_priority = self._max_priority(wo_doc.get("priority"), target_priority)
+
+            if (
+                bool(wo_doc.get("escalated"))
+                and wo_doc.get("priority") == new_priority
+                and str(wo_doc.get("escalation_reason") or "").strip() == clean_reason
+            ):
+                return {
+                    "escalated": True,
+                    "already_escalated": True,
+                    "order_id": wo_doc.get("legacy_order_id") or wo_doc["work_order_id"],
+                    "work_order_id": wo_doc["work_order_id"],
+                    "asset_id": aid,
+                    "priority": new_priority,
+                }
+
+            self._track_snapshot(self.work_orders, "work_order_id", wo_doc["work_order_id"], wo_doc)
+            self._track_snapshot(self.assets, "asset_id", aid, asset_doc)
+            self._mark_dirty()
+
+            prev_priority = wo_doc.get("priority")
+            self.work_orders.update_one(
+                {"work_order_id": wo_doc["work_order_id"]},
+                {
+                    "$set": {
+                        "escalated": True,
+                        "priority": new_priority,
+                        "escalation_reason": clean_reason,
+                        "escalated_by_actor_id": actor_uid,
+                        "escalated_by_role": actor_role,
+                        "escalation_source": "ai_agent" if source == "ai" else "staff",
+                        "escalated_at": now_dt,
+                        "verification.supervisor_approval_required": True,
+                    }
+                },
+                **kw,
+            )
+            if wo_doc.get("is_active_standard_order"):
+                cur_std = asset_doc.get("active_standard_order")
+                if isinstance(cur_std, dict) and cur_std.get("work_order_id") == wo_doc["work_order_id"]:
+                    self.assets.update_one(
+                        {"asset_id": aid},
+                        {"$set": {"active_standard_order.escalated": True, "updated_at": now_dt}},
+                        **kw,
+                    )
+
+            wo_label = f"WO-{wo_doc['legacy_order_id']}" if wo_doc.get("legacy_order_id") else wo_doc["work_order_id"]
+            self._append_event(
+                asset_doc=asset_doc,
+                event_type="escalation",
+                legacy_kind="note",
+                event_ref=wo_doc["work_order_id"],
+                actor_id=actor_uid,
+                actor_name=actor_name,
+                timestamp=now_dt,
+                summary=f"{wo_label} escalated ({new_priority}): {clean_reason}",
+                session=session,
+            )
+            self._append_audit(
+                actor=actor,
+                action="task_escalated",
+                target_type="work_order",
+                target_id=wo_doc["work_order_id"],
+                area_id=asset_doc["area_id"],
+                reason=clean_reason,
+                metadata={
+                    "asset_id": aid,
+                    "previous_priority": prev_priority,
+                    "new_priority": new_priority,
+                    "source": source,
+                    "policy_version": policy_ver,
+                },
+                timestamp=now_dt,
+                session=session,
+            )
+            self._append_agent_log(
+                f"ESCALATED {wo_label} ({aid}, {new_priority}): {clean_reason[:300]}",
+                context={"asset_id": aid, "work_order_id": wo_doc["work_order_id"], "actor_id": actor_uid},
+                at=now_dt,
+                session=session,
+            )
+            return {
+                "escalated": True,
+                "already_escalated": False,
+                "order_id": wo_doc.get("legacy_order_id") or wo_doc["work_order_id"],
+                "work_order_id": wo_doc["work_order_id"],
+                "asset_id": aid,
+                "priority": new_priority,
+            }
+
+        return self._run_in_tx(_tx, asset_id=resolved_aid)
+
+    def dispatch_queued_orders(self, *, actor: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+        """Dispatches queued work orders inside a transaction using skills and atomic capacity slots."""
+        now_dt = _utc_now()
+
+        def _tx(session: Any) -> list[dict[str, Any]]:
+            return self._dispatch_queued_orders(now_dt=now_dt, session=session)
+
+        return [self._order_brief(o) for o in self._run_in_tx(_tx)]
+
+    def run_deterministic_planning_cycle(
+        self,
+        *,
+        actor: Mapping[str, Any],
+        source: str = "rules",
+    ) -> dict[str, Any]:
+        """Evaluates active assets deterministically, raises/updates work orders, and dispatches within team capacity."""
+        actor_uid, _, actor_role = self._actor_identity(actor)
+        if actor_role not in ("admin", "super_admin"):
+            raise service.Refused("You do not have permission for that action.")
+
+        now_dt = _utc_now()
+        today_dt = datetime(now_dt.year, now_dt.month, now_dt.day, tzinfo=timezone.utc)
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
+        assets_list = list(self.assets.find({"status": {"$ne": "retired"}}).sort("asset_id", 1))
+
+        created_orders: list[dict[str, Any]] = []
+        updated_orders: list[dict[str, Any]] = []
+        recurring_high_risk_assets: list[dict[str, Any]] = []
+        overdue_inspections: list[dict[str, Any]] = []
+        maintenance_candidates: list[dict[str, Any]] = []
+
+        for a_item in assets_list:
+            aid = a_item["asset_id"]
+
+            def _asset_tx(session: Any) -> None:
+                kw = self._skw(session)
+                asset_doc = self.assets.find_one({"asset_id": aid}, **kw)
+                if not asset_doc or asset_doc.get("status") == "retired":
+                    return
+                self._track_snapshot(self.assets, "asset_id", aid, asset_doc)
+                self._mark_dirty()
+
+                failures, open_complaints, std_order, make_safe_orders = self._load_asset_context(aid, session=session)
+                cond_scale = asset_doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
+                r = risk.score(
+                    asset_doc,
+                    failures,
+                    open_complaints,
+                    today=today_dt.date(),
+                    condition_scale=cond_scale,
+                    complaint_criticality_threshold=threshold,
+                    policy_version=policy_ver,
+                )
+                latest_risk = self._record_risk_snapshot(
+                    asset_doc=asset_doc, r=r, trigger_type="scheduled", now_dt=now_dt, session=session
+                )
+                asset_doc["latest_risk"] = latest_risk
+
+                det_due = risk.due_date(asset_doc)
+                if det_due is not None and det_due < today_dt.date():
+                    overdue_inspections.append({
+                        "asset_id": aid,
+                        "name": asset_doc.get("asset_name"),
+                        "due_on": det_due.isoformat(),
+                    })
+                if r.get("recurring") or r["band"] in ("High", "Critical"):
+                    recurring_high_risk_assets.append({
+                        "asset_id": aid,
+                        "name": asset_doc.get("asset_name"),
+                        "score": r["score"],
+                        "band": r["band"],
+                        "recurring": bool(r.get("recurring")),
+                    })
+
+                plan_tuple = risk.plan(
+                    asset_doc,
+                    r,
+                    open_complaints,
+                    today=today_dt.date(),
+                    has_open_standard_order=bool(std_order),
+                    condition_scale=cond_scale,
+                )
+                if plan_tuple is not None:
+                    kind, days, reason_txt = plan_tuple
+                    maintenance_candidates.append({
+                        "asset_id": aid,
+                        "recommended_kind": kind,
+                        "due_days": days,
+                        "reason": reason_txt,
+                    })
+                    is_ms = kind == risk.MAKE_SAFE_KIND
+                    before_existing = (
+                        next((wo for wo in make_safe_orders if wo.get("status") != "closed"), None)
+                        if is_ms
+                        else std_order
+                    )
+                    if before_existing is not None:
+                        self._track_snapshot(self.work_orders, "work_order_id", before_existing["work_order_id"], before_existing)
+                    wo_res = self._upsert_internal_order(
+                        asset_doc=asset_doc,
+                        r=r,
+                        open_complaints=open_complaints,
+                        std_order=std_order,
+                        make_safe_orders=make_safe_orders,
+                        plan_tuple=plan_tuple,
+                        now_dt=now_dt,
+                        today_dt=today_dt,
+                        legacy_source=source,
+                        session=session,
+                    )
+                    if before_existing is None:
+                        created_orders.append(self._order_brief(wo_res))
+                    elif (
+                        wo_res.get("legacy_kind") != before_existing.get("legacy_kind")
+                        or wo_res.get("priority") != before_existing.get("priority")
+                        or _to_iso_date(wo_res.get("due_date")) != _to_iso_date(before_existing.get("due_date"))
+                        or wo_res.get("reason") != before_existing.get("reason")
+                    ):
+                        updated_orders.append(self._order_brief(wo_res))
+
+                open_ms_count = sum(
+                    1
+                    for wo in self.work_orders.find(
+                        {"asset_id": aid, "work_order_type": "make_safe", "status": {"$ne": "closed"}}, **kw
+                    )
+                )
+                self.assets.update_one(
+                    {"asset_id": aid},
+                    {
+                        "$set": {
+                            "latest_risk": latest_risk,
+                            "active_standard_order": asset_doc.get("active_standard_order"),
+                            "open_make_safe_count": open_ms_count,
+                            "updated_at": now_dt,
+                        }
+                    },
+                    **kw,
+                )
+
+            self._run_in_tx(_asset_tx, asset_id=aid)
+
+        dispatched = self.dispatch_queued_orders(actor=actor)
+
+        def _log_tx(session: Any) -> None:
+            self._append_agent_log(
+                f"Planning cycle ({source} by {actor_uid}): {len(created_orders)} created, "
+                f"{len(updated_orders)} updated, {len(dispatched)} dispatched.",
+                context={
+                    "actor_id": actor_uid,
+                    "source": source,
+                    "created": len(created_orders),
+                    "updated": len(updated_orders),
+                    "dispatched": len(dispatched),
+                    "policy_version": policy_ver,
+                },
+                at=now_dt,
+                session=session,
+            )
+            self._append_audit(
+                actor=actor,
+                action="risk_recalculated",
+                target_type="system",
+                target_id="planning_cycle",
+                area_id=None,
+                reason=f"Manual planning cycle ({source}): {len(created_orders)} created, {len(dispatched)} dispatched.",
+                metadata={
+                    "created": len(created_orders),
+                    "updated": len(updated_orders),
+                    "dispatched": len(dispatched),
+                    "policy_version": policy_ver,
+                },
+                timestamp=now_dt,
+                session=session,
+            )
+
+        self._run_in_tx(_log_tx)
+        return {
+            "summary": (
+                f"Rule check raised {len(created_orders)} new work orders, "
+                f"updated {len(updated_orders)}, and dispatched {len(dispatched)}."
+            ),
+            "created": len(created_orders),
+            "updated": len(updated_orders),
+            "dispatched": len(dispatched),
+            "created_orders": created_orders,
+            "updated_orders": updated_orders,
+            "dispatched_orders": dispatched,
+            "recurring_high_risk_assets": recurring_high_risk_assets,
+            "overdue_inspections": overdue_inspections,
+            "recommendations": maintenance_candidates,
+            "policy_version": policy_ver,
+            "complaint_criticality_threshold": threshold,
+        }
+
     _CHAT_ROLE_PERMISSIONS = {
         "public": frozenset({"list_ward_assets", "submit_complaint", "list_complaints"}),
         "citizen": frozenset({"list_ward_assets", "submit_complaint", "list_complaints"}),
@@ -2216,17 +3444,26 @@ class MongoWorkflowService:
         "employee": frozenset({
             "list_ward_assets", "submit_complaint", "list_complaints",
             "get_asset_history", "record_inspection", "report_failure",
-            "verify_work_order", "create_or_update_work_order", "escalate", "record_triage",
+            "verify_work_order", "create_or_update_work_order", "schedule_inspection", "escalate", "record_triage",
         }),
         "admin": frozenset({
             "list_ward_assets", "submit_complaint", "list_complaints",
             "get_asset_history", "record_inspection", "report_failure",
-            "verify_work_order", "create_or_update_work_order", "escalate", "record_triage",
+            "verify_work_order", "create_or_update_work_order", "schedule_inspection", "escalate", "record_triage",
+            "assign_team", "register_asset", "run_planning_cycle",
+        }),
+        "super_admin": frozenset({
+            "list_ward_assets", "submit_complaint", "list_complaints",
+            "get_asset_history", "record_inspection", "report_failure",
+            "verify_work_order", "create_or_update_work_order", "schedule_inspection", "escalate", "record_triage",
             "assign_team", "register_asset", "run_planning_cycle",
         }),
     }
     _KNOWN_CHAT_TOOLS = _CHAT_ROLE_PERMISSIONS["admin"] | _CHAT_ROLE_PERMISSIONS["technician"]
     _SUPPORTED_STRUCTURED_ACTIONS = frozenset({
+        "list_ward_assets",
+        "list_complaints",
+        "get_asset_history",
         "submit_complaint",
         "record_inspection",
         "report_failure",
@@ -2234,12 +3471,18 @@ class MongoWorkflowService:
         "complete_work_order",
         "verify_work_order",
         "assign_team",
+        "create_or_update_work_order",
+        "schedule_inspection",
+        "escalate",
+        "run_planning_cycle",
     })
     _FORBIDDEN_SPOOF_KEYS = frozenset({
         "role",
         "user_id",
         "technician_id",
         "assignee_id",
+        "supervisor_id",
+        "permissions",
         "status",
         "citizen_id",
         "submitted_by",
@@ -2248,10 +3491,14 @@ class MongoWorkflowService:
     })
 
     @staticmethod
-    def _reject_spoofed_args(args: Mapping[str, Any], *, allow_team: bool = False) -> None:
+    def _reject_spoofed_args(
+        args: Mapping[str, Any], *, allow_team: bool = False, allow_approved: bool = False
+    ) -> None:
         forbidden = set(MongoWorkflowService._FORBIDDEN_SPOOF_KEYS)
         if not allow_team:
             forbidden.add("team")
+        if not allow_approved:
+            forbidden.update({"approved", "verification", "verified", "approval"})
         bad = sorted(k for k in args if k in forbidden)
         if bad:
             raise service.Refused("Unexpected identity or status argument.")
@@ -2298,7 +3545,21 @@ class MongoWorkflowService:
                 f"Chat action '{tool_name}' is not yet migrated to MongoDB (deferred to Phase 3B-4)."
             )
 
-        self._reject_spoofed_args(args, allow_team=(tool_name == "assign_team"))
+        self._reject_spoofed_args(
+            args,
+            allow_team=(tool_name == "assign_team"),
+            allow_approved=(tool_name == "verify_work_order"),
+        )
+
+        if tool_name in ("list_ward_assets", "list_complaints", "get_asset_history"):
+            from .agent_mongo import MongoAgentCoordinator
+
+            return MongoAgentCoordinator(
+                self.db,
+                self.counters,
+                tx_factory=self.tx_factory,
+                workflow_service=self,
+            ).execute_read_only_tool(tool=tool_name, args=args, actor=actor)
 
         if tool_name == "list_my_work_orders":
             orders = self.list_orders(actor=actor, include_closed=True)
@@ -2435,6 +3696,62 @@ class MongoWorkflowService:
                 "actions": [action_msg],
                 "result": {"asset_id": aid, "condition": cond},
             }
+
+        if tool_name == "create_or_update_work_order":
+            res = self.upsert_work_order_from_agent(
+                asset_id=args.get("asset_id"),
+                kind=args.get("kind"),
+                days=args.get("days"),
+                reason=args.get("reason"),
+                actor=actor,
+                source="ai",
+            )
+            self.dispatch_queued_orders(actor=actor)
+            fresh = self.work_order_repo.get_by_legacy_or_business_id(res["order"]["work_order_id"])
+            res["order"] = self._order_brief(fresh)
+            action_msg = (
+                f"Checked WO-{res['order']['id']} on {res['order']['asset_id']} (duplicate prevented)"
+                if res.get("duplicate_prevented")
+                else f"Saved WO-{res['order']['id']} ({res['order']['kind']}) on {res['order']['asset_id']}"
+            )
+            return {"reply": action_msg, "actions": [action_msg], "result": res}
+
+        if tool_name == "schedule_inspection":
+            res = self.schedule_inspection_from_agent(
+                asset_id=args.get("asset_id"),
+                days=args.get("days"),
+                due_date=args.get("due_date") or args.get("inspection_date"),
+                reason=args.get("reason"),
+                actor=actor,
+                source="ai",
+            )
+            self.dispatch_queued_orders(actor=actor)
+            fresh = self.work_order_repo.get_by_legacy_or_business_id(res["order"]["work_order_id"])
+            res["order"] = self._order_brief(fresh)
+            action_msg = (
+                f"Inspection on {res['asset_id']} already scheduled for {res['due_on']}"
+                if res.get("duplicate_prevented")
+                else f"Scheduled inspection on {res['asset_id']} for {res['due_on']}"
+            )
+            return {"reply": action_msg, "actions": [action_msg], "result": res}
+
+        if tool_name == "escalate":
+            res = self.escalate_from_agent(
+                asset_id=args.get("asset_id"),
+                order_id=args.get("order_id"),
+                reason=args.get("reason"),
+                actor=actor,
+                source="ai",
+            )
+            action_msg = (
+                f"Escalated WO-{res['order_id']} ({res['asset_id']}, {res['priority']})"
+            )
+            return {"reply": action_msg, "actions": [action_msg], "result": res}
+
+        if tool_name == "run_planning_cycle":
+            res = self.run_deterministic_planning_cycle(actor=actor, source="rules")
+            action_msg = f"Ran ward cycle ({res['created']} new orders)"
+            return {"reply": res["summary"], "actions": [action_msg], "result": res}
 
         # report_failure
         aid = self._resolve_asset_id_for_chat(args.get("asset_id"))

@@ -20,10 +20,10 @@ export const Toast = createContext(() => {});
 export function useAction() {
   const toast = useContext(Toast);
   const [busy, setBusy] = useState(false);
-  const run = async (path, body, message, after) => {
+  const run = async (path, body, message, after, method) => {
     setBusy(true);
     try {
-      const result = await api(path, body);
+      const result = await api(path, body, method);
       if (message) toast(typeof message === "function" ? message(result) : message);
       after?.(result);
       return result;
@@ -500,6 +500,7 @@ const ROLE_CHAT_META = {
     ],
   },
 };
+ROLE_CHAT_META.super_admin = ROLE_CHAT_META.admin;
 
 const DEPARTMENTS = [
   { label: "Electrical (Streetlight / CCTV)", types: ["Streetlight", "CCTV camera"] },

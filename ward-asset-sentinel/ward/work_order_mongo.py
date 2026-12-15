@@ -129,15 +129,26 @@ class WorkOrderRepo:
     def active_team_load(self, team_name: str, *, session: Any = None) -> int:
         return len(self._live_active_order_ids(team_name, session=session))
 
-    def list_work_order_teams(self, *, session: Any = None) -> list[dict[str, Any]]:
-        """Read-only team capacity summary for admin assignment UI without querying private user fields."""
+    def count_open_orders(self, *, session: Any = None) -> int:
+        """Returns count of non-closed work orders (including coexisting make-safe and standard orders)."""
+        kw = self._skw(session)
+        return sum(1 for _ in self.work_orders.find({"status": {"$ne": "closed"}}, {"_id": 1}, **kw))
+
+    def list_work_order_teams(
+        self,
+        *,
+        statuses: tuple[str, ...] | None = None,
+        session: Any = None,
+    ) -> list[dict[str, Any]]:
+        """Read-only team capacity summary; defaults to capacity-slot statuses unless overridden (e.g. ('assigned',) for /api/overview)."""
         kw = self._skw(session)
         catalog = self._resolve_team_catalog(session=session)
         if not catalog:
             return []
+        target_statuses = list(statuses) if statuses is not None else list(self.ACTIVE_LOAD_STATUSES)
         loads: dict[str, int] = {name: 0 for name in catalog}
         for o in self.work_orders.find(
-            {"status": {"$in": list(self.ACTIVE_LOAD_STATUSES)}},
+            {"status": {"$in": target_statuses}},
             {"_id": 0, "legacy_team_name": 1},
             **kw,
         ):
@@ -407,7 +418,7 @@ class WorkOrderRepo:
             query["legacy_team_name"] = team
             if not include_closed:
                 query["status"] = {"$ne": "closed"}
-        elif role not in ("employee", "admin"):
+        elif role not in ("employee", "admin", "super_admin"):
             return []
 
         orders = list(self.work_orders.find(query))
@@ -447,6 +458,10 @@ class WorkOrderRepo:
 
         orders.sort(key=_sort_key)
 
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
+
         out: list[dict[str, Any]] = []
         for o in orders:
             aid = o["asset_id"]
@@ -460,6 +475,8 @@ class WorkOrderRepo:
                     open_complaints,
                     today=ref_date,
                     condition_scale=cond_scale,
+                    complaint_criticality_threshold=threshold,
+                    policy_version=policy_ver,
                 )
                 coords = (asset.get("location") or {}).get("coordinates") or [None, None]
                 lat, lng = coords[1], coords[0]
