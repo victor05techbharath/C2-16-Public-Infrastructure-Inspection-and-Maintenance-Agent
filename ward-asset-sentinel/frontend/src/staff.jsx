@@ -137,20 +137,34 @@ export function Overview() {
   );
 }
 
-function Detail({ id, changed }) {
+function Detail({ id, changed, user }) {
   const state = useData(`assets/${id}`);
   const [busy, run] = useAction();
+  const [aiState, setAiState] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [approvedMsg, setApprovedMsg] = useState("");
   const done = (form) => () => { form.reset(); state.reload(); changed(); };
+  const runAnalysis = async () => {
+    setApprovedMsg("");
+    setDraft(null);
+    const res = await run(`assets/${id}/analyse`, {}, null, (r) => setAiState(r));
+    if (res) setAiState(res);
+  };
   return (
     <Loading state={state}>{(a) => (
       <div className="panel">
         <div className="row between">
           <h2>{a.name}</h2>
-          <Pill tone={a.risk.band}>{a.risk.band} · {a.risk.score}/100</Pill>
+          <div className="row">
+            {a.risk.recurring && <Pill tone="Critical">Recurring failures</Pill>}
+            <Pill tone={a.risk.band}>{a.risk.band} · {a.risk.score}/100</Pill>
+          </div>
         </div>
-        <p className="muted">{a.id} · {a.type} · {a.place} · next inspection {a.next_inspection}</p>
+        <p className="muted">
+          {a.id} · {a.type} · {a.place} · next inspection {a.next_inspection} · assessed under policy v{a.policy?.version ?? 1}
+        </p>
         <div className="advice">
-          <b>Recommendation: {a.recommendation?.kind ?? "Keep on schedule"}</b>
+          <b>Rule-based Recommendation: {a.recommendation?.kind ?? "Keep on schedule"}</b>
           <p>{a.recommendation?.reason ?? "No action needed before the next inspection."}</p>
           {a.order && (
             <p className="muted">
@@ -159,6 +173,54 @@ function Detail({ id, changed }) {
             </p>
           )}
         </div>
+
+        <div className="row" style={{ marginBottom: 10 }}>
+          <button className="primary" disabled={busy} onClick={runAnalysis}>
+            {busy ? "Analysing…" : "Analyse with AI"}
+          </button>
+          {aiState && !draft && (
+            <button disabled={busy} onClick={() => setDraft(aiState.draft)}>Draft work order</button>
+          )}
+        </div>
+        {aiState?.log?.length > 0 && (
+          <div className="attempt-log">
+            {aiState.log.map((l, idx) => <div key={idx} className={l.c || ""}>{l.t}</div>)}
+          </div>
+        )}
+        {aiState?.out && (
+          <div className={`advice ${aiState.fallback ? "fb" : ""}`}>
+            <b>{aiState.fallback ? "Fallback: rule-based result only" : "AI Maintenance Analysis"}</b>
+            <p style={{ whiteSpace: "pre-wrap", marginTop: 4 }}>{aiState.out}</p>
+          </div>
+        )}
+        {draft && (
+          <div className="panel draft-card">
+            <h3>Draft work order, awaiting human approval</h3>
+            <p>{draft.asset_id} · <b>{draft.kind}</b> · {draft.prio}, {draft.sla}. Team assignment follows approval.</p>
+            {approvedMsg ? (
+              <p style={{ color: "#86efac", fontWeight: 600, marginTop: 6 }}>{approvedMsg}</p>
+            ) : (
+              <div className="row" style={{ marginTop: 8 }}>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    run(`assets/${id}/approve-draft`, draft, "Draft work order approved.", (r) => {
+                      setApprovedMsg(`Approved by ${user?.role || "staff"}. ${r.id} created.`);
+                      state.reload();
+                      changed();
+                      window.dispatchEvent(new Event("ward-refresh"));
+                    })
+                  }
+                >
+                  Approve as {user?.role || "staff"}
+                </button>
+                <button disabled={busy} onClick={() => setDraft(null)}>Discard</button>
+              </div>
+            )}
+          </div>
+        )}
+
         <h3>Why this score</h3>
         {a.risk.factors.map((f) => (
           <div className="factor" key={f.label}>
@@ -180,6 +242,26 @@ function Detail({ id, changed }) {
           <input name="text" placeholder="What failed" aria-label="What failed" required style={{ flex: 1 }} />
           <button disabled={busy}>Save failure</button>
         </Form>
+
+        {a.failures?.length > 0 && (
+          <>
+            <h3>Failures ({a.failures.length})</h3>
+            <p className="muted">{a.failures.join(" · ")}</p>
+          </>
+        )}
+        {a.complaints_list?.length > 0 && (
+          <>
+            <h3>Complaints ({a.complaints_list.length})</h3>
+            <ul className="clean">
+              {a.complaints_list.map((c) => (
+                <li key={c.id} className="row between">
+                  <span><b>C-{c.id}</b> {c.text} · severity {c.severity}</span>
+                  {c.critical && !c.resolved_on && <Pill tone="Critical">Critical</Pill>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
         <h3>History</h3>
         <ul className="clean">
           {a.history.map((h, i) => (
@@ -224,22 +306,32 @@ export function Assets({ user, types, selected, select }) {
   return (
     <Loading state={state}>{(list) => {
       const id = selected ?? list[0]?.id;
+      const ver = list[0]?.policy?.version ?? 1;
       return (
         <div className="split">
           <div className="panel">
             <h2>Assets by risk</h2>
+            <p className="muted" style={{ fontSize: 12 }}>Rule-based scores using risk policy v{ver}.</p>
             <div style={{ marginTop: 8 }}>
               {list.map((a) => (
                 <button className="item" key={a.id} aria-current={a.id === id} onClick={() => select(a.id)}>
                   <span className={`score ${a.risk.band}`}>{a.risk.score}</span>
-                  <span><b>{a.name}</b><br /><span className="muted">{a.id} · {a.place}</span></span>
+                  <span>
+                    <b>{a.name}</b><br />
+                    <span className="muted">{a.id} · {a.place}</span>
+                    {a.critical_complaints > 0 && (
+                      <span className="muted" style={{ color: "#fca5a5", marginLeft: 6 }}>
+                        · {a.critical_complaints} critical complaint{a.critical_complaints > 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </span>
                   <Pill tone={a.risk.band}>{a.risk.recurring ? "Recurring" : a.risk.band}</Pill>
                 </button>
               ))}
             </div>
-            {user.role === "admin" && <RegisterAsset types={types} changed={state.reload} />}
+            {(user.role === "admin" || user.role === "super_admin") && <RegisterAsset types={types} changed={state.reload} />}
           </div>
-          {id && <Detail key={id} id={id} changed={state.reload} />}
+          {id && <Detail key={id} id={id} changed={state.reload} user={user} />}
         </div>
       );
     }}</Loading>

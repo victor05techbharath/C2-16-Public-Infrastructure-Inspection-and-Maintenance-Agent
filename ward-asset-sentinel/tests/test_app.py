@@ -25,7 +25,7 @@ def app(tmp_path, monkeypatch):
 
 def login(app, username):
     client = app.test_client()
-    password = "tech12345" if username in ("electric", "civil", "pump") else f"{username}123"
+    password = "super1234" if username == "superadmin" else "tech12345" if username in ("electric", "civil", "pump") else f"{username}123"
     assert client.post("/api/login", json={"username": username, "password": password}, headers=H).status_code == 200
     return client
 
@@ -196,3 +196,62 @@ def test_csp_permits_osm_tiles_and_keeps_maps_key_compat(app, monkeypatch):
     assert "no-referrer" not in ref_policy
     me = client.get("/api/me").get_json()
     assert me["maps_key"] == "compat-key"
+
+
+def test_policy_versioning_audit_and_ai_draft_approval(app, monkeypatch):
+    # Policy RBAC: officer gets 403 on GET, admin can GET but gets 403 on POST, superadmin can POST
+    assert login(app, "officer").get("/api/policy").status_code == 403
+    admin = login(app, "admin")
+    assert admin.get("/api/policy").status_code == 200
+    assert admin.post("/api/policy", json={"threshold": 5}, headers=H).status_code == 403
+
+    super_admin = login(app, "superadmin")
+    res = super_admin.post("/api/policy", json={"threshold": 5, "note": "Tighten threshold"}, headers=H)
+    assert res.status_code == 200
+    pol_data = res.get_json()
+    assert pol_data["policy"]["version"] == 2 and pol_data["policy"]["threshold"] == 5
+    assert any("Changed critical threshold 7 to 5" in a["what"] for a in pol_data["audit"])
+
+    # AI analysis retries + fallback when offline, and human draft approval creates work order + audit entry
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    def fail(*a, **k):
+        raise RuntimeError("503 unavailable")
+    monkeypatch.setattr(agent, "call_model", fail)
+    officer = login(app, "officer")
+    an = officer.post("/api/assets/SL-014/analyse", json={}, headers=H).get_json()
+    assert an["fallback"] is True and len(an["log"]) >= 4
+    ap = officer.post("/api/assets/SL-014/approve-draft", json=an["draft"], headers=H)
+    assert ap.status_code == 200 and ap.get_json()["id"].startswith("WO-")
+    audit_rows = super_admin.get("/api/policy").get_json()["audit"]
+    assert any("Approved draft WO-" in r["what"] for r in audit_rows)
+
+
+def test_settings_teams_exports_password_and_ai_simulation(app):
+    assert login(app, "officer").get("/api/settings").status_code == 403
+    admin = login(app, "admin")
+    s_res = admin.get("/api/settings")
+    assert s_res.status_code == 200 and s_res.get_json()["settings"]["ai_sim_mode"] == "ok"
+
+    # Simulate 429 quota exceeded via Settings and verify retry/backoff fallback
+    assert admin.post("/api/settings", json={"ai_sim_mode": "429", "ward_label": "Visakhapatnam Ward"}, headers=H).status_code == 200
+    sim_an = admin.post("/api/assets/SL-014/analyse", json={}, headers=H).get_json()
+    assert sim_an["fallback"] is True and any("429 quota exceeded" in row["t"] for row in sim_an["log"])
+
+    # Team capacity update and crew creation
+    t_res = admin.post("/api/settings/teams", json={"name": "Electrical crew", "capacity": 5}, headers=H)
+    assert t_res.status_code == 200 and any(t["name"] == "Electrical crew" and t["capacity"] == 5 for t in t_res.get_json()["teams"])
+    c_team = admin.post("/api/settings/teams", json={"action": "create", "name": "Drain rapid crew", "skill": "Civil", "capacity": 2}, headers=H)
+    assert c_team.status_code == 200 and any(t["name"] == "Drain rapid crew" for t in c_team.get_json()["teams"])
+
+    # Mongo test endpoint, CSV export, and Super Admin reset guard
+    assert admin.post("/api/settings/test-mongo", json={}, headers=H).get_json()["configured"] is False
+    csv_res = admin.get("/api/settings/export/complaints")
+    assert csv_res.status_code == 200 and "text/csv" in csv_res.content_type and "SL-014" in csv_res.get_data(as_text=True)
+    assert admin.post("/api/settings/reset-demo", json={}, headers=H).status_code == 403
+    assert login(app, "superadmin").post("/api/settings/reset-demo", json={}, headers=H).status_code == 200
+
+    # Password change works for any signed-in user
+    cit = login(app, "citizen")
+    assert cit.post("/api/account/password", json={"current_password": "wrong", "new_password": "newpass123"}, headers=H).status_code == 400
+    assert cit.post("/api/account/password", json={"current_password": "citizen123", "new_password": "newpass123"}, headers=H).status_code == 200
+    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "newpass123"}, headers=H).status_code == 200

@@ -150,11 +150,14 @@ export function Orders() {
   );
 }
 
-export function Users() {
+export function Users({ currentUser }) {
   const state = useData("users");
   const overview = useData("overview");
   const [role, setRole] = useState("employee");
   const [busy, run] = useAction();
+  const roles = currentUser?.role === "super_admin"
+    ? ["employee", "technician", "admin", "super_admin", "public"]
+    : ["employee", "technician", "admin", "public"];
   return (
     <div className="split">
       <Loading state={state}>{(list) => (
@@ -178,7 +181,7 @@ export function Users() {
           <Field label="Password (8 or more characters)"><input name="password" type="password" minLength="8" required /></Field>
           <Field label="Role">
             <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-              {["employee", "technician", "admin", "public"].map((r) => <option key={r}>{r}</option>)}
+              {roles.map((r) => <option key={r}>{r}</option>)}
             </select>
           </Field>
           {role === "technician" && (
@@ -314,25 +317,388 @@ export function AgentLog({ ai, go }) {
   );
 }
 
-export function Settings({ ai }) {
+export function Settings({ ai, user, onSettingsSaved }) {
+  const state = useData("settings");
+  const [busy, run] = useAction();
+  const [draft, setDraft] = useState(null);
+  const [capEdits, setCapEdits] = useState({});
+  const [mongoRes, setMongoRes] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
   return (
-    <div className="panel narrow">
-      <h2>System & API Integrations</h2>
-      <div className="stack" style={{ marginTop: 14 }}>
-        <div className="row between">
-          <span>Interactive GIS Map</span>
-          <Pill tone="Low">Leaflet + OpenStreetMap</Pill>
+    <Loading state={state}>{(d) => {
+      const cfg = draft || d.settings;
+      const setField = (k, v) => setDraft({ ...cfg, [k]: v });
+      const saveCfg = (keys, msg) => {
+        const payload = {};
+        keys.forEach((k) => { payload[k] = cfg[k]; });
+        run("settings", payload, msg, (res) => {
+          setDraft(res.settings);
+          state.reload();
+          onSettingsSaved?.(res.settings);
+        });
+      };
+
+      return (
+        <div className="stack">
+          <div className="row between">
+            <div>
+              <h1>Settings &amp; Administration</h1>
+              <p className="muted">Configure AI agent controls, maintenance team capacities, map defaults, exports, and security.</p>
+            </div>
+            <Pill tone="Info">{cfg.ward_label || "WardSense"}</Pill>
+          </div>
+
+          <div className="grid-2">
+            {/* 1. AI Agent & Demo Controls */}
+            <div className="panel stack">
+              <div className="row between">
+                <h2>1. AI Agent &amp; Demo Controls</h2>
+                <Pill tone={ai ? "Low" : "Pending"}>{ai ? "Gemini Key Active" : "Rule Fallback"}</Pill>
+              </div>
+              <Field label="AI Analysis Simulation Mode">
+                <select value={cfg.ai_sim_mode || "ok"} onChange={(e) => setField("ai_sim_mode", e.target.value)}>
+                  <option value="ok">Live Gemini AI (200 OK)</option>
+                  <option value="429">Simulate 429 Quota Exceeded (3 retries + fallback)</option>
+                  <option value="503">Simulate 503 Service Unavailable (3 retries + fallback)</option>
+                </select>
+              </Field>
+              <Field label="Gemini Model">
+                <select value={cfg.ai_model || "gemini-3.5-flash-lite"} onChange={(e) => setField("ai_model", e.target.value)}>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended)</option>
+                  <option value="gemini-flash-lite-latest">gemini-flash-lite-latest</option>
+                  <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+                </select>
+              </Field>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={cfg.ai_auto_triage === "1"}
+                  onChange={(e) => setField("ai_auto_triage", e.target.checked ? "1" : "0")}
+                />
+                <span>Auto-triage new citizen complaints in background</span>
+              </label>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={cfg.ai_photo_check === "1"}
+                  onChange={(e) => setField("ai_photo_check", e.target.checked ? "1" : "0")}
+                />
+                <span>Enable AI proof-photo check on work-order verification</span>
+              </label>
+              <div>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => saveCfg(["ai_sim_mode", "ai_model", "ai_auto_triage", "ai_photo_check"], "AI settings saved.")}
+                >
+                  Save AI Settings
+                </button>
+              </div>
+            </div>
+
+            {/* 3. Map & Ward Configuration */}
+            <div className="panel stack">
+              <div className="row between">
+                <h2>3. Map &amp; Ward Configuration</h2>
+                <Pill tone="Low">Leaflet + OpenStreetMap</Pill>
+              </div>
+              <Field label="Municipality / Ward Label">
+                <input value={cfg.ward_label || ""} onChange={(e) => setField("ward_label", e.target.value)} maxLength={80} />
+              </Field>
+              <div className="grid-3">
+                <Field label="Default Lat">
+                  <input type="number" step="0.0001" value={cfg.map_lat || "12.9716"} onChange={(e) => setField("map_lat", e.target.value)} />
+                </Field>
+                <Field label="Default Lng">
+                  <input type="number" step="0.0001" value={cfg.map_lng || "77.5946"} onChange={(e) => setField("map_lng", e.target.value)} />
+                </Field>
+                <Field label="Default Zoom">
+                  <input type="number" min="3" max="19" value={cfg.map_zoom || "14"} onChange={(e) => setField("map_zoom", e.target.value)} />
+                </Field>
+              </div>
+              <Field label="Map Tile Style">
+                <select value={cfg.map_theme || "dark"} onChange={(e) => setField("map_theme", e.target.value)}>
+                  <option value="dark">Dark-Tinted Ward Map</option>
+                  <option value="standard">Standard OpenStreetMap</option>
+                </select>
+              </Field>
+              <div>
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => saveCfg(["ward_label", "map_lat", "map_lng", "map_zoom", "map_theme"], "Map & ward settings saved.")}
+                >
+                  Save Map &amp; Ward Settings
+                </button>
+              </div>
+              <p className="muted" style={{ fontSize: 12 }}>{OSM_TILE_POLICY_NOTE}</p>
+            </div>
+          </div>
+
+          {/* 2. Maintenance Teams & Capacity */}
+          <div className="panel stack">
+            <h2>2. Maintenance Team Capacity &amp; Dispatch</h2>
+            <div className="scroll">
+              <table>
+                <thead><tr><th>Team Name</th><th>Skill</th><th>Active Load</th><th>Max Capacity</th><th>Action</th></tr></thead>
+                <tbody>
+                  {d.teams.map((t) => {
+                    const val = capEdits[t.name] ?? t.capacity;
+                    return (
+                      <tr key={t.name}>
+                        <td><b>{t.name}</b></td>
+                        <td><Pill tone="Info">{t.skill}</Pill></td>
+                        <td>{t.load} assigned</td>
+                        <td>
+                          <input
+                            type="number"
+                            min="1"
+                            max="50"
+                            style={{ width: 84 }}
+                            aria-label={`Capacity for ${t.name}`}
+                            value={val}
+                            onChange={(e) => setCapEdits({ ...capEdits, [t.name]: e.target.value })}
+                          />
+                        </td>
+                        <td>
+                          <button
+                            className="btn-sm"
+                            disabled={busy}
+                            onClick={() =>
+                              run("settings/teams", { name: t.name, capacity: Number(val) }, `Updated ${t.name} capacity.`, () => {
+                                state.reload();
+                                window.dispatchEvent(new Event("ward-refresh"));
+                              })
+                            }
+                          >
+                            Update
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Form
+              className="row"
+              onSubmit={(fd, form) =>
+                run("settings/teams", { action: "create", ...values(fd) }, "Maintenance team created.", () => {
+                  form.reset();
+                  state.reload();
+                  window.dispatchEvent(new Event("ward-refresh"));
+                })
+              }
+            >
+              <input name="name" placeholder="New team name" required />
+              <select name="skill">{d.skills.map((s) => <option key={s}>{s}</option>)}</select>
+              <input name="capacity" type="number" min="1" max="50" defaultValue="2" style={{ width: 90 }} />
+              <button disabled={busy}>+ Add Crew</button>
+            </Form>
+          </div>
+
+          <div className="grid-2">
+            {/* 4. Database, MongoDB Health & Exports */}
+            <div className="panel stack">
+              <h2>4. Database, MongoDB Health &amp; Exports</h2>
+              <div className="stack" style={{ gap: 6 }}>
+                <div className="row between"><span className="muted">Active Database</span><b>{d.storage.db_file} ({d.storage.db_size_kb} KB)</b></div>
+                <div className="row between"><span className="muted">Uploaded Proof Photos</span><b>{d.storage.uploads_count} files ({d.storage.uploads_kb} KB)</b></div>
+                <div className="row between">
+                  <span className="muted">Records</span>
+                  <b>{d.storage.counts.assets} assets · {d.storage.counts.complaints} complaints · {d.storage.counts.orders} orders · {d.storage.counts.audit_log} audits</b>
+                </div>
+              </div>
+              <div className="row">
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    const res = await run("settings/test-mongo", {}, null);
+                    if (res) setMongoRes(res);
+                  }}
+                >
+                  Test MongoDB Connection
+                </button>
+                <a className="btn-sm" href="/api/settings/export/complaints">Export Complaints CSV</a>
+                <a className="btn-sm" href="/api/settings/export/orders">Export Orders CSV</a>
+                <a className="btn-sm" href="/api/settings/export/audit">Export Audit CSV</a>
+              </div>
+              {mongoRes && (
+                <div className={`advice ${mongoRes.ok ? "" : "fb"}`}>
+                  <b>MongoDB ({mongoRes.configured ? (mongoRes.ok ? "Connected" : "Connection Failed") : "Not Configured"})</b>
+                  <p>{mongoRes.message || mongoRes.error || `Replica set: ${mongoRes.set_name || "standalone"} · DB: ${mongoRes.db_name}`}</p>
+                </div>
+              )}
+              {user?.role === "super_admin" && (
+                <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+                  {!confirmReset ? (
+                    <button disabled={busy} onClick={() => setConfirmReset(true)}>Reset &amp; Re-seed Demo Data</button>
+                  ) : (
+                    <div className="row">
+                      <span className="muted" style={{ color: "#fca5a5" }}>Confirm reset of complaints, orders, and assets?</span>
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          run("settings/reset-demo", {}, "Demo dataset reset and re-seeded.", () => {
+                            setConfirmReset(false);
+                            state.reload();
+                            window.dispatchEvent(new Event("ward-refresh"));
+                          })
+                        }
+                      >
+                        Confirm Reset
+                      </button>
+                      <button disabled={busy} onClick={() => setConfirmReset(false)}>Cancel</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 5. Account & Security */}
+            <div className="panel stack">
+              <h2>5. Account &amp; Security</h2>
+              <div className="stack" style={{ gap: 6 }}>
+                <div className="row between"><span className="muted">Signed in</span><b>{user?.name} ({user?.role})</b></div>
+                <div className="row between"><span className="muted">HTTPS Secure Cookies</span><Pill tone={d.security.https ? "Low" : "Pending"}>{d.security.https ? "Enabled" : "Local HTTP Mode"}</Pill></div>
+                <div className="row between"><span className="muted">Upload Limit / Login Throttle</span><b>{d.security.max_upload_mb} MB · {d.security.login_limit}</b></div>
+              </div>
+              <h3>Change My Password</h3>
+              <Form
+                onSubmit={(fd, form) =>
+                  run("account/password", values(fd), "Password updated.", () => form.reset())
+                }
+              >
+                <Field label="Current password"><input name="current_password" type="password" required /></Field>
+                <Field label="New password (8 or more characters)"><input name="new_password" type="password" minLength="8" required /></Field>
+                <button className="primary" disabled={busy}>Update Password</button>
+              </Form>
+            </div>
+          </div>
         </div>
-        <div className="row between">
-          <span>Gemini AI Agent</span>
-          <Pill tone={ai ? "Low" : "Pending"}>{ai ? "Connected (Gemini AI)" : "Disabled"}</Pill>
+      );
+    }}</Loading>
+  );
+}
+
+export function RiskPolicy({ user }) {
+  const state = useData("policy");
+  const [busy, run] = useAction();
+  const [threshold, setThreshold] = useState(null);
+  const [note, setNote] = useState("");
+  const canEdit = user?.role === "super_admin";
+
+  return (
+    <Loading state={state}>{(d) => {
+      const currentVal = threshold ?? d.policy.threshold;
+      return (
+        <div className="stack">
+          <div className="row between">
+            <div>
+              <h1>Risk Policy &amp; Audit</h1>
+              <p className="muted">Configure complaint criticality threshold with version history and audit trail.</p>
+            </div>
+            <Pill tone="Info">Active: v{d.policy.version}</Pill>
+          </div>
+
+          <div className="grid-2">
+            <div className="panel stack">
+              <h2>Complaint criticality</h2>
+              <p className="muted">
+                Active policy v{d.policy.version}. A complaint is critical when its severity is at or above the threshold.
+              </p>
+              <Field label="Critical complaint threshold (1 to 10)">
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  disabled={!canEdit || busy}
+                  value={currentVal}
+                  onChange={(e) => setThreshold(e.target.value)}
+                />
+              </Field>
+              <Field label="Policy change note (optional)">
+                <input
+                  placeholder="Reason for threshold change"
+                  disabled={!canEdit || busy}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              </Field>
+              <div>
+                <div className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Complaint weight in the 100-point score</div>
+                <div className="locked-box">15 points, fixed. Changing the weight needs a separate agreed change.</div>
+              </div>
+              <div>
+                <button
+                  className="primary"
+                  disabled={!canEdit || busy}
+                  onClick={() =>
+                    run(
+                      "policy",
+                      { threshold: Number(currentVal), note },
+                      (res) => `Saved as v${res.policy.version}. Risk scores now use it.`,
+                      () => { setThreshold(null); setNote(""); state.reload(); window.dispatchEvent(new Event("ward-refresh")); },
+                    )
+                  }
+                >
+                  Save new policy version
+                </button>
+              </div>
+              {!canEdit && (
+                <p className="muted" style={{ color: "#fca5a5" }}>
+                  Only a Super Admin can change this policy. The backend refuses the request for any other role, so hiding the button is not the protection.
+                </p>
+              )}
+            </div>
+
+            <div className="panel scroll">
+              <h2>Effect on current assets</h2>
+              <table style={{ marginTop: 10 }}>
+                <thead><tr><th>Asset</th><th>Critical complaints</th><th>Risk</th></tr></thead>
+                <tbody>{d.assets.map((a) => (
+                  <tr key={a.id}>
+                    <td><b>{a.id}</b> · {a.name}</td>
+                    <td><Pill tone={a.critical_complaints > 0 ? "Critical" : "Low"}>{a.critical_complaints}</Pill></td>
+                    <td><Pill tone={a.band}>{a.score}/100 · {a.band}</Pill></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              <p className="muted" style={{ marginTop: 8, fontSize: 12 }}>
+                Each stored assessment records the policy version it used, so earlier scores stay traceable.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <div className="panel scroll">
+              <h2>Policy versions</h2>
+              <table style={{ marginTop: 10 }}>
+                <thead><tr><th>Version</th><th>Threshold</th><th>Changed by</th><th>When</th></tr></thead>
+                <tbody>{d.history.map((h) => (
+                  <tr key={h.version}>
+                    <td><b>v{h.version}</b>{h.version === d.policy.version ? " (active)" : ""}</td>
+                    <td>{h.threshold}</td>
+                    <td>{h.changed_by}</td>
+                    <td className="muted">{h.changed_at}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+
+            <div className="panel" style={{ maxHeight: 320, overflowY: "auto" }}>
+              <h2>Audit log</h2>
+              <ul className="clean" style={{ marginTop: 8 }}>
+                {d.audit.map((e, i) => (
+                  <li key={i}><span className="muted" style={{ fontSize: 11 }}>{e.at}</span><br /><b>{e.who}:</b> {e.what}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </div>
-        <div className="row between">
-          <span>Risk Rule Engine & Daily Scheduler</span>
-          <Pill tone="Low">Active</Pill>
-        </div>
-        <p className="muted" style={{ fontSize: 12 }}>{OSM_TILE_POLICY_NOTE}</p>
-      </div>
-    </div>
+      );
+    }}</Loading>
   );
 }

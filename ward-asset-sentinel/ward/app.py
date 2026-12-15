@@ -13,7 +13,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import agent, db, risk, service
 
 ROOT = Path(__file__).resolve().parent.parent
-STAFF = ("employee", "admin")
+STAFF = ("employee", "admin", "super_admin")
+ADMINS = ("admin", "super_admin")
 
 
 def create_app(data_dir=None, ai_in_background=True):
@@ -191,8 +192,9 @@ def create_app(data_dir=None, ai_in_background=True):
 
     @app.get("/api/me")
     def me():
+        cfg = service.get_settings(con())
         return jsonify(user=current_user(), ai=agent.available(), types=list(risk.TYPES),
-                       maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""))
+                       maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""), settings=cfg)
 
     # ---------- public ----------
     @app.get("/api/places")
@@ -203,9 +205,11 @@ def create_app(data_dir=None, ai_in_background=True):
     @app.post("/api/complaints")
     @need("public", *STAFF)
     def complain():
+        raw_sev = body().get("severity")
+        sev = int(raw_sev) if str(raw_sev or "").isdigit() else 5
         cid = service.add_complaint(con(), text("asset_id"), g.user, text("text"), save_photo(),
-                                    coordinate("lat", 90), coordinate("lng", 180))
-        if agent.available():
+                                    coordinate("lat", 90), coordinate("lng", 180), severity=sev)
+        if agent.available() and service.get_settings(con()).get("ai_auto_triage", "1") == "1":
             run_ai(agent.triage, cid)
         return jsonify(id=cid), 201
 
@@ -221,7 +225,7 @@ def create_app(data_dir=None, ai_in_background=True):
         labels = {None: "Received", "queued": "Received", "assigned": "Team assigned", "review": "Work done, being checked"}
         out = []
         for r in rows:
-            item = {k: r[k] for k in ("id", "asset_id", "asset_name", "place", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency")}
+            item = {k: r[k] for k in ("id", "asset_id", "asset_name", "place", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency", "severity")}
             item.update(status="Resolved" if r["resolved_on"] else labels[r["order_status"]], photo=r["photo"])
             out.append(item)
         return jsonify(out)
@@ -236,12 +240,89 @@ def create_app(data_dir=None, ai_in_background=True):
     @need(*STAFF)
     def asset_detail(asset_id):
         item = service.describe(con(), service.get_asset(con(), asset_id))
+        pol = item["policy"]
         item["history"] = [dict(r) for r in con().execute(
             "SELECT on_date,kind,text,actor FROM events WHERE asset_id=? ORDER BY on_date DESC,id DESC", (asset_id,))]
+        item["failures"] = [r[0] for r in con().execute(
+            "SELECT on_date FROM events WHERE asset_id=? AND kind='failure' ORDER BY on_date DESC,id DESC", (asset_id,))]
+        item["complaints_list"] = [
+            {**dict(r), "critical": r["severity"] >= pol["threshold"]}
+            for r in con().execute(
+                "SELECT id,text,created_on,resolved_on,severity FROM complaints WHERE asset_id=? ORDER BY id DESC", (asset_id,))
+        ]
         return jsonify(item)
 
+    @app.post("/api/assets/<asset_id>/analyse")
+    @need(*STAFF)
+    def analyse_asset(asset_id):
+        item = service.describe(con(), service.get_asset(con(), asset_id))
+        r = item["risk"]
+        rec = item["recommendation"] or {"kind": risk.KINDS[0], "reason": "No action needed beyond the routine inspection cycle."}
+        prio = "P1" if r["score"] >= 75 or r["recurring"] else "P2" if r["score"] >= 50 else "P3" if item["next_inspection"] < service.today().isoformat() else "P4"
+        sla = "within 7 days" if prio == "P1" else "within 14 days" if prio == "P2" else "within 30 days" if prio == "P3" else "next cycle"
+        draft = {"asset_id": asset_id, "kind": rec["kind"], "prio": prio, "sla": sla, "reason": rec["reason"],
+                 "days": 3 if prio == "P1" else 7 if prio in ("P2", "P3") else 14}
+        log_rows = [{"t": "Sending asset, inspection and complaint records (timeout 10s)", "c": ""}]
+        sim_mode = service.get_settings(con()).get("ai_sim_mode", "ok")
+        if sim_mode in ("429", "503"):
+            err_label = "429 quota exceeded" if sim_mode == "429" else "503 service unavailable"
+            for attempt in range(1, 4):
+                log_rows.append({"t": f"Attempt {attempt}: {err_label} (simulated)", "c": "bad"})
+                if attempt < 3:
+                    delay = attempt * 0.3
+                    log_rows.append({"t": f"Waiting {delay:.1f}s with backoff before retry", "c": ""})
+                    time.sleep(delay)
+            log_rows.append({"t": "Retries exhausted after 3 attempts. Using rule-based result.", "c": "bad"})
+            return jsonify(log=log_rows, fallback=True, draft=draft,
+                           out=f"{rec['reason']} Risk score, recurrence check and priority above are unaffected. Try AI analysis again later.")
+        if not agent.available():
+            log_rows.append({"t": "AI key not configured. Using rule-based result.", "c": "bad"})
+            return jsonify(log=log_rows, fallback=True, draft=draft,
+                           out=f"{rec['reason']} Risk score, recurrence check and priority above are unaffected.")
+
+        history = [dict(row) for row in con().execute(
+            "SELECT on_date,kind,text FROM events WHERE asset_id=? ORDER BY on_date DESC,id DESC LIMIT 12", (asset_id,))]
+        complaints_rows = [dict(row) for row in con().execute(
+            "SELECT id,text,created_on,severity FROM complaints WHERE asset_id=? AND resolved_on IS NULL ORDER BY severity DESC,id DESC LIMIT 6", (asset_id,))]
+        prompt = (
+            f"Asset {item['id']} ({item['name']}, {item['type']} at {item['place']}). "
+            f"Score {r['score']}/100 ({r['band']}), recurring={r['recurring']}, failures_6m={r['failures']}. "
+            f"Rule recommendation: {rec['kind']} ({prio}, {sla}) — {rec['reason']}. "
+            f"Open complaints: {complaints_rows}. Recent history: {history}. "
+            "In 3 concise bullet lines summarize: (1) failure/complaint pattern, (2) inspection context, "
+            "(3) why human approval of the draft work order is recommended. Plain text only."
+        )
+        for attempt in range(1, 4):
+            try:
+                reply = agent.call_model([{"role": "user", "content": prompt}])
+                text_out = " ".join(b["text"] for b in reply["content"] if b["type"] == "text").strip()
+                if text_out:
+                    log_rows.append({"t": f"Attempt {attempt}: 200 OK", "c": "ok"})
+                    return jsonify(log=log_rows, fallback=False, draft=draft, out=text_out)
+            except Exception as exc:
+                log_rows.append({"t": f"Attempt {attempt}: {type(exc).__name__}", "c": "bad"})
+                if attempt < 3:
+                    delay = attempt * 0.3
+                    log_rows.append({"t": f"Waiting {delay:.1f}s with backoff before retry", "c": ""})
+                    time.sleep(delay)
+        log_rows.append({"t": "Retries exhausted after 3 attempts. Using rule-based result.", "c": "bad"})
+        return jsonify(log=log_rows, fallback=True, draft=draft,
+                       out=f"{rec['reason']} Risk score, recurrence check and priority above are unaffected. Try AI analysis again later.")
+
+    @app.post("/api/assets/<asset_id>/approve-draft")
+    @need(*STAFF)
+    def approve_draft(asset_id):
+        service.get_asset(con(), asset_id)
+        kind = text("kind")
+        reason = text("reason", limit=600)
+        days = int(body().get("days") or 7)
+        oid = service.upsert_order(con(), asset_id, kind, days, reason, "ai")
+        service.dispatch(con())
+        service.audit(con(), g.user["name"], f"Approved draft WO-{oid} for {asset_id} ({kind})")
+        return jsonify(id=f"WO-{oid}", order_id=oid, approved_by=g.user["role"])
+
     @app.post("/api/assets")
-    @need("admin")
+    @need(*ADMINS)
     def add_asset():
         kind = text("type")
         if kind not in risk.TYPES:
@@ -298,7 +379,7 @@ def create_app(data_dir=None, ai_in_background=True):
         return jsonify(ok=True)
 
     @app.post("/api/orders/<int:order_id>/assign")
-    @need("admin")
+    @need(*ADMINS)
     def assign(order_id):
         service.assign(con(), order_id, text("team"))
         return jsonify(ok=True)
@@ -307,6 +388,8 @@ def create_app(data_dir=None, ai_in_background=True):
     @need(*STAFF)
     def check_photo(order_id):
         order = service.get_order(con(), order_id)
+        if service.get_settings(con()).get("ai_photo_check", "1") != "1":
+            raise service.Refused("AI photo check is turned off in Settings.")
         if not agent.available() or not order["photo"]:
             raise service.Refused("AI photo check needs an API key and a photo.")
         try:
@@ -419,8 +502,36 @@ def create_app(data_dir=None, ai_in_background=True):
             service.log(con(), f"AI chat fallback: {type(exc).__name__}")
             return jsonify(reply="The AI service could not complete that request right now. Please try again in a moment.", actions=[])
 
+    @app.get("/api/policy")
+    @need(*ADMINS)
+    def get_policy():
+        pol = service.active_policy(con())
+        assets_list = service.all_assets(con())
+        return jsonify(
+            policy=pol,
+            history=service.policy_history(con()),
+            audit=service.audit_entries(con()),
+            assets=[{"id": a["id"], "name": a["name"], "critical_complaints": a["critical_complaints"],
+                     "score": a["risk"]["score"], "band": a["risk"]["band"]} for a in assets_list],
+        )
+
+    @app.post("/api/policy")
+    @need("super_admin")
+    def save_policy():
+        threshold = number("threshold", 1, 10)
+        note = text("note", required=False, limit=200)
+        pol = service.update_policy(con(), threshold, g.user, note)
+        assets_list = service.all_assets(con())
+        return jsonify(
+            policy=pol,
+            history=service.policy_history(con()),
+            audit=service.audit_entries(con()),
+            assets=[{"id": a["id"], "name": a["name"], "critical_complaints": a["critical_complaints"],
+                     "score": a["risk"]["score"], "band": a["risk"]["band"]} for a in assets_list],
+        )
+
     @app.post("/api/agent/run")
-    @need("admin")
+    @need(*ADMINS)
     def agent_run():
         created = service.cycle(con())
         con().commit()
@@ -435,24 +546,147 @@ def create_app(data_dir=None, ai_in_background=True):
         return jsonify(summary=summary)
 
     @app.get("/api/log")
-    @need("admin")
+    @need(*ADMINS)
     def agent_log():
         return jsonify([dict(r) for r in con().execute("SELECT at,message FROM agent_log ORDER BY id DESC LIMIT 200")])
 
     @app.get("/api/users")
-    @need("admin")
+    @need(*ADMINS)
     def users():
         return jsonify([dict(r) for r in con().execute("SELECT id,username,name,role,team FROM users ORDER BY role,username")])
 
     @app.post("/api/users")
-    @need("admin")
+    @need(*ADMINS)
     def add_user():
         role, team = text("role"), text("team", required=False) or None
-        if role not in ("public", "employee", "technician", "admin"):
-            raise service.Refused("Choose a role.")
+        allowed_roles = ("public", "employee", "technician", "admin", "super_admin") if g.user["role"] == "super_admin" else ("public", "employee", "technician", "admin")
+        if role not in allowed_roles:
+            raise service.Refused("Choose a valid role.")
         if role == "technician" and not con().execute("SELECT 1 FROM teams WHERE name=?", (team,)).fetchone():
             raise service.Refused("Choose a team for the technician.")
         return jsonify(id=create_user(role, team if role == "technician" else None)), 201
+
+    # ---------- settings & account ----------
+    @app.post("/api/account/password")
+    @need()
+    def change_password():
+        cur_pw = str(body().get("current_password") or "")
+        new_pw = str(body().get("new_password") or "")
+        if len(new_pw) < 8:
+            raise service.Refused("Use a new password of at least 8 characters.")
+        row = con().execute("SELECT password_hash FROM users WHERE id=?", (g.user["id"],)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], cur_pw):
+            raise service.Refused("Current password is incorrect.")
+        con().execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_pw), g.user["id"]))
+        service.audit(con(), g.user["name"], f"Changed password for account {g.user['username']}")
+        return jsonify(ok=True)
+
+    @app.get("/api/settings")
+    @need(*ADMINS)
+    def get_settings_view():
+        db_path = Path(app.config["DB"])
+        uploads_dir = Path(app.config["UPLOADS"])
+        files = [f for f in uploads_dir.iterdir() if f.is_file()] if uploads_dir.is_dir() else []
+        counts = {
+            t: con().execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            for t in ("assets", "complaints", "orders", "users", "audit_log")
+        }
+        return jsonify(
+            settings=service.get_settings(con()),
+            teams=service.team_load(con()),
+            skills=service.VALID_SKILLS,
+            storage={
+                "db_file": db_path.name,
+                "db_size_kb": round(db_path.stat().st_size / 1024, 1) if db_path.is_file() else 0,
+                "uploads_count": len(files),
+                "uploads_kb": round(sum(f.stat().st_size for f in files) / 1024, 1),
+                "counts": counts,
+            },
+            security={
+                "https": app.config["SESSION_COOKIE_SECURE"],
+                "max_upload_mb": 6,
+                "login_limit": "5 attempts / 300s",
+                "mongo_configured": bool(os.environ.get("MONGO_URI")),
+                "ai_configured": agent.available(),
+            },
+        )
+
+    @app.post("/api/settings")
+    @need(*ADMINS)
+    def save_settings_view():
+        updated = service.save_settings(con(), body(), g.user)
+        if "ai_model" in updated:
+            os.environ["AI_MODEL"] = updated["ai_model"]
+        return jsonify(settings=updated)
+
+    @app.post("/api/settings/teams")
+    @need(*ADMINS)
+    def manage_teams():
+        data = body()
+        if data.get("action") == "create":
+            service.create_team(con(), data.get("name"), data.get("skill"), data.get("capacity") or 2, g.user)
+        else:
+            service.update_team_capacity(con(), text("name"), number("capacity", 1, 50), g.user)
+        return jsonify(teams=service.team_load(con()))
+
+    @app.post("/api/settings/test-mongo")
+    @need(*ADMINS)
+    def test_mongo_connection():
+        from . import mongo
+        if not os.environ.get("MONGO_URI"):
+            return jsonify(configured=False, ok=False, message="MONGO_URI is not configured in .env (running on SQLite).")
+        try:
+            cfg = mongo.MongoConfig.from_env()
+            with mongo.MongoManager(cfg) as mgr:
+                res = mgr.health_check()
+            return jsonify(configured=True, **res)
+        except Exception as exc:
+            return jsonify(configured=True, ok=False, error=str(exc))
+
+    @app.get("/api/settings/export/<kind>")
+    @need(*ADMINS)
+    def export_csv(kind):
+        import csv
+        import io
+        from flask import Response
+        queries = {
+            "complaints": ("ward-complaints.csv", "SELECT id,asset_id,text,severity,created_on,resolved_on,lat,lng FROM complaints ORDER BY id DESC"),
+            "orders": ("ward-work-orders.csv", "SELECT id,asset_id,kind,status,team,due_on,escalated,created_on,closed_on,reason FROM orders ORDER BY id DESC"),
+            "audit": ("ward-audit-log.csv", "SELECT id,at,who,what FROM audit_log ORDER BY id DESC"),
+        }
+        if kind not in queries:
+            abort(404)
+        filename, sql = queries[kind]
+        rows = con().execute(sql).fetchall()
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        if rows:
+            writer.writerow(rows[0].keys())
+            for r in rows:
+                writer.writerow(list(r))
+        else:
+            writer.writerow(["empty"])
+        return Response(
+            buf.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
+
+    @app.post("/api/settings/reset-demo")
+    @need("super_admin")
+    def reset_demo():
+        from datetime import datetime
+        import seed as seeder
+        con().executescript(
+            "DELETE FROM orders; DELETE FROM complaints; DELETE FROM events; "
+            "DELETE FROM agent_log; DELETE FROM assets; "
+            "DELETE FROM risk_policies; DELETE FROM audit_log;"
+        )
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        con().execute("INSERT INTO risk_policies(version,threshold,changed_by,changed_at,note) VALUES(1,7,'Super Admin',?,'Initial policy')", (now,))
+        seeder.seed(con())
+        service.audit(con(), g.user["name"], "Reset and re-seeded demo ward dataset")
+        return jsonify(ok=True)
 
     # ---------- website ----------
     @app.get("/")

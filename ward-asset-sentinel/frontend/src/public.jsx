@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useData } from "./api";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction, values } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
 
 function statusTone(status) {
@@ -572,15 +572,22 @@ export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
 }
 
 export function Profile({ user }) {
+  const [busy, run] = useAction();
   return (
-    <div className="panel narrow">
+    <div className="panel narrow stack">
       <h2>Account Profile</h2>
-      <div className="stack" style={{ marginTop: 14 }}>
+      <div className="stack">
         <div className="row between"><span className="muted">Name</span><b>{user.name}</b></div>
         <div className="row between"><span className="muted">Username</span><b>{user.username}</b></div>
         <div className="row between"><span className="muted">Role</span><Pill tone="Info">{user.role}</Pill></div>
         {user.team && <div className="row between"><span className="muted">Assigned Team</span><b>{user.team}</b></div>}
       </div>
+      <h3>Change Password</h3>
+      <Form onSubmit={(fd, form) => run("account/password", values(fd), "Password updated.", () => form.reset())}>
+        <Field label="Current password"><input name="current_password" type="password" required /></Field>
+        <Field label="New password (8 or more characters)"><input name="new_password" type="password" minLength="8" required /></Field>
+        <button className="primary" disabled={busy}>Update Password</button>
+      </Form>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS teams(name TEXT PRIMARY KEY, skill TEXT NOT NULL, capacity INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK(role IN ('public','employee','technician','admin')), team TEXT REFERENCES teams(name));
+  role TEXT NOT NULL CHECK(role IN ('public','employee','technician','admin','super_admin')), team TEXT REFERENCES teams(name));
 CREATE TABLE IF NOT EXISTS assets(
   id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, place TEXT NOT NULL,
   map_x INTEGER NOT NULL, map_y INTEGER NOT NULL, installed_on TEXT NOT NULL, replaced_on TEXT,
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS events(
 CREATE TABLE IF NOT EXISTS complaints(
   id INTEGER PRIMARY KEY, asset_id TEXT NOT NULL REFERENCES assets(id), user_id INTEGER REFERENCES users(id),
   text TEXT NOT NULL, photo TEXT, lat REAL, lng REAL, created_on TEXT NOT NULL, resolved_on TEXT,
-  ai_category TEXT, ai_urgency TEXT);
+  ai_category TEXT, ai_urgency TEXT, severity INTEGER NOT NULL DEFAULT 5 CHECK(severity BETWEEN 1 AND 10));
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY, asset_id TEXT NOT NULL REFERENCES assets(id), kind TEXT NOT NULL, reason TEXT NOT NULL,
   source TEXT NOT NULL, due_on TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','assigned','review','closed')),
@@ -21,3 +21,8 @@ CREATE TABLE IF NOT EXISTS orders(
   created_on TEXT NOT NULL, closed_on TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_order_per_asset ON orders(asset_id) WHERE status <> 'closed';
 CREATE TABLE IF NOT EXISTS agent_log(id INTEGER PRIMARY KEY, at TEXT NOT NULL, message TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS risk_policies(
+  version INTEGER PRIMARY KEY, threshold INTEGER NOT NULL CHECK(threshold BETWEEN 1 AND 10),
+  changed_by TEXT NOT NULL, changed_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY, at TEXT NOT NULL, who TEXT NOT NULL, what TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);

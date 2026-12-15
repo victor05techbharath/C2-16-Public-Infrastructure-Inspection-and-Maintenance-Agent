@@ -500,6 +500,7 @@ const ROLE_CHAT_META = {
     ],
   },
 };
+ROLE_CHAT_META.super_admin = ROLE_CHAT_META.admin;
 
 const DEPARTMENTS = [
   { label: "Electrical (Streetlight / CCTV)", types: ["Streetlight", "CCTV camera"] },

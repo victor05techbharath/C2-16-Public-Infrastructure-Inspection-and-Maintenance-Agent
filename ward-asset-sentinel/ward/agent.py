@@ -59,8 +59,8 @@ def _to_gemini_contents(messages):
     return contents
 
 
-def _call_gemini(messages, tools=None):
-    model = os.environ.get("AI_MODEL", "gemini-3.5-flash-lite")
+def _call_gemini(messages, tools=None, model_override=None):
+    model = model_override or os.environ.get("AI_MODEL", "gemini-3.5-flash-lite")
     if model.startswith("claude-"):
         model = "gemini-3.5-flash-lite"
     body = {
@@ -172,6 +172,7 @@ ROLE_TOOLS = {
     "technician": TECH_CHAT_TOOLS,
     "employee": OFFICER_CHAT_TOOLS,
     "admin": ADMIN_CHAT_TOOLS,
+    "super_admin": ADMIN_CHAT_TOOLS,
 }
 
 

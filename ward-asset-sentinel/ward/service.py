@@ -16,6 +16,126 @@ def log(con, message):
     con.execute("INSERT INTO agent_log(at, message) VALUES(?,?)", (datetime.now().isoformat(timespec="seconds"), message))
 
 
+def audit(con, who, what):
+    con.execute("INSERT INTO audit_log(at, who, what) VALUES(?,?,?)",
+                (datetime.now().strftime("%Y-%m-%d %H:%M"), who, what))
+
+
+def audit_entries(con, limit=100):
+    return [dict(r) for r in con.execute("SELECT at, who, what FROM audit_log ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def active_policy(con):
+    row = con.execute("SELECT version, threshold, changed_by, changed_at, note FROM risk_policies ORDER BY version DESC LIMIT 1").fetchone()
+    if row:
+        return dict(row)
+    return {"version": 1, "threshold": 7, "changed_by": "Super Admin", "changed_at": today().isoformat(), "note": "Initial policy"}
+
+
+def policy_history(con):
+    return [dict(r) for r in con.execute("SELECT version, threshold, changed_by, changed_at, note FROM risk_policies ORDER BY version DESC")]
+
+
+def update_policy(con, threshold, user, note=""):
+    if not 1 <= int(threshold) <= 10:
+        raise Refused("Enter a whole number from 1 to 10.")
+    cur = active_policy(con)
+    if int(threshold) == cur["threshold"]:
+        raise Refused("The threshold is unchanged, so no new version was created.")
+    new_ver = cur["version"] + 1
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    who = user["name"]
+    con.execute("INSERT INTO risk_policies(version, threshold, changed_by, changed_at, note) VALUES(?,?,?,?,?)",
+                (new_ver, int(threshold), who, now, str(note or "")[:200]))
+    audit(con, who, f"Changed critical threshold {cur['threshold']} to {int(threshold)}, created policy v{new_ver}")
+    return active_policy(con)
+
+
+SETTING_KEYS = {
+    "ai_sim_mode", "ai_model", "ai_auto_triage", "ai_photo_check",
+    "ward_label", "map_lat", "map_lng", "map_zoom", "map_theme",
+}
+VALID_SKILLS = sorted({v[2] for v in risk.TYPES.values()})
+
+
+def get_settings(con):
+    return {r[0]: r[1] for r in con.execute("SELECT key, value FROM app_settings")}
+
+
+def save_settings(con, updates, user):
+    clean = {}
+    for k, v in updates.items():
+        if k not in SETTING_KEYS:
+            continue
+        val = str(v).strip()
+        if k == "ai_sim_mode" and val not in ("ok", "429", "503"):
+            raise Refused("Invalid AI simulation mode.")
+        if k == "ai_model" and val not in ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3-flash-preview"):
+            raise Refused("Choose a supported Gemini model.")
+        if k in ("ai_auto_triage", "ai_photo_check"):
+            val = "1" if str(v).lower() in ("1", "true", "yes", "on") else "0"
+        if k == "map_theme" and val not in ("dark", "standard"):
+            raise Refused("Choose dark or standard map theme.")
+        if k == "map_lat":
+            try:
+                f = float(val)
+                if not -90 <= f <= 90:
+                    raise ValueError
+            except ValueError:
+                raise Refused("Latitude must be between -90 and 90.")
+        if k == "map_lng":
+            try:
+                f = float(val)
+                if not -180 <= f <= 180:
+                    raise ValueError
+            except ValueError:
+                raise Refused("Longitude must be between -180 and 180.")
+        if k == "map_zoom":
+            try:
+                z = int(val)
+                if not 3 <= z <= 19:
+                    raise ValueError
+            except ValueError:
+                raise Refused("Zoom must be between 3 and 19.")
+        if k == "ward_label":
+            if not val:
+                raise Refused("Ward label cannot be empty.")
+            val = val[:80]
+        con.execute("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, val))
+        clean[k] = val
+    if clean:
+        audit(con, user["name"], f"Updated system settings: {', '.join(sorted(clean))}")
+    return get_settings(con)
+
+
+def update_team_capacity(con, name, capacity, user):
+    cap = int(capacity)
+    if not 1 <= cap <= 50:
+        raise Refused("Team capacity must be between 1 and 50.")
+    row = con.execute("SELECT capacity FROM teams WHERE name=?", (name,)).fetchone()
+    if not row:
+        raise Refused("That team does not exist.")
+    con.execute("UPDATE teams SET capacity=? WHERE name=?", (cap, name))
+    audit(con, user["name"], f"Updated {name} capacity from {row[0]} to {cap}")
+    dispatch(con)
+
+
+def create_team(con, name, skill, capacity, user):
+    tname = str(name or "").strip()[:50]
+    if not tname:
+        raise Refused("Enter a team name.")
+    if skill not in VALID_SKILLS:
+        raise Refused("Choose a valid team skill.")
+    cap = int(capacity)
+    if not 1 <= cap <= 50:
+        raise Refused("Team capacity must be between 1 and 50.")
+    if con.execute("SELECT 1 FROM teams WHERE name=?", (tname,)).fetchone():
+        raise Refused("A team with that name already exists.")
+    con.execute("INSERT INTO teams(name,skill,capacity) VALUES(?,?,?)", (tname, skill, cap))
+    audit(con, user["name"], f"Created maintenance team {tname} ({skill}, capacity {cap})")
+    dispatch(con)
+
+
 def event(con, asset_id, kind, text, actor="System", on=None):
     con.execute("INSERT INTO events(asset_id,on_date,kind,text,actor) VALUES(?,?,?,?,?)",
                 (asset_id, (on or today()).isoformat(), kind, text, actor))
@@ -63,7 +183,14 @@ def describe(con, asset):
     r = assess(con, asset)
     p = risk.plan(asset, r, _complaint_dates(con, asset["id"]), today())
     lat, lng = to_geo(asset["map_x"], asset["map_y"])
+    pol = active_policy(con)
+    crit_c = con.execute(
+        "SELECT COUNT(*) FROM complaints WHERE asset_id=? AND resolved_on IS NULL AND severity>=?",
+        (asset["id"], pol["threshold"]),
+    ).fetchone()[0]
     return {**asset, "lat": lat, "lng": lng, "risk": r, "next_inspection": risk.due_date(asset).isoformat(),
+            "policy": {"version": pol["version"], "threshold": pol["threshold"]},
+            "critical_complaints": crit_c,
             "recommendation": {"kind": p[0], "reason": p[2]} if p else None, "order": open_order(con, asset["id"])}
 
 
@@ -143,10 +270,11 @@ def cycle(con):
     return con.execute("SELECT COUNT(*) FROM orders").fetchone()[0] - before
 
 
-def add_complaint(con, asset_id, user, text, photo=None, lat=None, lng=None):
+def add_complaint(con, asset_id, user, text, photo=None, lat=None, lng=None, severity=5):
     get_asset(con, asset_id)
-    cur = con.execute("INSERT INTO complaints(asset_id,user_id,text,photo,lat,lng,created_on) VALUES(?,?,?,?,?,?,?)",
-                      (asset_id, user["id"], text, photo, lat, lng, today().isoformat()))
+    sev = max(1, min(10, int(severity)))
+    cur = con.execute("INSERT INTO complaints(asset_id,user_id,text,photo,lat,lng,created_on,severity) VALUES(?,?,?,?,?,?,?,?)",
+                      (asset_id, user["id"], text, photo, lat, lng, today().isoformat(), sev))
     event(con, asset_id, "complaint", f"Complaint C-{cur.lastrowid}: {text}", user["name"])
     evaluate(con, asset_id)
     dispatch(con)
