@@ -325,7 +325,7 @@ function App() {
     users: <Users currentUser={user} />,
     policy: user.role === "super_admin" ? <RiskPolicy user={user} /> : null,
     agent: <AgentLog ai={me.ai} go={setTab} />,
-    settings: <Settings ai={me.ai} />,
+    settings: <Settings ai={me.ai} user={user} onSettingsSaved={(settings) => setMe((m) => ({ ...m, settings }))} />,
   };
 
   const doLogout = async () => {
@@ -364,7 +364,7 @@ function App() {
           <div className="workspace">
             <header className="topbar">
               <div className="muted" style={{ textTransform: "capitalize" }}>
-                WardSense · {user.role === "public" ? "Citizen Portal" : `${user.role.replace("_", " ")} Workspace`}
+                {me.settings?.ward_label || "WardSense"} · {user.role === "public" ? "Citizen Portal" : `${user.role.replace("_", " ")} Workspace`}
               </div>
               <div className="row">
                 {!chatOpen && (

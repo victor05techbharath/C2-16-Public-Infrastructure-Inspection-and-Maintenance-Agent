@@ -908,6 +908,62 @@ def test_asset_id_collision_guard_and_multi_document_consistency(mongo_env):
         db["audit_logs"].fail_with = None
 
 
+def test_top5_settings_and_password_mongodb_parity(mongo_env, monkeypatch):
+    app, db, _ = mongo_env
+    UserRepo(db, CounterRepo(db)).create_user(
+        username="superadmin",
+        name="Super Admin",
+        password="superadmin-pass",
+        role="super_admin",
+        actor_role="system_cli",
+        created_by="SYSTEM_CLI",
+    )
+    citizen, _ = _login(app, "citizen", "citizen123")
+    admin, _ = _login(app, "admin", "admin123")
+    superadmin, _ = _login(app, "superadmin", "superadmin-pass")
+
+    assert citizen.get("/api/settings").status_code == 403
+    s0 = admin.get("/api/settings")
+    assert s0.status_code == 200
+    assert s0.get_json()["storage"]["backend"] == "mongodb"
+
+    # 1 & 3. Save AI sim mode + Ward/Map settings into risk_policies (SYSTEM-SETTINGS) & audit_logs
+    save_res = admin.post("/api/settings", json={
+        "ai_model": "gemini-3-flash-preview",
+        "ai_sim_mode": "503",
+        "ward_label": "Mongo Ward 16",
+        "map_zoom": "15",
+        "map_theme": "dark",
+    }, headers=H)
+    assert save_res.status_code == 200
+    assert save_res.get_json()["settings"]["ward_label"] == "Mongo Ward 16"
+    assert admin.get("/api/me").get_json()["settings"]["ward_label"] == "Mongo Ward 16"
+
+    # Simulated 503 fallback in MongoDB agent planning cycle
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    run_res = admin.post("/api/agent/run", json={}, headers=H)
+    assert run_res.status_code == 200
+    assert run_res.get_json()["fallback_used"] is True
+
+    # 2. Teams capacity update & creation updates POLICY-DEFAULT and syncs CAP:: counter
+    t_upd = admin.post("/api/settings/teams", json={"action": "update", "name": "Electrical crew", "capacity": 8}, headers=H)
+    assert t_upd.status_code == 200
+    assert any(t["name"] == "Electrical crew" and t["capacity"] == 8 for t in t_upd.get_json()["teams"])
+    t_add = admin.post("/api/settings/teams", json={"action": "create", "name": "East Electrical", "skill": "electrical", "capacity": 4}, headers=H)
+    assert t_add.status_code == 200
+    assert any(t["name"] == "East Electrical" and t["capacity"] == 4 for t in t_add.get_json()["teams"])
+    assert db["counters"].find_one({"_id": "CAP::East Electrical"}) is not None
+
+    # 4. Health check, CSV exports, and reset-demo guard on MongoDB
+    assert admin.post("/api/settings/test-mongo", json={}, headers=H).status_code == 200
+    assert admin.get("/api/settings/export/complaints").status_code == 200
+    assert superadmin.post("/api/settings/reset-demo", json={}, headers=H).status_code == 400
+
+    # 5. Password change persisted in MongoDB users collection
+    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "mongo-new-pass"}, headers=H).status_code == 200
+    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "mongo-new-pass"}, headers=H).status_code == 200
+
+
 # ---------------------------------------------------------------------------
 # Gated Live Integration Test (Requires BOTH MONGO_TEST_URI & MONGO_TEST_DB_NAME)
 # ---------------------------------------------------------------------------

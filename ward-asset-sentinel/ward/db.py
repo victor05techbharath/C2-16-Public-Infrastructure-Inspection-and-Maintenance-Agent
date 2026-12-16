@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import os
 import sqlite3
 from pathlib import Path
 
@@ -44,5 +45,18 @@ def init(path):
         "VALUES('POLICY-DEFAULT', 1, 60, 'SYSTEM', 'system', ?, 'Default complaint criticality policy.')",
         (now_iso,),
     )
+    defaults = {
+        "ai_sim_mode": "ok",
+        "ai_model": os.environ.get("AI_MODEL", "gemini-3.5-flash-lite"),
+        "ai_auto_triage": "1",
+        "ai_photo_check": "1",
+        "ward_label": "WardSense · Smart Ward",
+        "map_lat": "12.9716",
+        "map_lng": "77.5946",
+        "map_zoom": "14",
+        "map_theme": "dark",
+    }
+    for k, v in defaults.items():
+        con.execute("INSERT OR IGNORE INTO app_settings(key,value) VALUES(?,?)", (k, v))
     con.commit()
     con.close()

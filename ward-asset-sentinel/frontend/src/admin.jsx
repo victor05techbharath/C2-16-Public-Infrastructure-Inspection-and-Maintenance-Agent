@@ -1,4 +1,4 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useState } from "react";
 import { api, useData } from "./api";
 import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, useAction, values } from "./common";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
@@ -318,28 +318,442 @@ export function AgentLog({ ai, go }) {
   );
 }
 
-export function Settings({ ai }) {
+export function Settings({ ai, user, onSettingsSaved }) {
+  const toast = useContext(Toast);
+  const state = useData("settings");
+  const [act, actErr] = useAction();
+
+  const [aiForm, setAiForm] = useState({
+    ai_model: "gemini-3.5-flash-lite",
+    ai_sim_mode: "ok",
+    ai_auto_triage: true,
+    ai_photo_check: true,
+  });
+  const [mapForm, setMapForm] = useState({
+    ward_label: "WardSense",
+    map_lat: "12.9716",
+    map_lng: "77.5946",
+    map_zoom: "14",
+    map_theme: "dark",
+  });
+  const [teamCaps, setTeamCaps] = useState({});
+  const [newTeam, setNewTeam] = useState({ name: "", skill: "Electrical", capacity: "3" });
+  const [mongoRes, setMongoRes] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [pwForm, setPwForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
+
+  useEffect(() => {
+    const s = state.data?.settings;
+    if (s) {
+      setAiForm({
+        ai_model: s.ai_model || "gemini-3.5-flash-lite",
+        ai_sim_mode: s.ai_sim_mode || "ok",
+        ai_auto_triage: s.ai_auto_triage !== "0",
+        ai_photo_check: s.ai_photo_check !== "0",
+      });
+      setMapForm({
+        ward_label: s.ward_label || "WardSense",
+        map_lat: String(s.map_lat ?? "12.9716"),
+        map_lng: String(s.map_lng ?? "77.5946"),
+        map_zoom: String(s.map_zoom ?? "14"),
+        map_theme: s.map_theme || "dark",
+      });
+    }
+    const teams = state.data?.teams;
+    if (Array.isArray(teams)) {
+      const caps = {};
+      for (const t of teams) caps[t.name] = String(t.capacity ?? 3);
+      setTeamCaps(caps);
+    }
+    const skills = state.data?.valid_skills;
+    if (Array.isArray(skills) && skills.length && !skills.includes(newTeam.skill)) {
+      setNewTeam((p) => ({ ...p, skill: skills[0] }));
+    }
+  }, [state.data]);
+
+  async function saveAi(e) {
+    e.preventDefault();
+    const res = await act(() =>
+      api("POST", "/api/settings", {
+        ai_model: aiForm.ai_model,
+        ai_sim_mode: aiForm.ai_sim_mode,
+        ai_auto_triage: aiForm.ai_auto_triage ? "1" : "0",
+        ai_photo_check: aiForm.ai_photo_check ? "1" : "0",
+      })
+    );
+    if (res?.settings) {
+      onSettingsSaved?.(res.settings);
+      toast("AI & Demo settings saved.");
+      state.reload();
+    }
+  }
+
+  async function saveMap(e) {
+    e.preventDefault();
+    const res = await act(() => api("POST", "/api/settings", mapForm));
+    if (res?.settings) {
+      onSettingsSaved?.(res.settings);
+      toast("Ward & Map settings saved.");
+      state.reload();
+    }
+  }
+
+  async function saveTeamCapacity(name) {
+    const res = await act(() =>
+      api("POST", "/api/settings/teams", {
+        action: "update",
+        name,
+        capacity: Number(teamCaps[name]),
+      })
+    );
+    if (res?.teams) {
+      toast(`Updated capacity for ${name}.`);
+      state.reload();
+    }
+  }
+
+  async function addCrew(e) {
+    e.preventDefault();
+    const res = await act(() =>
+      api("POST", "/api/settings/teams", {
+        action: "create",
+        name: newTeam.name,
+        skill: newTeam.skill,
+        capacity: Number(newTeam.capacity),
+      })
+    );
+    if (res?.teams) {
+      setNewTeam({ name: "", skill: state.data?.valid_skills?.[0] || "Electrical", capacity: "3" });
+      toast("Maintenance crew added.");
+      state.reload();
+    }
+  }
+
+  async function runMongoTest() {
+    setMongoRes(null);
+    const res = await act(() => api("POST", "/api/settings/test-mongo", {}));
+    if (res) {
+      setMongoRes(res);
+      toast(res.ok ? "MongoDB connection healthy." : "MongoDB check reported not connected.");
+    }
+  }
+
+  async function doResetDemo() {
+    const res = await act(() => api("POST", "/api/settings/reset-demo", {}));
+    setConfirmReset(false);
+    if (res?.ok) {
+      toast(res.message || "Demo ward data restored.");
+      state.reload();
+    }
+  }
+
+  async function updatePassword(e) {
+    e.preventDefault();
+    if (pwForm.new_password !== pwForm.confirm_password) {
+      toast("New passwords do not match.");
+      return;
+    }
+    const res = await act(() =>
+      api("POST", "/api/account/password", {
+        current_password: pwForm.current_password,
+        new_password: pwForm.new_password,
+      })
+    );
+    if (res?.ok) {
+      setPwForm({ current_password: "", new_password: "", confirm_password: "" });
+      toast("Password updated.");
+      state.reload();
+    }
+  }
+
+  if (state.loading && !state.data) return <Loading />;
+  const data = state.data || {};
+  const storage = data.storage || {};
+  const counts = storage.counts || {};
+  const security = data.security || {};
+  const teams = data.teams || [];
+  const audit = data.audit || [];
+
   return (
-    <div className="panel narrow">
-      <h2>System & API Integrations</h2>
-      <div className="stack" style={{ marginTop: 14 }}>
-        <div className="row between">
-          <span>Interactive GIS Map</span>
-          <Pill tone="Low">Leaflet + OpenStreetMap</Pill>
+    <div className="stack" style={{ gap: 18 }}>
+      {actErr && <div className="panel" style={{ borderColor: "var(--danger)", color: "var(--danger)" }}>{actErr}</div>}
+
+      <div className="grid-2">
+        <div className="panel">
+          <h2>1. AI Agent & Demo Controls</h2>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <div className="row between">
+              <span>Interactive GIS Map</span>
+              <Pill tone="Low">Leaflet + OpenStreetMap</Pill>
+            </div>
+            <div className="row between">
+              <span>Gemini AI Agent</span>
+              <Pill tone={ai ? "Low" : "Pending"}>{ai ? "Connected (Gemini AI)" : "Disabled"}</Pill>
+            </div>
+            <div className="row between">
+              <span>Active Storage Backend</span>
+              <Pill tone="Info">{storage.backend || "sqlite"}</Pill>
+            </div>
+          </div>
+          <form className="stack" style={{ marginTop: 14 }} onSubmit={saveAi}>
+            <Field label="Gemini Model">
+              <select value={aiForm.ai_model} onChange={(e) => setAiForm({ ...aiForm, ai_model: e.target.value })}>
+                {(data.available_models || ["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3-flash-preview"]).map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="AI Simulation Mode (Demo / Resilience Testing)">
+              <select value={aiForm.ai_sim_mode} onChange={(e) => setAiForm({ ...aiForm, ai_sim_mode: e.target.value })}>
+                <option value="ok">Live AI (Normal Operation)</option>
+                <option value="429">Simulate 429 Quota Exceeded Fallback</option>
+                <option value="503">Simulate 503 Unavailable Fallback</option>
+              </select>
+            </Field>
+            <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={aiForm.ai_auto_triage}
+                onChange={(e) => setAiForm({ ...aiForm, ai_auto_triage: e.target.checked })}
+              />
+              <span>Auto-triage new complaints with AI (SQLite)</span>
+            </label>
+            <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+              <input
+                type="checkbox"
+                checked={aiForm.ai_photo_check}
+                onChange={(e) => setAiForm({ ...aiForm, ai_photo_check: e.target.checked })}
+              />
+              <span>Enable AI proof-of-work photo verification (SQLite)</span>
+            </label>
+            <div className="row">
+              <button className="btn primary" type="submit">Save AI Controls</button>
+            </div>
+          </form>
         </div>
-        <div className="row between">
-          <span>Gemini AI Agent</span>
-          <Pill tone={ai ? "Low" : "Pending"}>{ai ? "Connected (Gemini AI)" : "Disabled"}</Pill>
+
+        <div className="panel">
+          <h2>3. Map & Ward Configuration</h2>
+          <form className="stack" style={{ marginTop: 12 }} onSubmit={saveMap}>
+            <Field label="Ward Display Label (Topbar)">
+              <input
+                value={mapForm.ward_label}
+                maxLength={60}
+                onChange={(e) => setMapForm({ ...mapForm, ward_label: e.target.value })}
+              />
+            </Field>
+            <div className="grid-2">
+              <Field label="Center Latitude">
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={mapForm.map_lat}
+                  onChange={(e) => setMapForm({ ...mapForm, map_lat: e.target.value })}
+                />
+              </Field>
+              <Field label="Center Longitude">
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={mapForm.map_lng}
+                  onChange={(e) => setMapForm({ ...mapForm, map_lng: e.target.value })}
+                />
+              </Field>
+            </div>
+            <div className="grid-2">
+              <Field label="Default Zoom (3–19)">
+                <input
+                  type="number"
+                  min="3"
+                  max="19"
+                  value={mapForm.map_zoom}
+                  onChange={(e) => setMapForm({ ...mapForm, map_zoom: e.target.value })}
+                />
+              </Field>
+              <Field label="Map Tile Theme">
+                <select value={mapForm.map_theme} onChange={(e) => setMapForm({ ...mapForm, map_theme: e.target.value })}>
+                  <option value="dark">Dark Tactical</option>
+                  <option value="standard">Standard Street</option>
+                </select>
+              </Field>
+            </div>
+            <div className="row">
+              <button className="btn primary" type="submit">Save Map & Ward</button>
+            </div>
+            <p className="muted" style={{ fontSize: 12 }}>{OSM_TILE_POLICY_NOTE}</p>
+          </form>
         </div>
-        <div className="row between">
-          <span>Risk Rule Engine</span>
-          <Pill tone="Low">Active</Pill>
-        </div>
-        <p className="muted" style={{ fontSize: 12 }}>
-          Runtime backend configuration, credentials, and team capacity rules are managed server-side.
-        </p>
-        <p className="muted" style={{ fontSize: 12 }}>{OSM_TILE_POLICY_NOTE}</p>
       </div>
+
+      <div className="panel">
+        <h2>2. Maintenance Team Capacity & Dispatch Rules</h2>
+        <div style={{ overflowX: "auto", marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>Crew Name</th>
+                <th>Skill</th>
+                <th>Active Load</th>
+                <th>Max Capacity (1–50)</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {teams.map((t) => (
+                <tr key={t.name}>
+                  <td><b>{t.name}</b></td>
+                  <td><Pill tone="Info">{t.skill}</Pill></td>
+                  <td>{t.load} open / {t.capacity}</td>
+                  <td>
+                    <input
+                      type="number"
+                      min="1"
+                      max="50"
+                      style={{ width: 88 }}
+                      value={teamCaps[t.name] ?? String(t.capacity)}
+                      onChange={(e) => setTeamCaps({ ...teamCaps, [t.name]: e.target.value })}
+                    />
+                  </td>
+                  <td>
+                    <button className="btn-sm primary" type="button" onClick={() => saveTeamCapacity(t.name)}>
+                      Update
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <form className="row" style={{ marginTop: 14, flexWrap: "wrap", gap: 10, alignItems: "flex-end" }} onSubmit={addCrew}>
+          <Field label="New Crew Name">
+            <input
+              placeholder="e.g. Ward East Lighting Crew"
+              value={newTeam.name}
+              onChange={(e) => setNewTeam({ ...newTeam, name: e.target.value })}
+            />
+          </Field>
+          <Field label="Skill Specialty">
+            <select value={newTeam.skill} onChange={(e) => setNewTeam({ ...newTeam, skill: e.target.value })}>
+              {(data.valid_skills || ["Civil", "Electrical", "Fire safety", "Mechanical", "Sanitation"]).map((sk) => (
+                <option key={sk} value={sk}>{sk}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Capacity">
+            <input
+              type="number"
+              min="1"
+              max="50"
+              style={{ width: 90 }}
+              value={newTeam.capacity}
+              onChange={(e) => setNewTeam({ ...newTeam, capacity: e.target.value })}
+            />
+          </Field>
+          <button className="btn primary" type="submit">Add Crew</button>
+        </form>
+      </div>
+
+      <div className="grid-2">
+        <div className="panel">
+          <h2>4. Database, MongoDB Health & Exports</h2>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <div className="row between"><span className="muted">Database Target</span><b>{storage.db_file || "ward.db"}</b></div>
+            <div className="row between"><span className="muted">Database Size</span><b>{storage.db_size_kb ?? 0} KB</b></div>
+            <div className="row between"><span className="muted">Uploaded Photos</span><b>{storage.uploads_count ?? 0} files ({storage.uploads_kb ?? 0} KB)</b></div>
+            <div className="row between">
+              <span className="muted">Records</span>
+              <b>{counts.assets ?? 0} assets · {counts.complaints ?? 0} complaints · {counts.orders ?? 0} orders · {counts.users ?? 0} users</b>
+            </div>
+            <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+              <button className="btn-sm primary" type="button" onClick={runMongoTest}>Test MongoDB Connection</button>
+              <a className="btn-sm" href="/api/settings/export/complaints">Export Complaints CSV</a>
+              <a className="btn-sm" href="/api/settings/export/orders">Export Orders CSV</a>
+              <a className="btn-sm" href="/api/settings/export/audit">Export Audit CSV</a>
+            </div>
+            {mongoRes && (
+              <div className="muted" style={{ fontSize: 12, padding: 8, borderRadius: 8, background: "rgba(255,255,255,0.04)" }}>
+                MongoDB Health: <b>{mongoRes.ok ? "Connected" : "Not Connected"}</b>
+                {mongoRes.db_name ? ` · DB: ${mongoRes.db_name}` : ""}
+                {mongoRes.error ? ` · ${mongoRes.error}` : ""}
+              </div>
+            )}
+            {user?.role === "super_admin" && storage.backend === "sqlite" && (
+              <div className="row between" style={{ marginTop: 8, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+                <span className="muted" style={{ fontSize: 12 }}>Restore synthetic SQLite demo ward records (Super Admin only)</span>
+                {!confirmReset ? (
+                  <button className="btn-sm" type="button" onClick={() => setConfirmReset(true)}>Reset Demo Ward</button>
+                ) : (
+                  <div className="row" style={{ gap: 6 }}>
+                    <button className="btn-sm" style={{ background: "rgba(239,68,68,0.18)", borderColor: "#ef4444", color: "#fca5a5" }} type="button" onClick={doResetDemo}>Confirm Reset</button>
+                    <button className="btn-sm" type="button" onClick={() => setConfirmReset(false)}>Cancel</button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="panel">
+          <h2>5. Account & Security</h2>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <div className="row between"><span className="muted">Transport Security</span><Pill tone={security.https ? "Low" : "Pending"}>{security.https ? "HTTPS" : "Local HTTP"}</Pill></div>
+            <div className="row between"><span className="muted">Max Photo Upload</span><b>{security.max_upload_mb ?? 6} MB</b></div>
+            <div className="row between"><span className="muted">Login Rate Limit</span><b>{security.login_limit || "5 attempts / 300s"}</b></div>
+            <div className="row between"><span className="muted">Maps API Key</span><Pill tone={security.maps_configured ? "Low" : "Pending"}>{security.maps_configured ? "Configured" : "Not Set"}</Pill></div>
+          </div>
+          <form className="stack" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }} onSubmit={updatePassword}>
+            <b>Change My Password ({user?.username})</b>
+            <Field label="Current Password">
+              <input
+                type="password"
+                value={pwForm.current_password}
+                onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
+              />
+            </Field>
+            <div className="grid-2">
+              <Field label="New Password (min 8 chars)">
+                <input
+                  type="password"
+                  value={pwForm.new_password}
+                  onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
+                />
+              </Field>
+              <Field label="Confirm New Password">
+                <input
+                  type="password"
+                  value={pwForm.confirm_password}
+                  onChange={(e) => setPwForm({ ...pwForm, confirm_password: e.target.value })}
+                />
+              </Field>
+            </div>
+            <div className="row">
+              <button className="btn primary" type="submit">Update Password</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {audit.length > 0 && (
+        <div className="panel">
+          <h2>Recent Settings & Security Audit</h2>
+          <div style={{ overflowX: "auto", marginTop: 10 }}>
+            <table>
+              <thead>
+                <tr><th>Timestamp</th><th>Actor</th><th>Change</th></tr>
+              </thead>
+              <tbody>
+                {audit.map((a, idx) => (
+                  <tr key={idx}>
+                    <td className="muted">{a.at}</td>
+                    <td><b>{a.who}</b></td>
+                    <td>{a.what}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
-import React, { useState } from "react";
-import { useData } from "./api";
+import React, { useContext, useState } from "react";
+import { api, useData } from "./api";
 import { buildComplaintFormData } from "./complaintPayload";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, useAction } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
 import { getComplaintCriticalityMeta } from "./policyContract";
 
@@ -570,6 +570,28 @@ export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
 }
 
 export function Profile({ user }) {
+  const toast = useContext(Toast);
+  const [act, actErr] = useAction();
+  const [pw, setPw] = useState({ current_password: "", new_password: "", confirm_password: "" });
+
+  async function submitPw(e) {
+    e.preventDefault();
+    if (pw.new_password !== pw.confirm_password) {
+      toast("New passwords do not match.");
+      return;
+    }
+    const res = await act(() =>
+      api("POST", "/api/account/password", {
+        current_password: pw.current_password,
+        new_password: pw.new_password,
+      })
+    );
+    if (res?.ok) {
+      setPw({ current_password: "", new_password: "", confirm_password: "" });
+      toast("Password updated.");
+    }
+  }
+
   return (
     <div className="panel narrow">
       <h2>Account Profile</h2>
@@ -579,6 +601,34 @@ export function Profile({ user }) {
         <div className="row between"><span className="muted">Role</span><Pill tone="Info">{user.role}</Pill></div>
         {user.team && <div className="row between"><span className="muted">Assigned Team</span><b>{user.team}</b></div>}
       </div>
+      <form className="stack" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }} onSubmit={submitPw}>
+        <b>Change Password</b>
+        {actErr && <div style={{ color: "#fca5a5", fontSize: 13 }}>{actErr}</div>}
+        <Field label="Current Password">
+          <input
+            type="password"
+            value={pw.current_password}
+            onChange={(e) => setPw({ ...pw, current_password: e.target.value })}
+          />
+        </Field>
+        <Field label="New Password (min 8 chars)">
+          <input
+            type="password"
+            value={pw.new_password}
+            onChange={(e) => setPw({ ...pw, new_password: e.target.value })}
+          />
+        </Field>
+        <Field label="Confirm New Password">
+          <input
+            type="password"
+            value={pw.confirm_password}
+            onChange={(e) => setPw({ ...pw, confirm_password: e.target.value })}
+          />
+        </Field>
+        <div className="row">
+          <button className="btn primary" type="submit">Update Password</button>
+        </div>
+      </form>
     </div>
   );
 }

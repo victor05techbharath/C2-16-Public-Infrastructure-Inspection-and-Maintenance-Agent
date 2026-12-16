@@ -221,3 +221,122 @@ def verify(con, order_id, approved, replaced, comment, user):
     kind = "inspection" if order["kind"] == risk.KINDS[0] else "maintenance"
     event(con, asset_id, kind, f"WO-{order_id} verified and closed{' (asset replaced)' if replaced else ''}. {comment}".strip(), user["name"])
     dispatch(con)
+
+
+SETTING_KEYS = {
+    "ai_sim_mode", "ai_model", "ai_auto_triage", "ai_photo_check",
+    "ward_label", "map_lat", "map_lng", "map_zoom", "map_theme",
+}
+VALID_SKILLS = sorted({v[2] for v in risk.TYPES.values()})
+
+
+def default_settings(ai_model="gemini-3.5-flash-lite"):
+    return {
+        "ai_sim_mode": "ok",
+        "ai_model": ai_model,
+        "ai_auto_triage": "1",
+        "ai_photo_check": "1",
+        "ward_label": "WardSense · Smart Ward",
+        "map_lat": "12.9716",
+        "map_lng": "77.5946",
+        "map_zoom": "14",
+        "map_theme": "dark",
+    }
+
+
+def validate_settings_updates(updates):
+    clean = {}
+    for k, v in (updates or {}).items():
+        if k not in SETTING_KEYS:
+            continue
+        val = str(v).strip()
+        if k == "ai_sim_mode" and val not in ("ok", "429", "503"):
+            raise Refused("Invalid AI simulation mode.")
+        if k == "ai_model" and val not in ("gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3-flash-preview"):
+            raise Refused("Choose a supported Gemini model.")
+        if k in ("ai_auto_triage", "ai_photo_check"):
+            val = "1" if str(v).lower() in ("1", "true", "yes", "on") else "0"
+        if k == "map_theme" and val not in ("dark", "standard"):
+            raise Refused("Choose dark or standard map theme.")
+        if k == "map_lat":
+            try:
+                f = float(val)
+                if not -90 <= f <= 90:
+                    raise ValueError
+            except ValueError:
+                raise Refused("Latitude must be between -90 and 90.")
+        if k == "map_lng":
+            try:
+                f = float(val)
+                if not -180 <= f <= 180:
+                    raise ValueError
+            except ValueError:
+                raise Refused("Longitude must be between -180 and 180.")
+        if k == "map_zoom":
+            try:
+                z = int(val)
+                if not 3 <= z <= 19:
+                    raise ValueError
+            except ValueError:
+                raise Refused("Zoom must be between 3 and 19.")
+        if k == "ward_label":
+            if not val:
+                raise Refused("Ward label cannot be empty.")
+            val = val[:80]
+        clean[k] = val
+    return clean
+
+
+def audit_setting(con, who, what):
+    con.execute("INSERT INTO settings_audit(at, who, what) VALUES(?,?,?)",
+                (datetime.now().strftime("%Y-%m-%d %H:%M"), who, what))
+
+
+def get_settings(con):
+    merged = default_settings()
+    for k, v in con.execute("SELECT key, value FROM app_settings"):
+        merged[k] = v
+    return merged
+
+
+def save_settings(con, updates, user):
+    clean = validate_settings_updates(updates)
+    for k, val in clean.items():
+        con.execute("INSERT INTO app_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, val))
+    if clean:
+        audit_setting(con, user["name"], f"Updated settings: {', '.join(sorted(clean))}")
+    return get_settings(con)
+
+
+def update_team_capacity(con, name, capacity, user):
+    try:
+        cap = int(capacity)
+    except (TypeError, ValueError):
+        raise Refused("Team capacity must be a number.")
+    if not 1 <= cap <= 50:
+        raise Refused("Team capacity must be between 1 and 50.")
+    row = con.execute("SELECT capacity FROM teams WHERE name=?", (name,)).fetchone()
+    if not row:
+        raise Refused("That team does not exist.")
+    con.execute("UPDATE teams SET capacity=? WHERE name=?", (cap, name))
+    audit_setting(con, user["name"], f"Updated {name} capacity from {row[0]} to {cap}")
+    dispatch(con)
+
+
+def create_team(con, name, skill, capacity, user):
+    tname = str(name or "").strip()[:50]
+    if not tname:
+        raise Refused("Enter a team name.")
+    if skill not in VALID_SKILLS:
+        raise Refused("Choose a valid team skill.")
+    try:
+        cap = int(capacity)
+    except (TypeError, ValueError):
+        raise Refused("Team capacity must be a number.")
+    if not 1 <= cap <= 50:
+        raise Refused("Team capacity must be between 1 and 50.")
+    if con.execute("SELECT 1 FROM teams WHERE name=?", (tname,)).fetchone():
+        raise Refused("A team with that name already exists.")
+    con.execute("INSERT INTO teams(name,skill,capacity) VALUES(?,?,?)", (tname, skill, cap))
+    audit_setting(con, user["name"], f"Created maintenance team {tname} ({skill}, capacity {cap})")
+    dispatch(con)

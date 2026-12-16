@@ -119,13 +119,19 @@ test("Super Admin routing, contract endpoints, and deferred SQLite-only UI guard
   assert.doesNotMatch(adminJsx, /run\(\s*"policy"/);
   assert.doesNotMatch(adminJsx, /max="10"/);
 
-  // Unsupported SQLite-only UI controls remain absent across all views
+  // Unsupported legacy analysis / draft UI controls remain absent across all views
   for (const src of [adminJsx, staffJsx, publicJsx]) {
-    assert.doesNotMatch(src, /settings\/(teams|test-mongo|export|reset-demo)/);
-    assert.doesNotMatch(src, /account\/password/);
     assert.doesNotMatch(src, /approve-draft/);
     assert.doesNotMatch(src, /\/analyse/);
   }
+  // Editable 5-panel Settings & Profile password controls exist for both backends
+  assert.match(adminJsx, /\/api\/settings/);
+  assert.match(adminJsx, /\/api\/settings\/teams/);
+  assert.match(adminJsx, /\/api\/settings\/test-mongo/);
+  assert.match(adminJsx, /\/api\/settings\/export\/complaints/);
+  assert.match(adminJsx, /\/api\/settings\/reset-demo/);
+  assert.match(adminJsx, /\/api\/account\/password/);
+  assert.match(publicJsx, /\/api\/account\/password/);
   assert.doesNotMatch(staffJsx, /\ba\.policy\b|\ba\.complaints_list\b|\ba\.failures\b|\bc\.severity\b/);
 });
 
@@ -143,7 +149,7 @@ test("Verify AI photo-check UI is gated by authoritative storage backend while o
   const staffJsx = readSrc("staff.jsx");
   assert.match(mainJsx, /verify:\s*<Verify\s+ai=\{me\.ai\}\s+storageBackend=\{me\.storage_backend\}\s+photoCheckSupported=\{isPhotoCheckSupported\(me\)\}/);
   assert.match(mainJsx, /agent:\s*<AgentLog\s+ai=\{me\.ai\}/);
-  assert.match(mainJsx, /settings:\s*<Settings\s+ai=\{me\.ai\}/);
+  assert.match(mainJsx, /settings:\s*<Settings\s+ai=\{me\.ai\}\s+user=\{user\}/);
   assert.match(staffJsx, /\{canCheckPhoto\s*&&\s*o\.photo\s*&&/);
   assert.doesNotMatch(staffJsx, /\{ai\s*&&\s*o\.photo\s*&&/);
 });

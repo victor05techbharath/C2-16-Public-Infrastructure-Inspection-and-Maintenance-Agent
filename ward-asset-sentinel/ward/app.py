@@ -1,9 +1,12 @@
 import atexit
+import csv
+import io
 import os
 import secrets
 import threading
 import time
 import weakref
+from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
 
@@ -17,6 +20,7 @@ from . import agent, db, mongo, policy, risk, service
 from .agent_mongo import MongoAgentCoordinator, ProviderCircuitState, reject_spoofed_keys
 from .policy import RiskPolicyRepo
 from .repositories import AreaAssetRepo, CounterRepo, MongoWorkflowService, UserRepo
+from .work_order_mongo import WorkOrderRepo
 
 ROOT = Path(__file__).resolve().parent.parent
 STAFF = ("employee", "admin", "super_admin")
@@ -286,14 +290,76 @@ def create_app(
         img.save(app.config["UPLOADS"] / name, "JPEG", quality=80)
         return name
 
+    def current_settings():
+        defaults = service.default_settings(os.environ.get("AI_MODEL", "gemini-3.5-flash-lite"))
+        if is_mongo():
+            doc = get_mongo_db(app)["risk_policies"].find_one(
+                {"policy_id": "SYSTEM-SETTINGS"},
+                {"_id": 0, "app_settings": 1},
+            )
+            saved = (doc or {}).get("app_settings") or {}
+            out = dict(defaults)
+            for k, v in saved.items():
+                if k in out:
+                    out[k] = str(v)
+            return out
+        return service.get_settings(con())
+
+    def append_mongo_audit(reason, *, target_type="system", target_id="SETTINGS"):
+        mdb = get_mongo_db(app)
+        counter = CounterRepo(mdb)
+        audit_id, _ = counter.next_business_id("AUD", 6)
+        actor = getattr(g, "user", None) or {}
+        actor_id = str(actor.get("user_id") or actor.get("id") or actor.get("username") or "system")
+        mdb["audit_logs"].insert_one({
+            "audit_id": audit_id,
+            "actor_id": actor_id,
+            "actor_role": str(actor.get("role") or "admin"),
+            "action": "config_updated",
+            "target_type": target_type,
+            "target_id": str(target_id or "SETTINGS"),
+            "reason": str(reason or "Configuration updated.")[:400],
+            "timestamp": datetime.now(timezone.utc),
+        })
+
+    def save_app_settings(updates, user):
+        clean = service.validate_settings_updates(updates)
+        if not clean:
+            raise service.Refused("No valid settings provided.")
+        if "ai_sim_mode" in clean or "ai_model" in clean:
+            app.extensions["agent_provider_circuit"] = ProviderCircuitState()
+        if is_mongo():
+            mdb = get_mongo_db(app)
+            merged = dict(current_settings())
+            merged.update(clean)
+            fields = {
+                "version": 1,
+                "weights": {},
+                "bands": {},
+                "updated_at": datetime.now(timezone.utc),
+                "updated_by": str((user or {}).get("username") or "admin"),
+                "app_settings": merged,
+            }
+            if mdb["risk_policies"].find_one({"policy_id": "SYSTEM-SETTINGS"}, {"_id": 1}):
+                mdb["risk_policies"].update_one({"policy_id": "SYSTEM-SETTINGS"}, {"$set": fields})
+            else:
+                mdb["risk_policies"].insert_one({"policy_id": "SYSTEM-SETTINGS", **fields})
+            append_mongo_audit("Updated settings: " + ", ".join(sorted(clean)))
+            return merged
+        return service.save_settings(con(), clean, user)
+
     def run_ai(fn, *args):
         """AI problems never block the workflow: the rules have already been applied."""
         con().commit()  # the agent uses its own connection and must see this request's data
+        cfg = current_settings()
+        ai_model = cfg.get("ai_model")
+        ai_sim = cfg.get("ai_sim_mode")
 
         def job():
             c = db.connect(app.config["DB"])
             try:
-                fn(c, *args)
+                with agent.with_ai_runtime(model=ai_model, sim_mode=ai_sim):
+                    fn(c, *args)
             except Exception as exc:  # logged for the admin
                 c.rollback()
                 service.log(c, f"AI unavailable, rules kept: {type(exc).__name__}")
@@ -370,13 +436,20 @@ def create_app(
     def me():
         backend = app.config["STORAGE_BACKEND"]
         ai_available = agent.available()
+        user = current_user()
+        cfg = (
+            service.default_settings(os.environ.get("AI_MODEL", "gemini-3.5-flash-lite"))
+            if (is_mongo() and user is None)
+            else current_settings()
+        )
         return jsonify(
-            user=current_user(),
+            user=user,
             ai=ai_available,
             storage_backend=backend,
-            photo_check_supported=(backend == "sqlite" and ai_available),
+            photo_check_supported=(backend == "sqlite" and ai_available and cfg.get("ai_photo_check", "1") == "1"),
             types=list(risk.TYPES),
             maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""),
+            settings=cfg,
         )
 
     # ---------- public ----------
@@ -436,7 +509,7 @@ def create_app(
             return jsonify(id=out["id"], complaint_id=out["complaint_id"]), 201
         cid = service.add_complaint(con(), text("asset_id"), g.user, text("text"), save_photo(),
                                     coordinate("lat", 90), coordinate("lng", 180))
-        if agent.available():
+        if agent.available() and current_settings().get("ai_auto_triage", "1") == "1":
             run_ai(agent.triage, cid)
         return jsonify(id=cid), 201
 
@@ -717,11 +790,17 @@ def create_app(
     @app.post("/api/orders/<int:order_id>/check-photo")
     @need(*STAFF)
     def check_photo(order_id):
+        if is_mongo():
+            raise NotImplementedError("AI photo check is not yet migrated for MongoDB (Phase 3A).")
+        cfg = current_settings()
+        if cfg.get("ai_photo_check", "1") != "1":
+            raise service.Refused("AI photo check is disabled in System Settings.")
         order = service.get_order(con(), order_id)
         if not agent.available() or not order["photo"]:
             raise service.Refused("AI photo check needs an API key and a photo.")
         try:
-            return jsonify(text=agent.check_photo(con(), order_id, app.config["UPLOADS"] / order["photo"]))
+            with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
+                return jsonify(text=agent.check_photo(con(), order_id, app.config["UPLOADS"] / order["photo"]))
         except requests.RequestException:
             raise service.Refused("The AI service did not respond. Check the photo yourself.")
 
@@ -832,11 +911,13 @@ def create_app(
                 except ValueError:
                     raw_hist = []
             history = raw_hist if isinstance(raw_hist, list) else []
-            res = get_agent_coordinator().chat_for_user(
-                actor=g.user,
-                question=question,
-                history=history,
-            )
+            cfg = current_settings()
+            with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
+                res = get_agent_coordinator().chat_for_user(
+                    actor=g.user,
+                    question=question,
+                    history=history,
+                )
             return jsonify(reply=res["reply"], actions=res["actions"])
         photo_name = save_photo()
         lat = coordinate("lat", 90)
@@ -859,8 +940,10 @@ def create_app(
             except ValueError:
                 raw_hist = []
         history = raw_hist if isinstance(raw_hist, list) else []
+        cfg = current_settings()
         try:
-            res = agent.chat_for_user(con(), g.user, question, history, photo=photo_name, lat=lat, lng=lng)
+            with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
+                res = agent.chat_for_user(con(), g.user, question, history, photo=photo_name, lat=lat, lng=lng)
             return jsonify(reply=res["reply"], actions=res["actions"])
         except Exception as exc:
             con().rollback()
@@ -870,17 +953,20 @@ def create_app(
     @app.post("/api/agent/run")
     @need(*ADMINS)
     def agent_run():
+        cfg = current_settings()
         if is_mongo():
             payload_body = body()
             reject_spoofed_keys(payload_body, allow_team=False)
-            res = get_agent_coordinator().plan_all_for_user(actor=g.user)
+            with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
+                res = get_agent_coordinator().plan_all_for_user(actor=g.user)
             return jsonify(**res)
         created = service.cycle(con())
         con().commit()
         summary = f"Rule check raised {created} new work orders."
         if agent.available():
             try:
-                summary = agent.plan_all(con())
+                with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
+                    summary = agent.plan_all(con())
             except Exception as exc:
                 con().rollback()
                 service.log(con(), f"AI unavailable, rules kept: {type(exc).__name__}")
@@ -948,6 +1034,285 @@ def create_app(
         if role == "technician" and not con().execute("SELECT 1 FROM teams WHERE name=?", (team,)).fetchone():
             raise service.Refused("Choose a team for the technician.")
         return jsonify(id=create_user(role, team if role == "technician" else None)), 201
+
+    @app.post("/api/account/password")
+    @need()
+    def change_password():
+        cur_pw = str(body().get("current_password") or "")
+        new_pw = str(body().get("new_password") or "")
+        if not cur_pw:
+            raise service.Refused("Please enter your current password.")
+        if len(new_pw) < 8:
+            raise service.Refused("Use a new password of at least 8 characters.")
+        if is_mongo():
+            repo = get_user_repo()
+            uid = g.user.get("user_id") or g.user.get("id")
+            doc = repo._find_by_uid(uid)
+            if not doc or not check_password_hash(str(doc.get("password_hash") or ""), cur_pw):
+                raise service.Refused("Current password is incorrect.")
+            repo.users.update_one(
+                {"_id": doc["_id"]},
+                {"$set": {"password_hash": generate_password_hash(new_pw), "updated_at": datetime.now(timezone.utc)}},
+            )
+            append_mongo_audit(
+                f"Password changed by {g.user['username']}",
+                target_type="user",
+                target_id=str(doc.get("user_id") or uid),
+            )
+            return jsonify(ok=True)
+        row = con().execute("SELECT password_hash FROM users WHERE id=?", (g.user["id"],)).fetchone()
+        if not row or not check_password_hash(row["password_hash"], cur_pw):
+            raise service.Refused("Current password is incorrect.")
+        con().execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_pw), g.user["id"]))
+        service.audit_setting(con(), g.user["username"], "Changed account password")
+        return jsonify(ok=True)
+
+    @app.get("/api/settings")
+    @need(*ADMINS)
+    def get_app_settings():
+        backend = app.config["STORAGE_BACKEND"]
+        if is_mongo():
+            mdb = get_mongo_db(app)
+            teams = get_workflow_service().list_work_order_teams()
+            audit_docs = list(mdb["audit_logs"].find({"action": "config_updated"}))
+            audit_docs.sort(key=lambda d: str(d.get("timestamp") or ""), reverse=True)
+            audit_rows = [
+                {
+                    "at": str(d.get("timestamp") or "")[:19].replace("T", " "),
+                    "who": str(d.get("actor_id") or "admin"),
+                    "what": str(d.get("reason") or ""),
+                }
+                for d in audit_docs[:15]
+            ]
+            storage = {
+                "backend": "mongodb",
+                "db_file": os.environ.get("MONGO_DB_NAME", mongo.DEFAULT_DB_NAME),
+                "db_size_kb": 0.0,
+                "uploads_count": sum(1 for _ in mdb["attachments"].find({}, {"_id": 1})),
+                "uploads_kb": 0.0,
+                "counts": {
+                    "assets": sum(1 for _ in mdb["assets"].find({}, {"_id": 1})),
+                    "complaints": sum(1 for _ in mdb["complaints"].find({}, {"_id": 1})),
+                    "orders": sum(1 for _ in mdb["work_orders"].find({}, {"_id": 1})),
+                    "users": sum(1 for _ in mdb["users"].find({}, {"_id": 1})),
+                },
+                "mongo_configured": bool(os.environ.get("MONGO_URI")),
+            }
+        else:
+            raw_teams = service.team_load(con())
+            teams = [
+                {
+                    "name": t["name"],
+                    "skill": t["skill"],
+                    "capacity": int(t["capacity"]),
+                    "load": int(t["load"]),
+                    "available_capacity": max(0, int(t["capacity"]) - int(t["load"])),
+                }
+                for t in raw_teams
+            ]
+            audit_rows = [
+                dict(r)
+                for r in con().execute("SELECT at, who, what FROM settings_audit ORDER BY id DESC LIMIT 15")
+            ]
+            db_path = Path(app.config["DB"])
+            up_dir = Path(app.config["UPLOADS"])
+            up_files = [p for p in up_dir.iterdir() if p.is_file()] if up_dir.exists() else []
+            storage = {
+                "backend": "sqlite",
+                "db_file": db_path.name,
+                "db_size_kb": round(db_path.stat().st_size / 1024, 1) if db_path.is_file() else 0.0,
+                "uploads_count": len(up_files),
+                "uploads_kb": round(sum(p.stat().st_size for p in up_files) / 1024, 1),
+                "counts": {
+                    "assets": con().execute("SELECT COUNT(*) FROM assets").fetchone()[0],
+                    "complaints": con().execute("SELECT COUNT(*) FROM complaints").fetchone()[0],
+                    "orders": con().execute("SELECT COUNT(*) FROM orders").fetchone()[0],
+                    "users": con().execute("SELECT COUNT(*) FROM users").fetchone()[0],
+                },
+                "mongo_configured": bool(os.environ.get("MONGO_URI")),
+            }
+        return jsonify(
+            settings=current_settings(),
+            teams=teams,
+            valid_skills=list(service.VALID_SKILLS),
+            available_models=["gemini-3.5-flash-lite", "gemini-flash-lite-latest", "gemini-3-flash-preview"],
+            audit=audit_rows,
+            storage=storage,
+            security={
+                "https": bool(request.is_secure),
+                "max_upload_mb": 6,
+                "login_limit": "5 attempts / 300s",
+                "storage_backend": backend,
+                "ai_configured": agent.available(),
+                "maps_configured": bool(os.environ.get("GOOGLE_MAPS_API_KEY")),
+            },
+        )
+
+    @app.post("/api/settings")
+    @need(*ADMINS)
+    def update_app_settings():
+        payload = body()
+        updated = save_app_settings(payload, g.user)
+        return jsonify(settings=updated)
+
+    @app.post("/api/settings/teams")
+    @need(*ADMINS)
+    def update_settings_teams():
+        payload = body()
+        action = str(payload.get("action") or "update").strip().lower()
+        name = text("name", limit=60)
+        cap = number("capacity", 1, 50)
+        if is_mongo():
+            mdb = get_mongo_db(app)
+            pol_doc = mdb["risk_policies"].find_one({"policy_id": "POLICY-DEFAULT"})
+            teams = list((pol_doc or {}).get("legacy_teams") or [])
+            if not teams:
+                area_doc = mdb["areas"].find_one({"active": True}, {"legacy_teams": 1})
+                teams = list((area_doc or {}).get("legacy_teams") or [])
+            updated_teams = [dict(t) for t in teams]
+            if action == "create":
+                skill_map = {s.lower(): s for s in service.VALID_SKILLS}
+                raw_skill = str(payload.get("skill") or "").strip().lower()
+                if raw_skill not in skill_map:
+                    raise service.Refused("Choose a valid team skill.")
+                skill = skill_map[raw_skill]
+                if any(str(t.get("legacy_team_name") or "").lower() == name.lower() for t in updated_teams):
+                    raise service.Refused("A team with that name already exists.")
+                updated_teams.append({
+                    "legacy_team_name": name,
+                    "skill": skill,
+                    "canonical_skill": skill.replace(" ", "_"),
+                    "capacity": cap,
+                })
+                reason = f"Created crew {name} ({skill}, capacity {cap})"
+            else:
+                matched = False
+                for t in updated_teams:
+                    if t.get("legacy_team_name") == name:
+                        t["capacity"] = cap
+                        matched = True
+                        break
+                if not matched:
+                    raise service.Refused("That team does not exist.")
+                reason = f"Updated team {name} capacity to {cap}"
+            default_pol = policy.DEFAULT_POLICY if hasattr(policy, "DEFAULT_POLICY") else {}
+            if pol_doc is not None:
+                mdb["risk_policies"].update_one(
+                    {"policy_id": "POLICY-DEFAULT"},
+                    {"$set": {"legacy_teams": updated_teams, "updated_at": datetime.now(timezone.utc)}},
+                )
+            else:
+                mdb["risk_policies"].insert_one({
+                    "policy_id": "POLICY-DEFAULT",
+                    "version": 1,
+                    "complaint_criticality_threshold": 60,
+                    "weights": dict(default_pol.get("weights") or {"condition": 45, "overdue": 20, "complaints": 20, "criticality": 15}),
+                    "bands": dict(default_pol.get("bands") or {"critical": 75, "high": 50, "medium": 25}),
+                    "legacy_teams": updated_teams,
+                    "updated_at": datetime.now(timezone.utc),
+                })
+            WorkOrderRepo(mdb, CounterRepo(mdb)).ensure_capacity_counter_synced(name)
+            append_mongo_audit(reason, target_type="system", target_id=name)
+            return jsonify(teams=get_workflow_service().list_work_order_teams())
+        if action == "create":
+            service.create_team(con(), name, text("skill", limit=40), cap, g.user)
+        else:
+            service.update_team_capacity(con(), name, cap, g.user)
+        return jsonify(teams=service.team_load(con()))
+
+    @app.post("/api/settings/test-mongo")
+    @need(*ADMINS)
+    def test_mongo_connection():
+        if is_mongo():
+            mgr = get_mongo_manager(app)
+            if mgr is not None:
+                info = mgr.health_check()
+                return jsonify(info)
+            return jsonify(ok=True, backend="mongodb", mode="in-memory", db_name=os.environ.get("MONGO_DB_NAME", mongo.DEFAULT_DB_NAME))
+        uri = os.environ.get("MONGO_URI", "").strip()
+        if not uri:
+            return jsonify(ok=False, configured=False, error="MONGO_URI is not configured in .env.")
+        client = None
+        try:
+            cfg = mongo.MongoConfig.from_env(uri=uri, server_selection_timeout_ms=3000)
+            client = mongo.create_client(cfg)
+            info = mongo.check_health(client, uri=cfg.uri, db_name=cfg.db_name)
+            info["configured"] = True
+            return jsonify(info)
+        except Exception as exc:
+            return jsonify(ok=False, configured=True, error=str(exc))
+        finally:
+            mongo.close_client(client)
+
+    @app.get("/api/settings/export/<kind>")
+    @need(*ADMINS)
+    def export_settings_csv(kind):
+        if kind not in ("complaints", "orders", "audit"):
+            abort(404)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        if kind == "complaints":
+            writer.writerow(["id", "asset_id", "asset_name", "place", "text", "created_on", "status", "ai_category", "ai_urgency"])
+            if is_mongo():
+                rows = get_workflow_service().list_complaints(actor=g.user)
+                for r in rows:
+                    writer.writerow([r.get("id"), r.get("asset_id"), r.get("asset_name"), r.get("place"), r.get("text"),
+                                     r.get("created_on"), r.get("status"), r.get("ai_category") or "", r.get("ai_urgency") or ""])
+            else:
+                rows = con().execute(
+                    "SELECT c.id, c.asset_id, a.name AS asset_name, a.place, c.text, c.created_on, "
+                    "CASE WHEN c.resolved_on IS NOT NULL THEN 'Resolved' ELSE 'Open' END AS status, c.ai_category, c.ai_urgency "
+                    "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC"
+                ).fetchall()
+                for r in rows:
+                    writer.writerow([r["id"], r["asset_id"], r["asset_name"], r["place"], r["text"],
+                                     r["created_on"], r["status"], r["ai_category"] or "", r["ai_urgency"] or ""])
+        elif kind == "orders":
+            writer.writerow(["id", "asset_id", "asset_name", "kind", "status", "team", "due_on", "escalated", "reason"])
+            if is_mongo():
+                rows = get_workflow_service().list_orders(actor=g.user, include_closed=True)
+                for r in rows:
+                    writer.writerow([r.get("id"), r.get("asset_id"), r.get("asset_name"), r.get("kind"), r.get("status"),
+                                     r.get("team") or "", r.get("due_on"), r.get("escalated"), r.get("reason") or ""])
+            else:
+                rows = con().execute(
+                    "SELECT o.id, o.asset_id, a.name AS asset_name, o.kind, o.status, o.team, o.due_on, o.escalated, o.reason "
+                    "FROM orders o JOIN assets a ON a.id=o.asset_id ORDER BY o.id DESC"
+                ).fetchall()
+                for r in rows:
+                    writer.writerow([r["id"], r["asset_id"], r["asset_name"], r["kind"], r["status"],
+                                     r["team"] or "", r["due_on"], r["escalated"], r["reason"] or ""])
+        else:
+            writer.writerow(["at", "who", "what"])
+            if is_mongo():
+                for d in get_workflow_service().list_agent_logs(limit=500):
+                    writer.writerow([d.get("at"), "agent", d.get("message")])
+            else:
+                for r in con().execute("SELECT at, who, what FROM settings_audit ORDER BY id DESC LIMIT 500"):
+                    writer.writerow([r["at"], r["who"], r["what"]])
+                for r in con().execute("SELECT at, message FROM agent_log ORDER BY id DESC LIMIT 500"):
+                    writer.writerow([r["at"], "agent", r["message"]])
+        return Response(
+            buf.getvalue(),
+            mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f"attachment; filename=wardsense-{kind}.csv"},
+        )
+
+    @app.post("/api/settings/reset-demo")
+    @need("super_admin")
+    def reset_demo_data():
+        if is_mongo():
+            raise service.Refused("Demo data reset is only supported on the local SQLite database.")
+        from seed import seed as seed_ward
+        con().execute("DELETE FROM orders")
+        con().execute("DELETE FROM complaints")
+        con().execute("DELETE FROM events")
+        con().execute("DELETE FROM assets")
+        con().execute("DELETE FROM agent_log")
+        seed_ward(con())
+        service.audit_setting(con(), g.user["username"], "Reset demo ward data")
+        con().commit()
+        return jsonify(ok=True, message="Demo ward data has been restored.")
 
     @app.get("/api/health")
     def health():

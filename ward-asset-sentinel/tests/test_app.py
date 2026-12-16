@@ -218,3 +218,72 @@ def test_sqlite_photo_check_preserved_when_ai_key_enabled(app, monkeypatch):
     assert res.status_code == 200
     assert res.get_json()["text"] == f"Photo verified for WO-{order_id}"
     assert citizen.post(f"/api/orders/{order_id}/check-photo", json={}, headers=H).status_code == 403
+
+
+def test_top5_settings_and_password_sqlite(app, monkeypatch):
+    from werkzeug.security import generate_password_hash
+
+    con = db.connect(app.config["DB"])
+    con.execute(
+        "INSERT INTO users(username,name,password_hash,role,team) VALUES(?,?,?,?,?)",
+        ("superadmin", "Super Admin", generate_password_hash("superadmin123"), "super_admin", None),
+    )
+    con.commit()
+    con.close()
+
+    citizen, officer, admin, superadmin = (login(app, u) for u in ("citizen", "officer", "admin", "superadmin"))
+
+    # RBAC: non-admins cannot read/write /api/settings, only super_admin can reset demo
+    assert citizen.get("/api/settings").status_code == 403
+    assert officer.get("/api/settings").status_code == 403
+    assert admin.get("/api/settings").status_code == 200
+    assert admin.post("/api/settings/reset-demo", json={}, headers=H).status_code == 403
+
+    # 1. AI & Demo controls + 3. Ward & Map config
+    save_res = admin.post("/api/settings", json={
+        "ai_model": "gemini-3-flash-preview",
+        "ai_sim_mode": "429",
+        "ai_auto_triage": "0",
+        "ai_photo_check": "0",
+        "ward_label": "Ward 16 Demo",
+        "map_lat": "12.98",
+        "map_lng": "77.60",
+        "map_zoom": "15",
+        "map_theme": "standard",
+    }, headers=H)
+    assert save_res.status_code == 200
+    saved = save_res.get_json()["settings"]
+    assert saved["ward_label"] == "Ward 16 Demo"
+    assert saved["ai_model"] == "gemini-3-flash-preview"
+    assert saved["ai_sim_mode"] == "429"
+    me = admin.get("/api/me").get_json()
+    assert me["settings"]["ward_label"] == "Ward 16 Demo"
+    assert me["photo_check_supported"] is False
+
+    # Simulated 429 triggers graceful fallback on /api/agent/run even with GEMINI_API_KEY set
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    run_res = admin.post("/api/agent/run", json={}, headers=H)
+    assert run_res.status_code == 200
+    assert "did not respond, so rules were used" in run_res.get_json()["summary"]
+
+    # 2. Maintenance Team capacity update & new crew creation
+    cap_res = admin.post("/api/settings/teams", json={"action": "update", "name": "Electrical crew", "capacity": 7}, headers=H)
+    assert cap_res.status_code == 200
+    assert any(t["name"] == "Electrical crew" and t["capacity"] == 7 for t in cap_res.get_json()["teams"])
+    add_res = admin.post("/api/settings/teams", json={"action": "create", "name": "North Lighting", "skill": "Electrical", "capacity": 4}, headers=H)
+    assert add_res.status_code == 200
+    assert any(t["name"] == "North Lighting" and t["capacity"] == 4 for t in add_res.get_json()["teams"])
+
+    # 4. Mongo health check (unconfigured in SQLite), CSV exports, and super_admin demo reset
+    mongo_res = admin.post("/api/settings/test-mongo", json={}, headers=H)
+    assert mongo_res.status_code == 200 and mongo_res.get_json()["ok"] is False
+    for kind in ("complaints", "orders", "audit"):
+        exp = admin.get(f"/api/settings/export/{kind}")
+        assert exp.status_code == 200 and "text/csv" in exp.content_type
+    assert superadmin.post("/api/settings/reset-demo", json={}, headers=H).status_code == 200
+
+    # 5. Account password change for any signed-in role
+    assert citizen.post("/api/account/password", json={"current_password": "wrong", "new_password": "newpass123"}, headers=H).status_code == 400
+    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "citizen-new-pass"}, headers=H).status_code == 200
+    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "citizen-new-pass"}, headers=H).status_code == 200
+
