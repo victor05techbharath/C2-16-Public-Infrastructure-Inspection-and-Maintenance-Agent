@@ -176,3 +176,36 @@ Every migration run must execute and emit a structured validation report coverin
 3. Implement PyMongo `ward/db.py` (`MongoClient`, `$jsonSchema` validators, indexes including `is_active_standard_order` partial unique index, transaction helper).
 4. Refactor `ward/service.py`, `ward/app.py`, `ward/agent.py`, and `run.py` from SQLite to PyMongo repositories + area/geofence RBAC + HITL approval gates.
 5. Build idempotent CSV importer + validation report + explicit recurrence-scenario fixture; migrate and expand `tests/test_app.py`.
+
+---
+
+## 7. Phase 3A Runtime Storage Configuration & Limitations
+
+### 7.1 Selecting the Storage Backend (`STORAGE_BACKEND`)
+- Configure `STORAGE_BACKEND=sqlite` *(default)* or `STORAGE_BACKEND=mongodb` in [`ward-asset-sentinel/.env`](file:///c:/Users/Vincent%20John%20Mark/Desktop/Repo/C2-16-Public-Infrastructure-Inspection-and-Maintenance-Agent/ward-asset-sentinel/.env) (see safe placeholders in [`.env.example`](file:///c:/Users/Vincent%20John%20Mark/Desktop/Repo/C2-16-Public-Infrastructure-Inspection-and-Maintenance-Agent/ward-asset-sentinel/.env.example)).
+- Any unsupported value raises `MongoConfigError` at startup.
+- When `STORAGE_BACKEND=mongodb`, required settings `MONGO_URI` and `MONGO_DB_NAME` (e.g., `c2_16_wardsense`) are validated strictly—startup fails loudly if missing or unreachable and **never** falls back silently to SQLite.
+
+### 7.2 Required Environment Variables (MongoDB Mode)
+| Variable | Default | Purpose |
+|---|---|---|
+| `STORAGE_BACKEND` | `sqlite` | Selects runtime storage backend (`sqlite` or `mongodb`). |
+| `ENABLE_SCHEDULER` | `1` (sqlite) / `0` (mongodb) | Controls background inspection/risk cycle thread (`0` = disabled, `1` = opt-in). |
+| `MONGO_URI` | *(required in mongodb)* | MongoDB Atlas SRV or local replica-set URI (stored only in gitignored `.env`, never logged). |
+| `MONGO_DB_NAME` | `c2_16_wardsense` | Target database name (`c2_16_wardsense`). |
+| `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `5000` | Bounded PyMongo server selection timeout. |
+| `MONGO_MAX_POOL_SIZE` | `20` | Connection pool limit per `MongoClient` (`MongoManager`). |
+| `MONGO_CONNECT_TIMEOUT_MS` / `MONGO_SOCKET_TIMEOUT_MS` | `5000` / `10000` | Bounded network connect and socket timeouts. |
+
+### 7.3 App-Scoped Client Lifecycle & Startup Safety
+- `create_app()` initializes **one** `MongoManager` (`MongoClient` with pooled connections) **per Flask app instance** (attached at `app.extensions["mongo"]`), and `run.py` creates one Flask app instance per process (note: instantiating multiple Flask apps—such as isolated test fixtures—creates one manager per app instance rather than a process-global singleton). Helpers `get_mongo_manager()` / `get_mongo_db()` and minimal read-only `GET /api/health` (`ok`, `storage_backend`, `scheduler_active`, `scheduler_status`) reuse the app's client pool without exposing credentials, URIs, hostnames, replica-set/database names, or raw exception internals publicly.
+- Requests reuse the app's client pool instead of opening new `MongoClient` connections per request. `close_app_storage(app)` and a single module-level `WeakSet` `atexit` shutdown hook close active clients cleanly without retaining dead app references.
+- **Zero Mutation on Startup:** In `STORAGE_BACKEND=mongodb` mode, neither `create_app()` nor `run.py` initializes `data/ward.db`, executes `seed()`, calls `init_database()`, modifies validators/indexes, runs the SQLite importer, or modifies the 169 migrated Atlas documents.
+
+### 7.4 Background Scheduler Safety (`ENABLE_SCHEDULER`)
+- Because multiple developer workstations share Atlas, running independent uncoordinated daily scheduler threads (`start_scheduler()`) risks duplicate work-order generation races.
+- `ENABLE_SCHEDULER` defaults to **`0` (disabled)** whenever `STORAGE_BACKEND=mongodb` (while preserving `1` default for SQLite). Even if `ENABLE_SCHEDULER=1` is set in MongoDB mode during Phase 3A, `start_scheduler()` stays inactive (`scheduler_active: false`, `scheduler_status: "unsupported_in_phase_3a"`) until distributed lease locking is built in Phase 3B/3C.
+
+### 7.5 Explicit Phase 3A Limitation
+- **Important:** Phase 3A establishes app-scoped MongoDB connectivity, health checking, configuration guards, and startup safety **only**.
+- Operational Flask routes, `ward/service.py`, `ward/agent.py`, and photo/GridFS endpoints have **not yet been migrated** to MongoDB (unmigrated routes return HTTP `503` in `mongodb` mode rather than falling back to SQLite). Runtime MongoDB connectivity does **not** mean the full WardSense application is MongoDB-backed yet.

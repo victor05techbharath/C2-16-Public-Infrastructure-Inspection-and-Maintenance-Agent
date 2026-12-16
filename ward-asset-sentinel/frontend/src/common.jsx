@@ -1,5 +1,18 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { api } from "./api";
+import {
+  DEFAULT_OSM_ATTRIBUTION,
+  DEFAULT_OSM_TILE_URL,
+  DEFAULT_PROJECT_VIEWPORT,
+  buildSafePopupNode,
+  chooseInitialViewport,
+  computeAllBounds,
+  getCoordinateProvenance,
+  normalizeCoordPair,
+  reduceTileState,
+} from "./geo";
 
 export const Toast = createContext(() => {});
 
@@ -7,10 +20,10 @@ export const Toast = createContext(() => {});
 export function useAction() {
   const toast = useContext(Toast);
   const [busy, setBusy] = useState(false);
-  const run = async (path, body, message, after) => {
+  const run = async (path, body, message, after, method) => {
     setBusy(true);
     try {
-      const result = await api(path, body);
+      const result = await api(path, body, method);
       if (message) toast(typeof message === "function" ? message(result) : message);
       after?.(result);
       return result;
@@ -107,266 +120,335 @@ export function KpiCard({ tone = "blue", icon, label, value }) {
   );
 }
 
-const DARK_MAP_STYLES = [
-  { elementType: "geometry", stylers: [{ color: "#0b1730" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#071022" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#7f96c4" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#192d55" }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#264680" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#050d1d" }] },
-  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#0e223d" }] },
-];
-
-let gmapsPromise = null;
-let gmapsAuthFailed = false;
-const authListeners = new Set();
-
-if (typeof window !== "undefined") {
-  window.gm_authFailure = () => {
-    gmapsAuthFailed = true;
-    authListeners.forEach((fn) => fn());
-  };
-}
-
-function loadGoogleMaps(apiKey) {
-  if (!apiKey || gmapsAuthFailed) return Promise.reject(new Error("Google Maps unavailable"));
-  if (window.google?.maps?.Map) return Promise.resolve(window.google.maps);
-  if (gmapsPromise) return gmapsPromise;
-  gmapsPromise = new Promise((resolve, reject) => {
-    const cb = "__wardGMapsReady";
-    window[cb] = async () => {
-      try {
-        if (window.google?.maps?.importLibrary) {
-          await window.google.maps.importLibrary("maps");
-        }
-        if (gmapsAuthFailed || !window.google?.maps?.Map) {
-          reject(new Error("Google Maps auth failed"));
-        } else {
-          resolve(window.google.maps);
-        }
-      } catch (e) {
-        reject(e);
-      }
-    };
-    const script = document.createElement("script");
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&loading=async&callback=${cb}`;
-    script.async = true;
-    script.onerror = () => reject(new Error("Failed to load Google Maps"));
-    document.head.appendChild(script);
-  });
-  return gmapsPromise;
-}
-
 function bandColor(band) {
   if (band === "Critical" || band === "High") return "#ef4444";
   if (band === "Medium") return "#f59e0b";
   return "#22c55e";
 }
 
-function geoToSvg(lat, lng) {
-  const x = Math.max(30, Math.min(770, ((Number(lng) - 77.5800) / 0.0320) * 800));
-  const y = Math.max(30, Math.min(450, ((12.9820 - Number(lat)) / 0.0220) * 480));
-  return { x, y };
-}
-
-function svgToGeo(x, y) {
-  const lat = Number((12.9820 - (y / 480) * 0.0220).toFixed(6));
-  const lng = Number((77.5800 + (x / 800) * 0.0320).toFixed(6));
-  return { lat, lng };
-}
-
-/** Real interactive Google Map with risk-colored markers and rich GIS Ward Map fallback. */
-export function GoogleMapWidget({ mapsKey, points = [], selectedId, onSelect, onMapClick, height = 300, tall = false }) {
-  const hostRef = useRef(null);
-  const [fallback, setFallback] = useState(!mapsKey || gmapsAuthFailed);
-  const [authNote, setAuthNote] = useState(gmapsAuthFailed ? "Enable Maps JavaScript API on key for live Google tiles" : "");
-  const mapRef = useRef(null);
-  const markersRef = useRef([]);
-
-  useEffect(() => {
-    const onAuthFail = () => {
-      setAuthNote("Enable Maps JavaScript API on key for live Google tiles");
-      setFallback(true);
-    };
-    authListeners.add(onAuthFail);
-    return () => authListeners.delete(onAuthFail);
-  }, []);
-
-  useEffect(() => {
-    if (!mapsKey || gmapsAuthFailed) {
-      setFallback(true);
-      return;
-    }
-    let cancelled = false;
-    loadGoogleMaps(mapsKey)
-      .then((maps) => {
-        if (cancelled || gmapsAuthFailed || !hostRef.current) {
-          if (gmapsAuthFailed) setFallback(true);
-          return;
-        }
-        const center = points[0]?.lat != null
-          ? { lat: points[0].lat, lng: points[0].lng }
-          : { lat: 12.9716, lng: 77.5946 };
-
-        if (!mapRef.current) {
-          mapRef.current = new maps.Map(hostRef.current, {
-            center,
-            zoom: 14,
-            styles: DARK_MAP_STYLES,
-            disableDefaultUI: false,
-            mapTypeControl: true,
-            streetViewControl: false,
-            fullscreenControl: true,
-          });
-        }
-        const map = mapRef.current;
-
-        markersRef.current.forEach((m) => m.setMap(null));
-        markersRef.current = [];
-
-        const bounds = new maps.LatLngBounds();
-        const info = new maps.InfoWindow();
-
-        points.forEach((p) => {
-          if (p.lat == null || p.lng == null) return;
-          const pos = { lat: Number(p.lat), lng: Number(p.lng) };
-          bounds.extend(pos);
-          const color = bandColor(p.risk?.band);
-          const marker = new maps.Marker({
-            position: pos,
-            map,
-            title: `${p.name} (${p.risk?.band ?? "Info"})`,
-            label: p.risk?.score != null ? { text: String(p.risk.score), color: "#fff", fontSize: "11px", fontWeight: "700" } : undefined,
-            icon: {
-              path: maps.SymbolPath.CIRCLE,
-              scale: selectedId === p.id ? 15 : 12,
-              fillColor: color,
-              fillOpacity: 0.95,
-              strokeColor: "#ffffff",
-              strokeWeight: selectedId === p.id ? 2.5 : 1.5,
-            },
-          });
-          marker.addListener("click", () => {
-            info.setContent(
-              `<div style="color:#0f172a;font-family:system-ui;padding:2px 4px">
-                <b>${p.name}</b><br/>
-                <span style="font-size:12px">${p.place ?? ""}</span><br/>
-                ${p.risk ? `<span style="font-size:12px;font-weight:600">Risk: ${p.risk.score}/100 (${p.risk.band})</span>` : ""}
-              </div>`,
-            );
-            info.open(map, marker);
-            onSelect?.(p);
-          });
-          markersRef.current.push(marker);
-        });
-
-        if (points.length > 1 && !bounds.isEmpty()) {
-          map.fitBounds(bounds, 48);
-        } else if (points.length === 1 && points[0].lat != null) {
-          map.setCenter({ lat: Number(points[0].lat), lng: Number(points[0].lng) });
-          map.setZoom(15);
-        }
-
-        if (onMapClick) {
-          maps.event.clearListeners(map, "click");
-          map.addListener("click", (e) => {
-            onMapClick({ lat: e.latLng.lat(), lng: e.latLng.lng() });
-          });
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setFallback(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mapsKey, fallback, JSON.stringify(points.map((p) => [p.id, p.lat, p.lng, p.risk?.score, p.risk?.band])), selectedId]);
-
-  if (fallback) {
-    const handleSvgClick = (e) => {
-      if (!onMapClick) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width) * 800;
-      const y = ((e.clientY - rect.top) / rect.height) * 480;
-      onMapClick(svgToGeo(x, y));
-    };
-
-    return (
-      <div className={`gmap-box ${tall ? "tall" : ""}`} style={{ height }}>
-        <svg className="svg-map" viewBox="0 0 800 480" preserveAspectRatio="xMidYMid slice" onClick={handleSvgClick}>
-          <defs>
-            <pattern id="wardGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-              <path d="M 40 0 L 0 0 0 40" fill="none" stroke="rgba(96,165,250,0.07)" strokeWidth="1" />
-            </pattern>
-            <radialGradient id="hotspotRed" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgba(239,68,68,0.28)" />
-              <stop offset="100%" stopColor="rgba(239,68,68,0)" />
-            </radialGradient>
-            <radialGradient id="hotspotAmber" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgba(245,158,11,0.22)" />
-              <stop offset="100%" stopColor="rgba(245,158,11,0)" />
-            </radialGradient>
-          </defs>
-          <rect width="800" height="480" fill="url(#wardGrid)" />
-          {/* Ward sectors */}
-          <polygon points="40,40 280,40 290,210 40,210" fill="rgba(59,130,246,0.08)" stroke="rgba(96,165,250,0.18)" />
-          <polygon points="295,40 550,40 540,220 300,210" fill="rgba(239,68,68,0.08)" stroke="rgba(239,68,68,0.22)" />
-          <polygon points="560,40 760,40 760,240 555,220" fill="rgba(245,158,11,0.07)" stroke="rgba(245,158,11,0.2)" />
-          <polygon points="40,225 290,225 280,440 40,440" fill="rgba(34,197,94,0.07)" stroke="rgba(34,197,94,0.18)" />
-          <polygon points="300,225 550,235 580,440 295,440" fill="rgba(245,158,11,0.07)" stroke="rgba(245,158,11,0.18)" />
-          <polygon points="565,245 760,250 760,440 595,440" fill="rgba(59,130,246,0.07)" stroke="rgba(96,165,250,0.18)" />
-          {/* Park & River */}
-          <rect x="65" y="220" width="110" height="80" rx="12" fill="rgba(34,197,94,0.14)" stroke="rgba(34,197,94,0.3)" />
-          <text x="120" y="264" fill="#6ee7b7" fontSize="11" textAnchor="middle" opacity="0.8">Children's Park</text>
-          <path d="M 10 455 Q 240 390 480 430 T 795 370" fill="none" stroke="rgba(14,165,233,0.25)" strokeWidth="22" strokeLinecap="round" />
-          {/* Streets */}
-          {["M20 160H780", "M20 360H780", "M300 20V460", "M560 20C560 200 640 260 640 460", "M40 75L760 110"].map((d) => (
-            <path key={d} d={d} fill="none" stroke="#1b315b" strokeWidth="10" strokeLinecap="round" />
-          ))}
-          {["M20 160H780", "M20 360H780", "M300 20V460", "M560 20C560 200 640 260 640 460"].map((d) => (
-            <path key={`c-${d}`} d={d} fill="none" stroke="rgba(147,197,253,0.2)" strokeWidth="1.5" strokeDasharray="6 6" />
-          ))}
-          <text x="165" y="150" fill="#7f96c4" fontSize="11">School Road</text>
-          <text x="455" y="225" fill="#7f96c4" fontSize="11">Market Junction</text>
-          <text x="645" y="285" fill="#7f96c4" fontSize="11">Hospital Road</text>
-          {/* Asset markers */}
-          {points.map((q) => {
-            const pos = q.x != null && q.y != null ? { x: q.x, y: q.y } : geoToSvg(q.lat ?? 12.9716, q.lng ?? 77.5946);
-            const band = q.risk?.band ?? "Low";
-            const color = bandColor(band);
-            const isSelected = selectedId === q.id;
-            return (
-              <g
-                key={q.key ?? q.id}
-                className={`${band} marker`}
-                role="button"
-                tabIndex="0"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect?.(q);
-                }}
-                onKeyDown={(e) => e.key === "Enter" && onSelect?.(q)}
-              >
-                {(band === "Critical" || band === "High") && <circle cx={pos.x} cy={pos.y} r="44" fill="url(#hotspotRed)" />}
-                {band === "Medium" && <circle cx={pos.x} cy={pos.y} r="36" fill="url(#hotspotAmber)" />}
-                <circle
-                  cx={pos.x}
-                  cy={pos.y}
-                  r={isSelected ? 21 : 17}
-                  style={{ fill: color, stroke: isSelected ? "#fff" : "#071226", strokeWidth: isSelected ? 3 : 2 }}
-                />
-                <text className="inside" x={pos.x} y={pos.y + 4}>{q.risk?.score ?? "•"}</text>
-                <text x={pos.x} y={pos.y + 32}>{q.id}</text>
-              </g>
-            );
-          })}
-        </svg>
-        {authNote && <div className="map-note">{authNote}</div>}
-      </div>
-    );
+function buildMarkerElement(point, isSelected, color, provenanceCode) {
+  const badge = document.createElement("div");
+  const isComplaint = provenanceCode === "complaint_gps" || provenanceCode === "picked_pin";
+  badge.className = [
+    "ward-marker",
+    isComplaint ? "ward-marker-complaint" : "ward-marker-asset",
+    point.isUrgent ? "is-urgent" : "",
+    isSelected ? "is-selected" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  badge.style.backgroundColor = color;
+  if (point.markerRingColor && !isSelected) {
+    badge.style.boxShadow = `0 0 0 3px ${point.markerRingColor}, 0 3px 10px rgba(0, 0, 0, 0.45)`;
   }
 
-  return <div ref={hostRef} className={`gmap-box ${tall ? "tall" : ""}`} style={{ height }} />;
+  const label = document.createElement("span");
+  label.className = "ward-marker-label";
+  if (point.markerLabel != null) {
+    label.textContent = String(point.markerLabel);
+  } else if (point.risk?.score != null) {
+    label.textContent = String(point.risk.score);
+  } else {
+    label.textContent = isComplaint ? "!" : "•";
+  }
+  badge.appendChild(label);
+  return badge;
+}
+
+/**
+ * Reusable interactive Leaflet + OpenStreetMap map widget.
+ * Supports complaint GPS markers, synthetic asset risk markers, click-to-pin, Fit All,
+ * fullscreen expansion, ResizeObserver layout adaptation, and non-blocking tile error recovery.
+ */
+export function LeafletMapWidget({
+  points = [],
+  selectedId = null,
+  onSelect,
+  onMapClick,
+  height = 300,
+  tall = false,
+  mode = "assets",
+  center = DEFAULT_PROJECT_VIEWPORT.center,
+  zoom = DEFAULT_PROJECT_VIEWPORT.zoom,
+  tileUrl = DEFAULT_OSM_TILE_URL,
+  tileAttribution = DEFAULT_OSM_ATTRIBUTION,
+  showScale = true,
+  showFitAll = true,
+  showFullscreen = true,
+  provenanceNotice = "",
+}) {
+  const wrapRef = useRef(null);
+  const hostRef = useRef(null);
+  const mapRef = useRef(null);
+  const tileLayerRef = useRef(null);
+  const markersLayerRef = useRef(null);
+  const onSelectRef = useRef(onSelect);
+  const onMapClickRef = useRef(onMapClick);
+  const didInitViewportRef = useRef(false);
+  const lastSelectedIdRef = useRef(null);
+
+  const [expanded, setExpanded] = useState(false);
+  const [tileState, setTileState] = useState({ loading: true, errors: 0, hasError: false });
+
+  useEffect(() => {
+    onSelectRef.current = onSelect;
+  }, [onSelect]);
+
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
+
+  const validPoints = useMemo(() => {
+    const out = [];
+    for (const raw of points || []) {
+      const coords = normalizeCoordPair(raw?.lat, raw?.lng);
+      if (!coords) continue;
+      out.push({
+        ...raw,
+        lat: coords.lat,
+        lng: coords.lng,
+        provenance: raw.provenance || (mode === "complaints" ? "complaint_gps" : "synthetic_asset"),
+      });
+    }
+    return out;
+  }, [points, mode]);
+
+  const viewportInfo = useMemo(
+    () => chooseInitialViewport(validPoints, { center, zoom }),
+    [validPoints, center[0], center[1], zoom],
+  );
+
+  // Initialize Leaflet map instance once on mount and clean up completely on unmount
+  useEffect(() => {
+    if (!hostRef.current) return undefined;
+
+    const map = L.map(hostRef.current, {
+      center,
+      zoom,
+      zoomControl: true,
+      attributionControl: true,
+      scrollWheelZoom: true,
+    });
+    mapRef.current = map;
+
+    if (showScale) {
+      L.control.scale({ metric: true, imperial: false }).addTo(map);
+    }
+
+    const tileLayer = L.tileLayer(tileUrl, {
+      maxZoom: 19,
+      attribution: tileAttribution,
+    });
+    tileLayer.on("loading", () => setTileState((s) => reduceTileState(s, "loading")));
+    tileLayer.on("tileload", () => setTileState((s) => reduceTileState(s, "tileload")));
+    tileLayer.on("load", () => setTileState((s) => reduceTileState(s, "load")));
+    tileLayer.on("tileerror", () => setTileState((s) => reduceTileState(s, "tileerror")));
+    tileLayer.addTo(map);
+    tileLayerRef.current = tileLayer;
+
+    const layerGroup = L.layerGroup().addTo(map);
+    markersLayerRef.current = layerGroup;
+
+    const handleClick = (e) => {
+      if (onMapClickRef.current) {
+        onMapClickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
+      }
+    };
+    map.on("click", handleClick);
+
+    let resizeRaf = null;
+    const ro = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          if (resizeRaf) cancelAnimationFrame(resizeRaf);
+          resizeRaf = requestAnimationFrame(() => {
+            mapRef.current?.invalidateSize({ animate: false });
+          });
+        })
+      : null;
+    if (ro && wrapRef.current) ro.observe(wrapRef.current);
+
+    return () => {
+      if (resizeRaf) cancelAnimationFrame(resizeRaf);
+      if (ro) ro.disconnect();
+      map.off("click", handleClick);
+      tileLayer.off();
+      layerGroup.clearLayers();
+      map.remove();
+      mapRef.current = null;
+      tileLayerRef.current = null;
+      markersLayerRef.current = null;
+      didInitViewportRef.current = false;
+    };
+  }, [tileUrl, tileAttribution]);
+
+  // Synchronize markers efficiently without rebuilding the map on polls
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = markersLayerRef.current;
+    if (!map || !group) return;
+
+    group.clearLayers();
+    let selectedEntry = null;
+
+    validPoints.forEach((p) => {
+      const isSelected = selectedId != null && selectedId === p.id;
+      const color = p.markerColor || bandColor(p.risk?.band);
+      const prov = getCoordinateProvenance(p, mode === "complaints" ? "complaint_gps" : "synthetic_asset");
+      const size = isSelected ? 36 : p.isUrgent ? 32 : 28;
+      const iconEl = buildMarkerElement(p, isSelected, color, prov.code);
+      const icon = L.divIcon({
+        html: iconEl,
+        className: "ward-div-icon-wrap",
+        iconSize: [size, size],
+        iconAnchor: [size / 2, size / 2],
+        popupAnchor: [0, -(size / 2 + 2)],
+      });
+
+      const marker = L.marker([p.lat, p.lng], {
+        icon,
+        zIndexOffset: isSelected ? 1000 : p.isUrgent ? 500 : 100,
+        title: `${p.name || p.id} (${prov.label})`,
+      });
+
+      const popupNode = buildSafePopupNode(p);
+      if (popupNode) {
+        marker.bindPopup(popupNode, { maxWidth: 270, autoPan: true });
+      }
+
+      marker.on("click", (e) => {
+        L.DomEvent.stopPropagation(e);
+        onSelectRef.current?.(p);
+      });
+
+      marker.addTo(group);
+      if (isSelected) {
+        selectedEntry = { marker, point: p };
+      }
+    });
+
+    const selectionChanged = selectedId !== lastSelectedIdRef.current;
+    lastSelectedIdRef.current = selectedId;
+
+    if (selectedEntry && (selectionChanged || !didInitViewportRef.current)) {
+      const curCenter = map.getCenter();
+      const jumpDist = Math.hypot(curCenter.lat - selectedEntry.point.lat, curCenter.lng - selectedEntry.point.lng);
+      const targetZoom = Math.max(map.getZoom() || 14, 16);
+      if (jumpDist > 0.5) {
+        map.setView([selectedEntry.point.lat, selectedEntry.point.lng], targetZoom, { animate: false });
+      } else {
+        map.flyTo([selectedEntry.point.lat, selectedEntry.point.lng], targetZoom, { duration: 0.35 });
+      }
+      selectedEntry.marker.openPopup();
+      didInitViewportRef.current = true;
+    } else if (!didInitViewportRef.current && validPoints.length > 0) {
+      if (viewportInfo.mode === "single") {
+        map.setView(viewportInfo.center, viewportInfo.zoom, { animate: false });
+      } else if (viewportInfo.bounds) {
+        map.fitBounds(viewportInfo.bounds, { padding: [44, 44], maxZoom: 16 });
+      }
+      didInitViewportRef.current = true;
+    }
+  }, [validPoints, selectedId, mode, viewportInfo]);
+
+  // Allow Reset / Fit All / Fullscreen / Retry actions cleanly
+  const fitAll = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const allBounds = computeAllBounds(validPoints);
+    if (!allBounds) {
+      map.setView(center, zoom);
+      return;
+    }
+    if (validPoints.length === 1) {
+      map.setView([validPoints[0].lat, validPoints[0].lng], 15);
+    } else {
+      map.fitBounds(allBounds, { padding: [44, 44], maxZoom: 16 });
+    }
+  };
+
+  const resetView = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (viewportInfo.mode === "bounds" && viewportInfo.bounds) {
+      map.fitBounds(viewportInfo.bounds, { padding: [44, 44], maxZoom: 16 });
+    } else {
+      map.setView(viewportInfo.center, viewportInfo.zoom);
+    }
+  };
+
+  const toggleFullscreen = () => {
+    setExpanded((prev) => {
+      const next = !prev;
+      requestAnimationFrame(() => mapRef.current?.invalidateSize({ animate: false }));
+      return next;
+    });
+  };
+
+  const retryTiles = () => {
+    setTileState((s) => reduceTileState(s, "retry"));
+    tileLayerRef.current?.redraw();
+  };
+
+  const effectiveHeight = expanded ? "100%" : height;
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`leaflet-wrap gmap-box ${tall ? "tall" : ""} ${expanded ? "leaflet-expanded" : ""} ${onMapClick ? "is-clickable" : ""}`}
+      style={expanded ? undefined : { height: effectiveHeight }}
+    >
+      <div
+        ref={hostRef}
+        className="leaflet-canvas"
+        style={{ width: "100%", height: "100%", minHeight: expanded ? "100%" : height }}
+        aria-label="Interactive OpenStreetMap geographic map"
+      />
+
+      <div className="leaflet-toolbar">
+        {showFitAll && validPoints.length > 0 && (
+          <>
+            <button type="button" className="btn-sm map-ctrl-btn" onClick={fitAll} title="Fit all plotted markers">
+              Fit All ({validPoints.length})
+            </button>
+            {viewportInfo.hasRegionalSplit && (
+              <button type="button" className="btn-sm map-ctrl-btn" onClick={resetView} title="Focus primary cluster">
+                Primary Cluster
+              </button>
+            )}
+          </>
+        )}
+        {showFullscreen && (
+          <button
+            type="button"
+            className="btn-sm map-ctrl-btn"
+            onClick={toggleFullscreen}
+            title={expanded ? "Exit expanded map" : "Expand map"}
+          >
+            {expanded ? "Exit Fullscreen" : "Fullscreen"}
+          </button>
+        )}
+      </div>
+
+      {tileState.hasError && (
+        <div className="tile-error-banner" role="alert">
+          <span>
+            OpenStreetMap tiles failed to load ({tileState.errors}). Markers and details remain available.
+          </span>
+          <button type="button" className="btn-sm primary" onClick={retryTiles}>
+            Retry Tiles
+          </button>
+        </div>
+      )}
+
+      {!tileState.hasError && (viewportInfo.hasRegionalSplit || provenanceNotice) && (
+        <div className="map-note">
+          {viewportInfo.hasRegionalSplit
+            ? "Multi-region GPS spread detected — focused on primary cluster. Select any item or click Fit All."
+            : provenanceNotice}
+        </div>
+      )}
+    </div>
+  );
 }
 
 const ROLE_CHAT_META = {
@@ -418,6 +500,7 @@ const ROLE_CHAT_META = {
     ],
   },
 };
+ROLE_CHAT_META.super_admin = ROLE_CHAT_META.admin;
 
 const DEPARTMENTS = [
   { label: "Electrical (Streetlight / CCTV)", types: ["Streetlight", "CCTV camera"] },
@@ -609,20 +692,20 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const startAssignWizard = async () => {
     setBusy(true);
     try {
-      const [orders, ov] = await Promise.all([api("orders"), api("overview")]);
+      const [orders, teams] = await Promise.all([api("orders"), api("work-order-teams")]);
       const open = orders.filter((o) => o.status === "queued" || o.status === "assigned");
       if (!open.length) {
         pushAi({ text: "No queued or assignable work orders found.", options: meta.welcomeOptions.slice(0, 2) });
         return;
       }
-      setWizard({ flow: "assign", step: "order", teams: ov.teams || [] });
+      setWizard({ flow: "assign", step: "order", teams: teams || [] });
       pushAi({
         intro: "Let's assign a maintenance crew step-by-step.",
         stepTitle: "Step 1 of 2: Select Work Order",
         prompt: "Which work order do you want to assign?",
         bullets: open.slice(0, 8).map((o) => `WO-${o.id} · ${o.asset_name} (${o.team || "unassigned"})`),
         options: [
-          ...open.slice(0, 8).map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "assign_order", order: o, teams: ov.teams || [] })),
+          ...open.slice(0, 8).map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "assign_order", order: o, teams: teams || [] })),
           { label: "Cancel", kind: "cancel" },
         ],
       });

@@ -2,8 +2,15 @@
   "name": "ward-asset-sentinel",
   "private": true,
   "scripts": {
-    "build": "esbuild frontend/src/main.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --outfile=static/app.js"
+    "build": "esbuild frontend/src/main.jsx --bundle --minify --jsx=automatic --loader:.png=dataurl --define:process.env.NODE_ENV=\\\"production\\\" --outfile=static/app.js",
+    "test": "node --test tests/frontend"
   },
-  "dependencies": { "react": "19.2.8", "react-dom": "19.2.8" },
-  "devDependencies": { "esbuild": "0.28.2" }
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
 }

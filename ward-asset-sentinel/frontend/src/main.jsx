@@ -2,20 +2,23 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useData } from "./api";
 import { AssistantPanel, Field, Form, Icon, Toast, useAction, values } from "./common";
-import { CitizenDashboard, Complaints, Profile, Report } from "./public";
+import { CitizenDashboard, ComplaintMapView, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
-import { AdminAnalytics, AgentLog, Orders, Settings, Users } from "./admin";
+import { AdminAnalytics, AgentLog, Orders, RiskPolicy, Settings, Users } from "./admin";
+import { isPhotoCheckSupported } from "./policyContract";
 
 const NAV = {
   public: [
     ["dashboard", "Dashboard", "dashboard"],
     ["track", "My Complaints", "complaints"],
+    ["complaint_map", "Complaint Map", "pin"],
     ["report", "Report Issue", "report"],
     ["profile", "Profile", "profile"],
   ],
   employee: [
     ["dashboard", "Dashboard", "dashboard"],
     ["track", "Complaints", "complaints"],
+    ["complaint_map", "Complaint Map", "pin"],
     ["assets", "Assets", "assets"],
     ["map", "Risk Map", "map"],
     ["verify", "Verify Work", "orders"],
@@ -31,6 +34,20 @@ const NAV = {
     ["dashboard", "Dashboard", "dashboard"],
     ["users", "Users", "users"],
     ["assets", "Assets", "assets"],
+    ["complaint_map", "Complaint Map", "pin"],
+    ["orders", "Work Orders", "orders"],
+    ["verify", "Verify Work", "check"],
+    ["schedule", "Schedule", "clock"],
+    ["map", "Risk Map", "map"],
+    ["agent", "AI Agent", "ai"],
+    ["settings", "Settings", "settings"],
+  ],
+  super_admin: [
+    ["dashboard", "Dashboard", "dashboard"],
+    ["policy", "Risk Policy", "shield"],
+    ["users", "Users", "users"],
+    ["assets", "Assets", "assets"],
+    ["complaint_map", "Complaint Map", "pin"],
     ["orders", "Work Orders", "orders"],
     ["verify", "Verify Work", "check"],
     ["schedule", "Schedule", "clock"],
@@ -40,19 +57,15 @@ const NAV = {
   ],
 };
 
-const ROLE_PRESETS = [
-  { key: "public", label: "Citizen", demoUser: "citizen", icon: "profile" },
-  { key: "employee", label: "Employee", demoUser: "officer", icon: "orders" },
-  { key: "admin", label: "Admin", demoUser: "admin", icon: "shield" },
-  { key: "technician", label: "Technician", demoUser: "electric", icon: "settings" },
-];
-
-function Brand() {
+function Brand({ badge }) {
   return (
     <div className="brand">
       <div className="brand-mark"><Icon name="logo" size={20} /></div>
       <div>
-        <div className="brand-name">WardSense</div>
+        <div className="brand-name-row">
+          <span className="brand-name">WardSense</span>
+          {badge && <span className="brand-badge">{badge}</span>}
+        </div>
         <div className="brand-tag">Smart Ward. Safer City.</div>
       </div>
     </div>
@@ -61,67 +74,79 @@ function Brand() {
 
 function Login({ signedIn }) {
   const [register, setRegister] = useState(false);
-  const [roleChoice, setRoleChoice] = useState("public");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [infoTab, setInfoTab] = useState("home");
   const [busy, run] = useAction();
 
-  const pickRole = (r) => {
-    setRoleChoice(r.key);
-    setRegister(false);
-    setUsername(r.demoUser);
+  const toggleMode = () => {
+    setRegister(!register);
     setPassword("");
   };
 
   return (
     <div className="landing-wrap">
       <div className="landing-bg" />
+      <div className="landing-grid-overlay" aria-hidden="true" />
 
       <header className="landing-header">
-        <Brand />
-        <nav className="landing-nav">
+        <Brand badge="C2-16" />
+        <nav className="landing-nav" aria-label="Landing navigation">
           {[["home", "Home"], ["about", "About"], ["services", "Services"], ["contact", "Contact"]].map(([k, label]) => (
-            <button key={k} className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
+            <button key={k} type="button" className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
           ))}
         </nav>
       </header>
 
       <main className="landing-main">
-        <div>
-          <h1 className="hero-title">Risk-Based Inspection and Maintenance for Public Infrastructure</h1>
+        <div className="hero-column">
+          <div className="hero-eyebrow">
+            <span className="eyebrow-dot" aria-hidden="true" />
+            <span>Municipal Infrastructure Intelligence</span>
+          </div>
+
+          <h1 className="hero-title">
+            Risk-Based Inspection and Maintenance for <span className="hero-accent">Public Infrastructure</span>
+          </h1>
           <p className="hero-sub">Monitor · Assess · Maintain · Serve</p>
 
           {infoTab === "home" && (
-            <div className="hero-features">
-              <div className="feature-tile">
-                <div className="feature-icon"><Icon name="report" size={20} /></div>
-                <b>Report Issues</b>
-                <span className="muted">Geo-tagged citizen complaints with photos</span>
+            <>
+              <div className="hero-metrics" aria-label="Platform capabilities">
+                <div className="metric-chip"><b>8 Asset Classes</b><span>3 PoC Deep Flows</span></div>
+                <div className="metric-chip"><b>0–100 Risk Engine</b><span>Deterministic Rules</span></div>
+                <div className="metric-chip"><b>HITL Verified</b><span>Auditable Closures</span></div>
               </div>
-              <div className="feature-tile">
-                <div className="feature-icon"><Icon name="trend" size={20} /></div>
-                <b>Track Progress</b>
-                <span className="muted">Real-time work orders &amp; field verification</span>
+              <div className="hero-features">
+                <div className="feature-tile">
+                  <div className="feature-icon"><Icon name="report" size={20} /></div>
+                  <b>Report Issues</b>
+                  <span className="muted">Geo-tagged citizen complaints with photos</span>
+                </div>
+                <div className="feature-tile">
+                  <div className="feature-icon cyan"><Icon name="trend" size={20} /></div>
+                  <b>Track Progress</b>
+                  <span className="muted">Real-time work orders &amp; field verification</span>
+                </div>
+                <div className="feature-tile">
+                  <div className="feature-icon"><Icon name="shield" size={20} /></div>
+                  <b>Ensure Safety</b>
+                  <span className="muted">Rule-enforced AI risk scoring &amp; dispatch</span>
+                </div>
               </div>
-              <div className="feature-tile">
-                <div className="feature-icon"><Icon name="shield" size={20} /></div>
-                <b>Ensure Safety</b>
-                <span className="muted">Rule-enforced AI risk scoring &amp; dispatch</span>
-              </div>
-            </div>
+            </>
           )}
           {infoTab === "about" && (
-            <div className="panel">
+            <div className="panel info-panel">
               <h2>About WardSense</h2>
               <p className="muted" style={{ marginTop: 8 }}>
                 WardSense prioritizes municipal assets using a transparent 100-point risk model, recurring-failure detection,
-                Google Maps ward visualization, and Gemini-assisted triage.
+                OpenStreetMap GIS visualization, and AI-assisted triage.
               </p>
             </div>
           )}
           {infoTab === "services" && (
-            <div className="panel">
+            <div className="panel info-panel">
               <h2>Monitored Infrastructure</h2>
               <p className="muted" style={{ marginTop: 8 }}>
                 Streetlights, Water Pumps, Storm Drains, Road Segments, Public Toilets, CCTV Cameras, Park Equipment, and Fire Extinguishers.
@@ -129,38 +154,26 @@ function Login({ signedIn }) {
             </div>
           )}
           {infoTab === "contact" && (
-            <div className="panel">
-              <h2>Demo Access</h2>
+            <div className="panel info-panel">
+              <h2>Contact &amp; Account Access</h2>
               <p className="muted" style={{ marginTop: 8 }}>
-                Select any role on the right to pre-fill its demo username: Citizen (`citizen` / `citizen123`),
-                Officer (`officer` / `officer123`), Admin (`admin` / `admin123`), or Technician (`electric` / `tech12345`).
+                Municipal staff, technicians, and supervisors receive account credentials from their WardSense administrator.
+                Citizens may register directly using the account creation link on the sign-in panel.
               </p>
             </div>
           )}
         </div>
 
-        <section className="login-card">
-          <h2>{register ? "Create Citizen Account" : "Login to WardSense"}</h2>
-          <p className="muted">{register ? "Register to report and track ward issues." : "Choose your role to continue"}</p>
-
-          {!register && (
-            <div className="role-list">
-              {ROLE_PRESETS.map((r) => (
-                <button
-                  type="button"
-                  key={r.key}
-                  className={`role-option ${roleChoice === r.key ? "selected" : ""}`}
-                  onClick={() => pickRole(r)}
-                >
-                  <Icon name={r.icon} size={17} />
-                  <span>{r.label}</span>
-                  <small>{r.demoUser}</small>
-                </button>
-              ))}
-            </div>
-          )}
+        <section className="login-card" aria-label="Sign in panel">
+          <div style={{ marginBottom: 18 }}>
+            <h2>{register ? "Create Citizen Account" : "Welcome back to WardSense"}</h2>
+            <p className="muted" style={{ marginTop: 6 }}>
+              {register ? "Register to report and track ward issues." : "Sign in with your account credentials to access your workspace."}
+            </p>
+          </div>
 
           <Form
+            className="stack login-form"
             onSubmit={(d) =>
               run(register ? "register" : "login", values(d), "Signed in.", (r) => signedIn(r.user))
             }
@@ -191,13 +204,13 @@ function Login({ signedIn }) {
                 placeholder="Enter password"
               />
             </Field>
-            <button className="primary" disabled={busy}>
-              {register ? "Create account →" : "Continue →"}
+            <button className="primary login-submit" disabled={busy}>
+              {register ? "Create account" : "Sign In"}
             </button>
           </Form>
 
-          <p style={{ marginTop: 12, textAlign: "center" }}>
-            <button className="link" onClick={() => setRegister(!register)}>
+          <p className="login-switch">
+            <button type="button" className="link" onClick={toggleMode}>
               {register ? "I already have an account" : "New citizen? Create an account"}
             </button>
           </p>
@@ -209,10 +222,11 @@ function Login({ signedIn }) {
 
 function NotificationBell({ user }) {
   const [open, setOpen] = useState(false);
-  const path = user.role === "admin" || user.role === "employee" ? "overview" : user.role === "technician" ? "orders" : "complaints";
+  const isStaff = user.role === "admin" || user.role === "super_admin" || user.role === "employee";
+  const path = isStaff ? "overview" : user.role === "technician" ? "orders" : "complaints";
   const overview = useData(path);
   const alertCount =
-    user.role === "admin" || user.role === "employee"
+    isStaff
       ? (overview.data?.high_risk || 0) + (overview.data?.overdue || 0)
       : user.role === "technician"
         ? (overview.data?.filter?.((o) => o.status === "assigned").length || 0)
@@ -227,7 +241,7 @@ function NotificationBell({ user }) {
       {open && (
         <div className="popover stack">
           <b>Notifications</b>
-          {user.role === "admin" || user.role === "employee" ? (
+          {isStaff ? (
             <div className="muted">
               <p>{overview.data?.high_risk ?? 0} high-risk assets require attention.</p>
               <p>{overview.data?.overdue ?? 0} overdue inspections.</p>
@@ -248,6 +262,7 @@ function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState(null);
   const [selected, select] = useState(null);
+  const [selectedComplaintId, selectComplaint] = useState(null);
   const [chatOpen, setChatOpen] = useState(true);
   const [message, setMessage] = useState("");
   const timer = useRef();
@@ -277,28 +292,40 @@ function App() {
     select(id);
     setTab("assets");
   };
+  const openComplaintOnMap = (id) => {
+    selectComplaint(id);
+    setTab("complaint_map");
+  };
 
   const views = user && {
     dashboard:
       user.role === "public" ? (
         <CitizenDashboard user={user} go={setTab} openChat={() => setChatOpen(true)} />
-      ) : user.role === "admin" ? (
-        <AdminAnalytics mapsKey={me.maps_key} openAsset={openAsset} />
+      ) : user.role === "admin" || user.role === "super_admin" ? (
+        <AdminAnalytics openAsset={openAsset} />
       ) : (
-        <OfficerDashboard mapsKey={me.maps_key} go={setTab} openAsset={openAsset} />
+        <OfficerDashboard go={setTab} openAsset={openAsset} />
       ),
-    report: <Report go={setTab} mapsKey={me.maps_key} openChat={() => setChatOpen(true)} />,
-    track: <Complaints />,
+    report: <Report go={setTab} openChat={() => setChatOpen(true)} />,
+    track: <Complaints go={setTab} openOnMap={openComplaintOnMap} />,
+    complaint_map: (
+      <ComplaintMapView
+        go={setTab}
+        selectedComplaintId={selectedComplaintId}
+        selectComplaint={selectComplaint}
+      />
+    ),
     profile: <Profile user={user} />,
     jobs: <Jobs user={user} />,
-    verify: <Verify ai={me.ai} />,
+    verify: <Verify ai={me.ai} storageBackend={me.storage_backend} photoCheckSupported={isPhotoCheckSupported(me)} />,
     assets: <Assets user={user} types={me.types} selected={selected} select={select} />,
-    map: <MapView user={user} mapsKey={me.maps_key} open={openAsset} />,
+    map: <MapView user={user} open={openAsset} />,
     schedule: <Schedule />,
     orders: <Orders />,
-    users: <Users />,
+    users: <Users currentUser={user} />,
+    policy: user.role === "super_admin" ? <RiskPolicy user={user} /> : null,
     agent: <AgentLog ai={me.ai} go={setTab} />,
-    settings: <Settings ai={me.ai} mapsKey={me.maps_key} />,
+    settings: <Settings ai={me.ai} user={user} onSettingsSaved={(settings) => setMe((m) => ({ ...m, settings }))} />,
   };
 
   const doLogout = async () => {
@@ -337,7 +364,7 @@ function App() {
           <div className="workspace">
             <header className="topbar">
               <div className="muted" style={{ textTransform: "capitalize" }}>
-                WardSense · {user.role === "public" ? "Citizen Portal" : `${user.role} Workspace`}
+                {me.settings?.ward_label || "WardSense"} · {user.role === "public" ? "Citizen Portal" : `${user.role.replace("_", " ")} Workspace`}
               </div>
               <div className="row">
                 {!chatOpen && (

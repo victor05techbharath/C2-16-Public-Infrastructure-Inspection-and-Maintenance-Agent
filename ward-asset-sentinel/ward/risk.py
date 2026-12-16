@@ -37,6 +37,25 @@ _ASSET_TYPE_ALIASES = {
 CRITICALITY_FLOOR_TYPES = frozenset({"fire_safety", "water_pump"})
 POC_DEEP_FOCUS_TYPES = frozenset({"streetlight", "water_pump", "drainage"})
 
+CONDITION_SCALE_LEGACY = "1_unsafe_to_5_good"
+CONDITION_SCALE_CANONICAL = "1_best_to_5_worst"
+VALID_CONDITION_SCALES = frozenset({CONDITION_SCALE_LEGACY, CONDITION_SCALE_CANONICAL})
+
+
+def convert_condition_rating(value, *, from_scale=CONDITION_SCALE_LEGACY, to_scale=CONDITION_SCALE_CANONICAL):
+    """Converts a 1..5 condition rating between legacy and canonical scales without silent drift."""
+    if from_scale not in VALID_CONDITION_SCALES:
+        raise ValueError(f"Unsupported source condition scale: {from_scale!r}")
+    if to_scale not in VALID_CONDITION_SCALES:
+        raise ValueError(f"Unsupported target condition scale: {to_scale!r}")
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Condition rating must be an integer 1..5, got {value!r}")
+    if not 1 <= value <= 5:
+        raise ValueError(f"Condition rating out of bounds (1..5): {value!r}")
+    if from_scale == to_scale:
+        return value
+    return 6 - value
+
 # Legacy ordered standard work-order kinds preserved for service.py / agent.py compatibility
 KINDS = [
     "Preventive inspection",
@@ -72,6 +91,17 @@ FAILURE_WINDOW_DAYS = 183
 COMPLAINT_WINDOW_DAYS = 90
 RULE_B_WINDOW_DAYS = 30
 RECENT_COMPLAINT_PLAN_DAYS = 14
+
+DEFAULT_COMPLAINT_CRITICALITY_THRESHOLD = 60
+MIN_COMPLAINT_CRITICALITY_THRESHOLD = 1
+MAX_COMPLAINT_CRITICALITY_THRESHOLD = 100
+CRITICAL_COMPLAINT_WEIGHT_MULTIPLIER = 2.0
+
+_URGENCY_CRITICALITY_POINTS = {
+    "high": 35,
+    "medium": 20,
+    "low": 5,
+}
 
 _REPAIR_ONLY_TYPES = frozenset({
     "repair",
@@ -224,13 +254,72 @@ def _extract_confirmed_failures(failures, replaced_on):
     return confirmed, has_open_failure, has_hazard
 
 
-def _extract_qualifying_complaints(complaints, replaced_on):
+def _normalize_complaint_threshold(threshold):
+    if threshold is None:
+        return DEFAULT_COMPLAINT_CRITICALITY_THRESHOLD
+    if isinstance(threshold, bool) or not isinstance(threshold, int):
+        raise ValueError(f"Complaint criticality threshold must be an integer 1..100, got {threshold!r}")
+    if not (MIN_COMPLAINT_CRITICALITY_THRESHOLD <= threshold <= MAX_COMPLAINT_CRITICALITY_THRESHOLD):
+        raise ValueError(f"Complaint criticality threshold out of bounds (1..100): {threshold!r}")
+    return threshold
+
+
+def score_complaint(complaint, asset=None, *, threshold=None):
+    """
+    Deterministic 0-100 complaint criticality score and cutoff classification.
+    Uses only existing complaint & asset attributes:
+    - safety_hazard: +40
+    - ai_urgency ('high': +35, 'medium': +20, 'low': +5)
+    - asset criticality (1..5): 4..20 points
+    - exposed location or criticality-floor asset type: +5
+    """
+    active_threshold = _normalize_complaint_threshold(threshold)
+    comp = complaint if isinstance(complaint, dict) else {}
+    asset_map = asset if isinstance(asset, dict) else {}
+
+    safety_pts = 40 if comp.get("safety_hazard") else 0
+    urgency_raw = str(comp.get("ai_urgency") or "").strip().lower()
+    urgency_pts = _URGENCY_CRITICALITY_POINTS.get(urgency_raw, 0)
+
+    raw_crit = asset_map.get("criticality", 3)
+    try:
+        crit_val = max(1, min(5, int(raw_crit)))
+    except (TypeError, ValueError):
+        crit_val = 3
+    crit_pts = int(round((crit_val / 5.0) * 20))
+
+    canonical_type = ""
+    if asset_map.get("asset_type") or asset_map.get("type"):
+        try:
+            _, _, _, canonical_type = _asset_meta(asset_map)
+        except KeyError:
+            canonical_type = ""
+    exposed = bool(asset_map.get("exposed_location") or asset_map.get("exposed"))
+    exposure_pts = 5 if (exposed or canonical_type in CRITICALITY_FLOOR_TYPES) else 0
+
+    total = min(100, safety_pts + urgency_pts + crit_pts + exposure_pts)
+    return {
+        "score": total,
+        "threshold": active_threshold,
+        "is_critical": total >= active_threshold,
+        "components": {
+            "safety_hazard": safety_pts,
+            "urgency": urgency_pts,
+            "asset_criticality": crit_pts,
+            "exposure": exposure_pts,
+        },
+    }
+
+
+def _extract_qualifying_complaints(complaints, replaced_on, *, asset=None, threshold=None):
     """
     Extracts qualifying unresolved complaints strictly after replaced_on,
     deduplicated by canonical complaint ID so duplicate reports do not inflate counts.
+    Returns (qualifying_entries, has_hazard) where each entry is (utc_date, is_critical, comp_score).
     """
+    active_threshold = _normalize_complaint_threshold(threshold)
     seen_canonical = {}
-    anonymous_dates = []
+    anonymous_entries = []
     has_hazard = False
 
     for item in complaints or ():
@@ -245,6 +334,9 @@ def _extract_qualifying_complaints(complaints, replaced_on):
             if item.get("safety_hazard"):
                 has_hazard = True
 
+            c_eval = score_complaint(item, asset, threshold=active_threshold)
+            entry = (ev_date, c_eval["is_critical"], c_eval["score"])
+
             canonical_key = (
                 item.get("canonical_complaint_id")
                 or item.get("duplicate_of_complaint_id")
@@ -253,18 +345,24 @@ def _extract_qualifying_complaints(complaints, replaced_on):
             )
             if canonical_key is not None:
                 prev = seen_canonical.get(canonical_key)
-                # Retain the most recent active date in the canonical issue cluster
-                if prev is None or ev_date > prev:
-                    seen_canonical[canonical_key] = ev_date
+                if prev is None:
+                    seen_canonical[canonical_key] = entry
+                else:
+                    best_date = ev_date if ev_date > prev[0] else prev[0]
+                    best_crit = prev[1] or c_eval["is_critical"]
+                    best_score = max(prev[2], c_eval["score"])
+                    seen_canonical[canonical_key] = (best_date, best_crit, best_score)
             else:
                 if status != "duplicate":
-                    anonymous_dates.append(ev_date)
+                    anonymous_entries.append(entry)
         else:
             if item is None or not _is_after_replacement(item, replaced_on):
                 continue
-            anonymous_dates.append(_to_utc_date(item))
+            ev_date = _to_utc_date(item)
+            c_eval = score_complaint({}, asset, threshold=active_threshold)
+            anonymous_entries.append((ev_date, c_eval["is_critical"], c_eval["score"]))
 
-    return list(seen_canonical.values()) + anonymous_dates, has_hazard
+    return list(seen_canonical.values()) + anonymous_entries, has_hazard
 
 
 def _inspection_norm(asset, condition_scale=None):
@@ -290,20 +388,23 @@ def score(
     condition_scale=None,
     has_open_failure=None,
     safety_hazard=None,
+    complaint_criticality_threshold=None,
+    policy_version=None,
 ):
     """
     Deterministic SDD risk score (0-100), factor breakdown, recurrence rules,
-    criticality floor, and safety hazard detection.
+    criticality floor, safety hazard detection, and configurable complaint criticality cutoff.
     """
     ref_date = _to_utc_date(today) if today is not None else datetime.now(timezone.utc).date()
     replaced_on = asset.get("replaced_on")
     _, life_years, _, canonical_type = _asset_meta(asset)
+    active_threshold = _normalize_complaint_threshold(complaint_criticality_threshold)
 
     confirmed_failures, open_fail_from_records, hazard_from_failures = _extract_confirmed_failures(
         failure_dates, replaced_on
     )
-    qualifying_complaints, hazard_from_complaints = _extract_qualifying_complaints(
-        complaint_dates, replaced_on
+    qualifying_entries, hazard_from_complaints = _extract_qualifying_complaints(
+        complaint_dates, replaced_on, asset=asset, threshold=active_threshold
     )
 
     cutoff_183 = ref_date - timedelta(days=FAILURE_WINDOW_DAYS)
@@ -312,8 +413,11 @@ def score(
 
     failures_183d = sum(1 for d in confirmed_failures if cutoff_183 <= d <= ref_date)
     failures_30d = sum(1 for d in confirmed_failures if cutoff_30 <= d <= ref_date)
-    complaints_90d = sum(1 for d in qualifying_complaints if cutoff_90 <= d <= ref_date)
-    complaints_30d = sum(1 for d in qualifying_complaints if cutoff_30 <= d <= ref_date)
+    entries_90d = [e for e in qualifying_entries if cutoff_90 <= e[0] <= ref_date]
+    complaints_90d = len(entries_90d)
+    critical_complaints_90d = sum(1 for e in entries_90d if e[1])
+    effective_complaints_90d = sum(CRITICAL_COMPLAINT_WEIGHT_MULTIPLIER if e[1] else 1.0 for e in entries_90d)
+    complaints_30d = sum(1 for e in qualifying_entries if cutoff_30 <= e[0] <= ref_date)
 
     # Rule A: >=3 confirmed failures in previous 183 days (post-replacement)
     rule_a = failures_183d >= 3
@@ -332,7 +436,7 @@ def score(
     # Normalized factors [0.0 .. 1.0] reconciled with existing ward/risk.py & SDD
     insp_norm = _inspection_norm(asset, condition_scale=condition_scale)
     fail_norm = _clamp01(failures_183d / 3.0)
-    comp_norm = _clamp01(complaints_90d / 3.0)
+    comp_norm = _clamp01(effective_complaints_90d / 3.0)
     crit_raw = float(asset.get("criticality", 3))
     crit_norm = _clamp01(crit_raw / 5.0)
 
@@ -410,6 +514,9 @@ def score(
         "failures": failures_183d,
         "failures_30d": failures_30d,
         "complaints": complaints_90d,
+        "critical_complaints": critical_complaints_90d,
+        "complaint_criticality_threshold": active_threshold,
+        "policy_version": policy_version,
         "complaints_30d": complaints_30d,
         "weights": dict(WEIGHTS),
         "factors": factors,
@@ -443,9 +550,10 @@ def plan(
     ref_date = _to_utc_date(today) if today is not None else datetime.now(timezone.utc).date()
     replaced_on = asset.get("replaced_on")
 
-    qualifying_complaints, hazard_from_complaints = _extract_qualifying_complaints(
-        complaint_dates, replaced_on
+    qualifying_entries, hazard_from_complaints = _extract_qualifying_complaints(
+        complaint_dates, replaced_on, asset=asset
     )
+    qualifying_complaints = [e[0] for e in qualifying_entries]
     hazard_active = (
         bool(safety_hazard)
         if safety_hazard is not None
