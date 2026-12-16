@@ -222,9 +222,26 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Local databases and frontend dependencies
+# Local databases and generated files
 data/
+backups/
 *.db
 *.sqlite
 node_modules/
+
+# Environment overrides and credentials
+.env.*
+!.env.example
+!.env.staging.example
+!.env.sample
+*credentials*
+*secret*
+*.pem
+*.key
+
+# IDE and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
 

@@ -20,6 +20,10 @@ from pymongo.database import Database
 from pymongo.errors import CollectionInvalid, OperationFailure, PyMongoError
 
 DEFAULT_DB_NAME = "c2_16_wardsense"
+STAGING_DB_NAME = "c2_16_wardsense_staging"
+PROTECTED_PRODUCTION_DB_NAMES = frozenset({"c2_16_wardsense"})
+RESERVED_SYSTEM_DB_NAMES = frozenset({"admin", "local", "config"})
+VALID_APP_ENVS = frozenset({"development", "staging", "production", "test"})
 DEFAULT_TIMEOUT_MS = 5000
 DEFAULT_MAX_POOL_SIZE = 20
 DEFAULT_CONNECT_TIMEOUT_MS = 5000
@@ -78,6 +82,57 @@ def redact_uri(uri: str | None) -> str:
         return re.sub(r"://[^/@]+@", "://***:***@", str(uri))
 
 
+def resolve_app_env(
+    app_env: str | None = None,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> str:
+    """Resolves application environment ('development', 'staging', 'production', or 'test')."""
+    env = os.environ if environ is None else environ
+    if app_env is not None and str(app_env).strip() != "":
+        raw = str(app_env).strip().lower()
+    else:
+        ward_val = str(env.get("WARD_ENV") or "").strip().lower()
+        app_val = str(env.get("APP_ENV") or "").strip().lower()
+        if ward_val and app_val and ward_val != app_val:
+            raise MongoConfigError(
+                f"Conflicting WARD_ENV={ward_val!r} and APP_ENV={app_val!r}; configure one canonical value."
+            )
+        raw = ward_val or app_val or "development"
+    if raw not in VALID_APP_ENVS:
+        raise MongoConfigError(
+            f"Unsupported environment={raw!r}. Expected one of: {', '.join(sorted(VALID_APP_ENVS))}."
+        )
+    return raw
+
+
+def _extract_uri_db_name(uri: str) -> str | None:
+    try:
+        parts = urlsplit(uri)
+    except Exception:
+        return None
+    path = (parts.path or "").strip("/")
+    if not path:
+        return None
+    return path.split("/", 1)[0] or None
+
+
+def _validate_uri_not_placeholder(uri: str) -> None:
+    if any(
+        token in uri
+        for token in (
+            "<username>",
+            "<password>",
+            "<db_username>",
+            "<db_password>",
+            "<cluster-url>",
+            "<staging_user>",
+            "<staging_password>",
+        )
+    ):
+        raise MongoConfigError("MONGO_URI still contains placeholder tokens from .env.example.")
+
+
 @dataclass(frozen=True)
 class MongoConfig:
     """Injected or environment-derived MongoDB configuration."""
@@ -89,6 +144,7 @@ class MongoConfig:
     connect_timeout_ms: int = DEFAULT_CONNECT_TIMEOUT_MS
     socket_timeout_ms: int = DEFAULT_SOCKET_TIMEOUT_MS
     test_uri: str | None = None
+    app_env: str = "development"
 
     @classmethod
     def from_env(
@@ -103,18 +159,49 @@ class MongoConfig:
         socket_timeout_ms: int | str | None = None,
         test_uri: str | None = None,
         use_test_uri: bool = False,
+        app_env: str | None = None,
+        require_staging_isolation: bool = False,
     ) -> "MongoConfig":
         env = os.environ if environ is None else environ
+        resolved_env = resolve_app_env(app_env, environ=env)
+        enforce_staging = require_staging_isolation or (resolved_env == "staging")
+
         resolved_test_uri = (test_uri if test_uri is not None else env.get("MONGO_TEST_URI") or "").strip() or None
         raw_uri = uri if uri is not None else (resolved_test_uri if use_test_uri else env.get("MONGO_URI"))
         resolved_uri = str(raw_uri or "").strip()
         if not resolved_uri:
             key_name = "MONGO_TEST_URI" if use_test_uri else "MONGO_URI"
             raise MongoConfigError(f"{key_name} is not configured.")
+        _validate_uri_not_placeholder(resolved_uri)
 
-        resolved_db = str(db_name if db_name is not None else (env.get("MONGO_DB_NAME") or DEFAULT_DB_NAME)).strip()
+        default_for_env = STAGING_DB_NAME if enforce_staging else DEFAULT_DB_NAME
+        resolved_db = str(db_name if db_name is not None else (env.get("MONGO_DB_NAME") or default_for_env)).strip()
         if not resolved_db:
             raise MongoConfigError("MONGO_DB_NAME must not be empty.")
+
+        if enforce_staging:
+            lowered_db = resolved_db.lower()
+            if lowered_db in PROTECTED_PRODUCTION_DB_NAMES:
+                raise MongoConfigError(
+                    f"Refusing staging connection to protected database {resolved_db!r}; "
+                    f"use {STAGING_DB_NAME!r} instead."
+                )
+            if lowered_db in RESERVED_SYSTEM_DB_NAMES:
+                raise MongoConfigError(
+                    f"Refusing staging connection to reserved MongoDB system database {resolved_db!r}."
+                )
+            uri_db = _extract_uri_db_name(resolved_uri)
+            if uri_db:
+                lowered_uri_db = uri_db.lower()
+                if lowered_uri_db in PROTECTED_PRODUCTION_DB_NAMES or lowered_uri_db in RESERVED_SYSTEM_DB_NAMES:
+                    raise MongoConfigError(
+                        f"MONGO_URI path references protected database {uri_db!r}; "
+                        f"remove it or set path to /{STAGING_DB_NAME}."
+                    )
+                if lowered_uri_db != lowered_db:
+                    raise MongoConfigError(
+                        f"MONGO_URI database path {uri_db!r} does not match MONGO_DB_NAME {resolved_db!r}."
+                    )
 
         def _parse_pos_int(explicit: Any, env_key: str, default_val: int) -> int:
             raw_val = explicit if explicit is not None else (env.get(env_key) or default_val)
@@ -139,6 +226,89 @@ class MongoConfig:
             connect_timeout_ms=conn_timeout,
             socket_timeout_ms=sock_timeout,
             test_uri=resolved_test_uri,
+            app_env=resolved_env,
+        )
+
+
+def resolve_staging_only_config(
+    environ: Mapping[str, str] | None = None,
+    *,
+    uri: str | None = None,
+    db_name: str | None = None,
+    operation: str = "staging operation",
+) -> MongoConfig:
+    """
+    Strictly resolves MongoConfig for staging-only operations targeting c2_16_wardsense_staging.
+    Rejects non-staging WARD_ENV/APP_ENV shell overrides, production/system DBs, URI mismatches,
+    and placeholder credentials before any MongoClient is constructed.
+    """
+    env = os.environ if environ is None else environ
+    raw_ward = str(env.get("WARD_ENV") or "").strip().lower()
+    raw_app = str(env.get("APP_ENV") or "").strip().lower()
+
+    if raw_ward and raw_ward != "staging":
+        raise MongoConfigError(
+            f"Refusing {operation} when WARD_ENV={raw_ward!r}; WARD_ENV='staging' is required."
+        )
+    if raw_app and raw_app != "staging":
+        raise MongoConfigError(
+            f"Refusing {operation} when APP_ENV={raw_app!r}; APP_ENV='staging' is required."
+        )
+    if not raw_ward:
+        raise MongoConfigError(
+            f"Refusing {operation}: WARD_ENV='staging' must be explicitly set."
+        )
+
+    app_env = resolve_app_env(environ=env)
+    if app_env != "staging":
+        raise MongoConfigError(
+            f"Refusing {operation}: resolved environment {app_env!r} is not 'staging'."
+        )
+
+    requested_db = (db_name if db_name is not None else (env.get("MONGO_DB_NAME") or STAGING_DB_NAME)).strip()
+    if requested_db != STAGING_DB_NAME:
+        raise MongoConfigError(
+            f"Refusing {operation} targeting {requested_db!r}; only {STAGING_DB_NAME!r} is permitted."
+        )
+
+    cfg = MongoConfig.from_env(
+        env,
+        uri=uri,
+        db_name=requested_db,
+        app_env="staging",
+        require_staging_isolation=True,
+    )
+    if cfg.db_name != STAGING_DB_NAME:
+        raise MongoConfigError(
+            f"Refusing {operation}: resolved DB {cfg.db_name!r} does not match {STAGING_DB_NAME!r}."
+        )
+    return cfg
+
+
+def validate_staging_dry_run_flags(
+    environ: Mapping[str, str] | None = None,
+    *,
+    db_name: str | None = None,
+    operation: str = "staging schema dry-run",
+) -> None:
+    """Validates any explicitly configured staging env/DB/URI settings without requiring credentials when unset."""
+    env = os.environ if environ is None else environ
+    for key in ("WARD_ENV", "APP_ENV"):
+        val = str(env.get(key) or "").strip().lower()
+        if val and val != "staging":
+            raise MongoConfigError(f"Refusing {operation} when {key}={val!r}; only 'staging' is permitted.")
+    explicit_db = db_name if db_name is not None else env.get("MONGO_DB_NAME")
+    if explicit_db is not None and str(explicit_db).strip() != STAGING_DB_NAME:
+        raise MongoConfigError(
+            f"Refusing {operation} targeting {str(explicit_db).strip()!r}; only {STAGING_DB_NAME!r} is permitted."
+        )
+    raw_uri = str(env.get("MONGO_URI") or "").strip()
+    if raw_uri:
+        MongoConfig.from_env(
+            env,
+            db_name=STAGING_DB_NAME,
+            app_env="staging",
+            require_staging_isolation=True,
         )
 
 
@@ -737,12 +907,15 @@ def build_collection_schemas() -> dict[str, dict[str, Any]]:
             "properties": {
                 "policy_id": {"bsonType": "string", "minLength": 1},
                 "version": {"bsonType": ["int", "long"], "minimum": 1},
+                "complaint_criticality_threshold": {"bsonType": ["int", "long"], "minimum": 1, "maximum": 100},
                 "weights": {"bsonType": "object"},
                 "bands": {"bsonType": "object"},
                 "inspection_intervals_days": {"bsonType": "object"},
                 "criticality_floor_types": _string_array(),
                 "updated_by": _string_or_null(),
+                "updated_by_role": _string_or_null(),
                 "updated_at": {"bsonType": "date"},
+                "policy_reason": _string_or_null(),
             },
         },
         "agent_logs": {
@@ -896,9 +1069,20 @@ def create_client(
         raise MongoConnectionError(f"Failed to construct MongoClient for {redact_uri(cfg.uri)}: {exc}") from exc
 
 
-def get_database(client: MongoClient, config: MongoConfig | None = None, *, db_name: str | None = None) -> Database:
+def get_database(
+    client: MongoClient,
+    config: MongoConfig | None = None,
+    *,
+    db_name: str | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> Database:
     """Returns a Database handle from an active MongoClient."""
-    name = db_name or (config.db_name if config else (os.environ.get("MONGO_DB_NAME") or DEFAULT_DB_NAME))
+    env = os.environ if environ is None else environ
+    app_env = config.app_env if config is not None else resolve_app_env(environ=env)
+    default_db = STAGING_DB_NAME if app_env == "staging" else DEFAULT_DB_NAME
+    name = db_name or (config.db_name if config else (env.get("MONGO_DB_NAME") or default_db))
+    if app_env == "staging" and name.strip().lower() in (PROTECTED_PRODUCTION_DB_NAMES | RESERVED_SYSTEM_DB_NAMES):
+        raise MongoConfigError(f"Refusing staging database handle for protected database {name!r}.")
     return client[name]
 
 
@@ -1109,3 +1293,205 @@ class MongoManager:
 
     def __exit__(self, exc_type, exc, tb) -> None:
         self.close()
+
+
+def _inspect_user_privileges_readonly(db: Database, staging_db_name: str) -> dict[str, Any]:
+    """Inspects authenticated user roles/privileges via connectionStatus without touching protected DBs."""
+    try:
+        status = db.command({"connectionStatus": 1, "showPrivileges": True})
+    except PyMongoError as exc:
+        return {"inspected": False, "error": str(exc), "isolated_to_staging_only": None}
+    auth_info = status.get("authInfo") or {}
+    users = auth_info.get("authenticatedUsers") or []
+    roles = auth_info.get("authenticatedUserRoles") or []
+    privileges = auth_info.get("authenticatedUserPrivileges") or []
+
+    overbroad_roles: list[dict[str, Any]] = []
+    staging_roles: list[dict[str, Any]] = []
+    for role_doc in roles:
+        role_name = str(role_doc.get("role") or "")
+        role_db = str(role_doc.get("db") or "")
+        entry = {"role": role_name, "db": role_db}
+        if role_db == staging_db_name and role_name in ("readWrite", "dbAdmin", "dbOwner"):
+            staging_roles.append(entry)
+        elif role_db in PROTECTED_PRODUCTION_DB_NAMES or (
+            role_db == "admin" and any(tok in role_name.lower() for tok in ("anydatabase", "atlasadmin", "root", "superuser"))
+        ):
+            overbroad_roles.append(entry)
+
+    staging_actions: set[str] = set()
+    protected_actions: list[dict[str, Any]] = []
+    for priv in privileges:
+        res = priv.get("resource") or {}
+        actions = [str(a) for a in (priv.get("actions") or [])]
+        if res.get("db") == staging_db_name:
+            staging_actions.update(actions)
+        elif res.get("db") in PROTECTED_PRODUCTION_DB_NAMES or res.get("anyResource"):
+            protected_actions.append({"resource": res, "actions_count": len(actions)})
+
+    required_ops = {"find", "insert", "update", "remove", "createCollection", "createIndex", "collMod"}
+    missing_staging_ops = sorted(required_ops - staging_actions) if privileges else []
+
+    return {
+        "inspected": True,
+        "authenticated_users": [{"user": u.get("user"), "db": u.get("db")} for u in users],
+        "staging_roles": staging_roles,
+        "overbroad_or_production_roles": overbroad_roles,
+        "protected_resource_privileges": protected_actions,
+        "missing_staging_actions": missing_staging_ops,
+        "isolated_to_staging_only": bool(staging_roles) and not overbroad_roles and not protected_actions,
+    }
+
+
+def _index_matches_definition(doc: Mapping[str, Any], current: Mapping[str, Any]) -> bool:
+    """Compares an IndexModel document against live index_information(), including MongoDB native text keys."""
+    if bool(current.get("unique", False)) != bool(doc.get("unique", False)):
+        return False
+    if "partialFilterExpression" in doc and current.get("partialFilterExpression") != doc["partialFilterExpression"]:
+        return False
+    if "sparse" in doc and bool(current.get("sparse", False)) != bool(doc["sparse"]):
+        return False
+
+    expected_keys = list(doc["key"].items())
+    current_keys = [tuple(item) for item in (current.get("key") or [])]
+    expected_text_fields = {k for k, v in expected_keys if v == TEXT}
+
+    if not expected_text_fields:
+        return current_keys == expected_keys
+
+    # Support mock-based unit tests returning the declarative IndexModel key list directly.
+    if current_keys == expected_keys:
+        return True
+
+    # MongoDB stores TEXT indexes internally using ("_fts", "text") / ("_ftsx", 1) and puts fields in weights.
+    if ("_fts", "text") not in current_keys or ("_ftsx", 1) not in current_keys:
+        return False
+    expected_non_text = [(k, v) for k, v in expected_keys if v != TEXT]
+    current_non_text = [item for item in current_keys if item[0] not in ("_fts", "_ftsx")]
+    if current_non_text != expected_non_text:
+        return False
+
+    weights = current.get("weights")
+    if not isinstance(weights, Mapping) or set(weights.keys()) != expected_text_fields:
+        return False
+    if "weights" in doc and dict(weights) != dict(doc["weights"]):
+        return False
+    if "default_language" in doc and current.get("default_language") != doc["default_language"]:
+        return False
+    return True
+
+
+def _inspect_staging_schema_readiness_readonly(db: Database) -> dict[str, Any]:
+    """Read-only check comparing live staging collections/indexes against ward/mongo.py definitions."""
+    try:
+        existing_col_info = {info["name"]: info for info in db.list_collections()}
+    except PyMongoError as exc:
+        return {"inspected": False, "error": str(exc), "init_database_safe_to_run": None}
+    missing_collections = [c for c in ALL_COLLECTIONS if c not in existing_col_info]
+    existing_expected = [c for c in ALL_COLLECTIONS if c in existing_col_info]
+
+    validator_mismatches: list[str] = []
+    index_conflicts: list[dict[str, Any]] = []
+    missing_indexes: dict[str, list[str]] = {}
+
+    for col in existing_expected:
+        opts = existing_col_info[col].get("options") or {}
+        expected_validator = {"$jsonSchema": COLLECTION_SCHEMAS[col]}
+        if (
+            opts.get("validator") != expected_validator
+            or opts.get("validationLevel") != "strict"
+            or opts.get("validationAction") != "error"
+        ):
+            validator_mismatches.append(col)
+
+        existing_idx = db[col].index_information()
+        for model in COLLECTION_INDEXES.get(col, []):
+            doc = model.document
+            idx_name = doc["name"]
+            if idx_name not in existing_idx:
+                missing_indexes.setdefault(col, []).append(idx_name)
+                continue
+            current = existing_idx[idx_name]
+            if not _index_matches_definition(doc, current):
+                index_conflicts.append({"collection": col, "index": idx_name})
+
+    return {
+        "inspected": True,
+        "database": db.name,
+        "existing_collections": sorted(existing_col_info.keys()),
+        "missing_collections": missing_collections,
+        "validator_mismatches": validator_mismatches,
+        "missing_indexes": missing_indexes,
+        "index_conflicts": index_conflicts,
+        "init_database_safe_to_run": not index_conflicts,
+        "expected_collections_total": len(ALL_COLLECTIONS),
+        "expected_non_id_indexes_total": sum(len(v) for v in COLLECTION_INDEXES.values()),
+    }
+
+
+def audit_staging_target(
+    environ: Mapping[str, str] | None = None,
+    *,
+    perform_live_checks: bool = False,
+    client_factory: Callable[..., MongoClient] | None = None,
+) -> dict[str, Any]:
+    """
+    Performs a strictly non-mutating staging configuration & Atlas preflight safety audit.
+    Never creates collections/indexes, never writes documents, and never touches c2_16_wardsense.
+    """
+    env = os.environ if environ is None else environ
+    backend = resolve_storage_backend(environ=env)
+    scheduler_enabled = resolve_scheduler_enabled(backend, environ=env)
+    app_env = resolve_app_env(environ=env)
+
+    report: dict[str, Any] = {
+        "read_only": True,
+        "app_env": app_env,
+        "storage_backend": backend,
+        "scheduler_enabled": scheduler_enabled,
+        "intended_staging_db": STAGING_DB_NAME,
+        "protected_databases": sorted(PROTECTED_PRODUCTION_DB_NAMES),
+        "expected_collections_total": len(ALL_COLLECTIONS),
+        "expected_non_id_indexes_total": sum(len(v) for v in COLLECTION_INDEXES.values()),
+        "config_valid_for_staging": False,
+        "effective_db_name": None,
+        "uri_redacted": "<unset>",
+        "isolation_enforced": True,
+        "config_error": None,
+        "live_checks_performed": False,
+        "connection": None,
+        "transactions_supported": None,
+        "privileges": None,
+        "schema_readiness": None,
+    }
+
+    try:
+        cfg = MongoConfig.from_env(env, app_env="staging", require_staging_isolation=True)
+    except MongoConfigError as exc:
+        report["config_error"] = str(exc)
+        return report
+
+    report["config_valid_for_staging"] = True
+    report["effective_db_name"] = cfg.db_name
+    report["uri_redacted"] = redact_uri(cfg.uri)
+
+    if not perform_live_checks:
+        return report
+
+    report["live_checks_performed"] = True
+    try:
+        with MongoManager(cfg, client_factory=client_factory) as mgr:
+            ping_info = mgr.ping()
+            hello = mgr.client.admin.command("hello")
+            tx_supported = bool(ping_info.get("is_replica_set") or hello.get("msg") == "isdbgrid") and (
+                hello.get("logicalSessionTimeoutMinutes") is not None or ping_info.get("is_replica_set")
+            )
+            report["connection"] = ping_info
+            report["transactions_supported"] = bool(tx_supported)
+            report["privileges"] = _inspect_user_privileges_readonly(mgr.db, cfg.db_name)
+            report["schema_readiness"] = _inspect_staging_schema_readiness_readonly(mgr.db)
+    except (MongoInfraError, PyMongoError) as exc:
+        report["connection"] = {"ok": False, "error": str(exc), "db_name": cfg.db_name, "target": report["uri_redacted"]}
+        report["transactions_supported"] = False
+
+    return report

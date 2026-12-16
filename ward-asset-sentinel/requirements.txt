@@ -3,4 +3,5 @@ pillow>=10
 requests>=2.31
 pymongo>=4.8,<5
 dnspython>=2.7,<3
+gunicorn>=22,<24
 pytest>=8

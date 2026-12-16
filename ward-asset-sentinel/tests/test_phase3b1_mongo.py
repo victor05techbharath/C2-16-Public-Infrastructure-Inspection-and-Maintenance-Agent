@@ -44,11 +44,21 @@ class _FakeCursor:
             def _sort_key(d, _f=field):
                 v = d.get(_f)
                 if v is None:
-                    return (1, "")
-                return (0, str(v) if isinstance(v, datetime) else v)
+                    return (1, 0, "")
+                if isinstance(v, datetime):
+                    v_utc = v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v.astimezone(timezone.utc)
+                    return (0, 0, v_utc.timestamp())
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    return (0, 1, v)
+                return (0, 2, str(v))
 
             result.sort(key=_sort_key, reverse=reverse)
         return _FakeCursor(result)
+
+    def limit(self, count: int):
+        if count and count > 0:
+            return _FakeCursor(self._docs[:count])
+        return _FakeCursor(list(self._docs))
 
     def __iter__(self):
         return iter(self._docs)
@@ -68,23 +78,39 @@ def _matches_filter(doc: dict, query: dict) -> bool:
                     return False
                 continue
         val = doc
+        exists_flag = True
         for part in k.split("."):
-            if isinstance(val, dict):
+            if isinstance(val, dict) and part in val:
                 val = val.get(part)
             else:
                 val = None
+                exists_flag = False
                 break
         if isinstance(cond, dict):
-            if "$ne" in cond and val == cond["$ne"]:
+            if "$exists" in cond and bool(cond["$exists"]) != exists_flag:
                 return False
+            if "$ne" in cond:
+                if isinstance(val, list):
+                    if cond["$ne"] in val:
+                        return False
+                elif val == cond["$ne"]:
+                    return False
             if "$in" in cond and val not in cond["$in"]:
+                return False
+            if "$lt" in cond and (val is None or not (val < cond["$lt"])):
+                return False
+            if "$lte" in cond and (val is None or not (val <= cond["$lte"])):
+                return False
+            if "$gt" in cond and (val is None or not (val > cond["$gt"])):
+                return False
+            if "$gte" in cond and (val is None or not (val >= cond["$gte"])):
                 return False
             if "$regex" in cond:
                 flags = re.IGNORECASE if "i" in cond.get("$options", "") else 0
                 if not isinstance(val, str) or not re.search(cond["$regex"], val, flags):
                     return False
         else:
-            if isinstance(val, list):
+            if isinstance(val, list) and not isinstance(cond, list):
                 if cond not in val:
                     return False
             elif val != cond:
@@ -106,6 +132,30 @@ def _apply_projection(doc: dict, proj: dict | None) -> dict:
     for k in excludes:
         out.pop(k, None)
     return out
+
+
+def _apply_update_doc(base: dict, update: dict, *, is_insert: bool) -> dict:
+    doc = dict(base)
+    if is_insert and "$setOnInsert" in update:
+        doc.update(copy.deepcopy(update["$setOnInsert"]))
+    if "$set" in update:
+        doc.update(copy.deepcopy(update["$set"]))
+    for k, delta in update.get("$inc", {}).items():
+        doc[k] = int(doc.get(k, 0)) + int(delta)
+    for k, cap in update.get("$max", {}).items():
+        cur = int(doc.get(k, 0))
+        doc[k] = max(cur, int(cap))
+    for k, spec in update.get("$addToSet", {}).items():
+        arr = list(doc.get(k) or [])
+        items = spec["$each"] if isinstance(spec, dict) and "$each" in spec else [spec]
+        for item in items:
+            if item not in arr:
+                arr.append(item)
+        doc[k] = arr
+    for k, target in update.get("$pull", {}).items():
+        arr = list(doc.get(k) or [])
+        doc[k] = [el for el in arr if el != target]
+    return doc
 
 
 class StrictInMemoryCollection:
@@ -139,6 +189,10 @@ class StrictInMemoryCollection:
                     continue
                 if existing.get(field) == val:
                     raise DuplicateKeyError(f"E11000 duplicate key on {self.name}.{field}: {val!r}")
+        if self.name == "work_orders" and doc.get("is_active_standard_order") is True:
+            for i, existing in enumerate(self.docs):
+                if i != ignore_idx and existing.get("is_active_standard_order") is True and existing.get("asset_id") == doc.get("asset_id"):
+                    raise DuplicateKeyError(f"E11000 duplicate active standard order on work_orders.asset_id: {doc.get('asset_id')!r}")
 
     def find_one(self, query: dict | None = None, projection: dict | None = None, *, session=None):
         if self.fail_with is not None:
@@ -175,9 +229,7 @@ class StrictInMemoryCollection:
         with self._lock:
             for i, existing in enumerate(self.docs):
                 if _matches_filter(existing, query):
-                    updated = dict(existing)
-                    if "$set" in update:
-                        updated.update(update["$set"])
+                    updated = _apply_update_doc(existing, update, is_insert=False)
                     self._validate(updated)
                     self._check_unique(updated, ignore_idx=i)
                     self.docs[i] = updated
@@ -198,22 +250,14 @@ class StrictInMemoryCollection:
         with self._lock:
             for i, existing in enumerate(self.docs):
                 if _matches_filter(existing, query):
-                    new_doc = dict(existing)
-                    for k, delta in update.get("$inc", {}).items():
-                        new_doc[k] = int(new_doc.get(k, 0)) + int(delta)
-                    for k, cap in update.get("$max", {}).items():
-                        cur = int(new_doc.get(k, 0))
-                        new_doc[k] = max(cur, int(cap))
+                    new_doc = _apply_update_doc(existing, update, is_insert=False)
                     self._validate(new_doc)
                     self.docs[i] = new_doc
                     return dict(new_doc if return_document == ReturnDocument.AFTER else existing)
             if not upsert:
                 return None
-            created = dict(query)
-            for k, delta in update.get("$inc", {}).items():
-                created[k] = int(delta)
-            for k, cap in update.get("$max", {}).items():
-                created[k] = max(int(created.get(k, 0)), int(cap))
+            seed = {k: v for k, v in query.items() if not isinstance(v, dict)}
+            created = _apply_update_doc(seed, update, is_insert=True)
             self._validate(created)
             self.docs.append(created)
             return dict(created)
@@ -227,6 +271,9 @@ class StrictInMemoryDatabase:
             "users": ("user_id", "username"),
             "areas": ("area_id", "ward_code"),
             "assets": ("asset_id",),
+            "inspections": ("inspection_id",),
+            "complaints": ("complaint_id",),
+            "attachments": ("attachment_id", "storage_key"),
             "maintenance_history": ("maintenance_id", "failure_id"),
             "work_orders": ("work_order_id", "legacy_order_id"),
             "risk_assessments": ("risk_score_id",),
@@ -256,6 +303,7 @@ class FakeMongoManager:
         self.config = mongo.MongoConfig(uri="mongodb://localhost:27017/", db_name=db.name)
         self.closed = False
         self.transaction_count = 0
+        self.active_transactions = 0
 
     def ping(self):
         return {"ok": True, "ping": 1, "is_replica_set": True, "set_name": "rs0", "db_name": self.db.name, "target": "***"}
@@ -265,19 +313,31 @@ class FakeMongoManager:
 
     @contextmanager
     def transaction(self, *, require_replica_set: bool = True):
-        # Simulated rollback/commit snapshot for offline unit tests (excludes counters, matching server behavior).
+        # Simulated rollback/commit snapshot for offline unit tests (preserves monotonic ID counters while rolling back CAP:: slots).
         self.transaction_count += 1
+        self.active_transactions += 1
         snapshots = {
             name: copy.deepcopy(col.docs)
             for name, col in self.db._cols.items()
             if name != "counters"
         }
+        cap_snapshots = copy.deepcopy([
+            d for d in self.db._cols["counters"].docs
+            if str(d.get("_id", "")).startswith("CAP::")
+        ])
         try:
             yield object()
         except Exception:
             for name, docs in snapshots.items():
                 self.db._cols[name].docs = docs
+            non_cap = [
+                d for d in self.db._cols["counters"].docs
+                if not str(d.get("_id", "")).startswith("CAP::")
+            ]
+            self.db._cols["counters"].docs = non_cap + cap_snapshots
             raise
+        finally:
+            self.active_transactions -= 1
 
     def close(self):
         self.closed = True
@@ -487,7 +547,7 @@ def _seed_migrated_baseline(db: StrictInMemoryDatabase):
     })
 
     # Counters pre-seeded above migrated IDs matching Phase 2C live Atlas state
-    for cname, seq in (("USR", 10), ("AREA", 1), ("RS", 10), ("HIST", 57), ("AUD", 1)):
+    for cname, seq in (("USR", 10), ("AREA", 1), ("WO", 1), ("RS", 10), ("HIST", 57), ("AUD", 1)):
         db["counters"].insert_one({"_id": cname, "seq": seq})
 
 
@@ -669,18 +729,19 @@ def test_mongo_asset_creation_updates_validation_and_counters(mongo_env):
         seqs = list(pool.map(lambda _: counters.next_seq("CMP"), range(25)))
     assert len(seqs) == 25 and len(set(seqs)) == 25
 
-    # Unmigrated Phase 3B routes still return 503 safely; never create local ward.db
-    assert adm.get("/api/complaints").status_code == 503
-    assert adm.get("/api/orders").status_code == 503
-    assert adm.get("/api/overview").status_code == 503
-    assert adm.get("/api/analytics").status_code == 503
-
     # Verify PATCH DTO matches SQLite describe contract (no history) and logs risk_assessment + asset_events + audit_logs
     assert "history" not in upd_json
     assert len(list(db["risk_assessments"].find({"asset_id": aid}))) == 2
     assert [ev["event_type"] for ev in db["asset_events"].find({"asset_id": aid})] == ["registration", "risk_update"]
     assert adm.patch(f"/api/assets/{aid}", json={"condition": True}, headers=H).status_code == 400
     assert adm.post("/api/assets", json={"type": "Streetlight", "name": "BadMap", "place": "P", "criticality": 3, "map_x": "abc", "map_y": 100}, headers=H).status_code == 400
+
+    # Remaining unmigrated routes/tools (check-photo, register_asset, record_triage) return 503; Phase 3B-4B/4C agent actions return 200
+    assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    assert adm.post("/api/agent/run", json={}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"message": "Hello"}, headers=H).status_code == 200
 
 
 def test_mongo_outage_returns_503_without_sqlite_fallback(mongo_env, tmp_path):
@@ -721,13 +782,14 @@ def test_adversarial_rbac_forged_roles_and_sort_order(mongo_env):
         doc = db["users"].find_one({"username": uname})
         assert doc["role"] == "citizen" and doc["legacy_team_name"] is None and doc["skills"] == []
 
-    # Admin /api/users rejects super_admin creation just like SQLite and preserves role sort order
+    # Admin /api/users rejects unknown roles (400) and super_admin escalation (403) while preserving role sort order
     adm, _ = _login(app, "admin", "admin123")
-    assert adm.post("/api/users", json={"username": "sa", "name": "SA", "password": "password123", "role": "super_admin"}, headers=H).status_code == 400
+    assert adm.post("/api/users", json={"username": "badrole", "name": "Bad", "password": "password123", "role": "unknown_role"}, headers=H).status_code == 400
+    assert adm.post("/api/users", json={"username": "sa", "name": "SA", "password": "password123", "role": "super_admin"}, headers=H).status_code == 403
     roles_order = [u["role"] for u in adm.get("/api/users").get_json()]
     assert roles_order == sorted(roles_order) and roles_order.index("employee") < roles_order.index("public")
 
-    # Seeded super_admin must not implicitly expand admin or staff privileges without explicit grant
+    # Seeded super_admin has explicit admin/staff + policy access, while ordinary admin is blocked (403) from policy routes
     db["users"].insert_one({
         "user_id": "USR-00099",
         "legacy_user_id": 99,
@@ -749,8 +811,10 @@ def test_adversarial_rbac_forged_roles_and_sort_order(mongo_env):
     })
     sa, sa_res = _login(app, "superadm", "super12345")
     assert sa_res.status_code == 200 and sa_res.get_json()["user"]["role"] == "super_admin"
-    assert sa.get("/api/users").status_code == 403
-    assert sa.get("/api/assets").status_code == 403
+    assert sa.get("/api/users").status_code == 200
+    assert sa.get("/api/assets").status_code == 200
+    assert sa.get("/api/admin/risk-policy").status_code == 200
+    assert adm.get("/api/admin/risk-policy").status_code == 403
 
 
 def test_sqlite_vs_mongodb_asset_api_contract_parity(mongo_env, tmp_path):
@@ -842,6 +906,62 @@ def test_asset_id_collision_guard_and_multi_document_consistency(mongo_env):
         assert len(list(db["risk_assessments"].find({}))) == rs_before
     finally:
         db["audit_logs"].fail_with = None
+
+
+def test_top5_settings_and_password_mongodb_parity(mongo_env, monkeypatch):
+    app, db, _ = mongo_env
+    UserRepo(db, CounterRepo(db)).create_user(
+        username="superadmin",
+        name="Super Admin",
+        password="superadmin-pass",
+        role="super_admin",
+        actor_role="system_cli",
+        created_by="SYSTEM_CLI",
+    )
+    citizen, _ = _login(app, "citizen", "citizen123")
+    admin, _ = _login(app, "admin", "admin123")
+    superadmin, _ = _login(app, "superadmin", "superadmin-pass")
+
+    assert citizen.get("/api/settings").status_code == 403
+    s0 = admin.get("/api/settings")
+    assert s0.status_code == 200
+    assert s0.get_json()["storage"]["backend"] == "mongodb"
+
+    # 1 & 3. Save AI sim mode + Ward/Map settings into risk_policies (SYSTEM-SETTINGS) & audit_logs
+    save_res = admin.post("/api/settings", json={
+        "ai_model": "gemini-3-flash-preview",
+        "ai_sim_mode": "503",
+        "ward_label": "Mongo Ward 16",
+        "map_zoom": "15",
+        "map_theme": "dark",
+    }, headers=H)
+    assert save_res.status_code == 200
+    assert save_res.get_json()["settings"]["ward_label"] == "Mongo Ward 16"
+    assert admin.get("/api/me").get_json()["settings"]["ward_label"] == "Mongo Ward 16"
+
+    # Simulated 503 fallback in MongoDB agent planning cycle
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    run_res = admin.post("/api/agent/run", json={}, headers=H)
+    assert run_res.status_code == 200
+    assert run_res.get_json()["fallback_used"] is True
+
+    # 2. Teams capacity update & creation updates POLICY-DEFAULT and syncs CAP:: counter
+    t_upd = admin.post("/api/settings/teams", json={"action": "update", "name": "Electrical crew", "capacity": 8}, headers=H)
+    assert t_upd.status_code == 200
+    assert any(t["name"] == "Electrical crew" and t["capacity"] == 8 for t in t_upd.get_json()["teams"])
+    t_add = admin.post("/api/settings/teams", json={"action": "create", "name": "East Electrical", "skill": "electrical", "capacity": 4}, headers=H)
+    assert t_add.status_code == 200
+    assert any(t["name"] == "East Electrical" and t["capacity"] == 4 for t in t_add.get_json()["teams"])
+    assert db["counters"].find_one({"_id": "CAP::East Electrical"}) is not None
+
+    # 4. Health check, CSV exports, and reset-demo guard on MongoDB
+    assert admin.post("/api/settings/test-mongo", json={}, headers=H).status_code == 200
+    assert admin.get("/api/settings/export/complaints").status_code == 200
+    assert superadmin.post("/api/settings/reset-demo", json={}, headers=H).status_code == 400
+
+    # 5. Password change persisted in MongoDB users collection
+    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "mongo-new-pass"}, headers=H).status_code == 200
+    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "mongo-new-pass"}, headers=H).status_code == 200
 
 
 # ---------------------------------------------------------------------------

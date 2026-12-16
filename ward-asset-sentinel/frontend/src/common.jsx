@@ -20,10 +20,10 @@ export const Toast = createContext(() => {});
 export function useAction() {
   const toast = useContext(Toast);
   const [busy, setBusy] = useState(false);
-  const run = async (path, body, message, after) => {
+  const run = async (path, body, message, after, method) => {
     setBusy(true);
     try {
-      const result = await api(path, body);
+      const result = await api(path, body, method);
       if (message) toast(typeof message === "function" ? message(result) : message);
       after?.(result);
       return result;
@@ -37,6 +37,12 @@ export function useAction() {
 }
 
 export const Pill = ({ tone, children }) => <span className={`pill ${tone}`}>{children}</span>;
+
+export function formatOrderId(id) {
+  const s = String(id ?? "").trim();
+  if (!s) return "WO-?";
+  return /^WO-/i.test(s) ? s : `WO-${s}`;
+}
 
 export const Photo = ({ name, label }) =>
   name ? (
@@ -500,6 +506,7 @@ const ROLE_CHAT_META = {
     ],
   },
 };
+ROLE_CHAT_META.super_admin = ROLE_CHAT_META.admin;
 
 const DEPARTMENTS = [
   { label: "Electrical (Streetlight / CCTV)", types: ["Streetlight", "CCTV camera"] },
@@ -649,9 +656,9 @@ export function AssistantPanel({ user, ai, open, onClose }) {
         intro: "Let's verify completed field work step-by-step.",
         stepTitle: "Step 1 of 2: Select Work Order in Review",
         prompt: "Which work order would you like to review?",
-        bullets: orders.map((o) => `WO-${o.id} · ${o.asset_name} (${o.team || "Inspection"})`),
+        bullets: orders.map((o) => `${formatOrderId(o.id)} · ${o.asset_name} (${o.team || "Inspection"})`),
         options: [
-          ...orders.map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "verify_order", order: o })),
+          ...orders.map((o) => ({ label: `${formatOrderId(o.id)} · ${o.asset_name}`, kind: "verify_order", order: o })),
           { label: "Cancel", kind: "cancel" },
         ],
       });
@@ -665,7 +672,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const startCompleteWizard = async () => {
     setBusy(true);
     try {
-      const orders = (await api("orders")).filter((o) => o.status === "assigned");
+      const orders = (await api("orders")).filter((o) => o.status === "assigned" || o.status === "in_progress");
       if (!orders.length) {
         pushAi({ text: "You have no pending assigned work orders right now.", options: meta.welcomeOptions.slice(0, 2) });
         return;
@@ -675,9 +682,9 @@ export function AssistantPanel({ user, ai, open, onClose }) {
         intro: "I will guide you through marking a work order done step-by-step.",
         stepTitle: "Step 1 of 3: Select Assigned Work Order",
         prompt: "Which work order did you finish?",
-        bullets: orders.map((o) => `WO-${o.id} · ${o.asset_name} (due ${o.due_on})`),
+        bullets: orders.map((o) => `${formatOrderId(o.id)} · ${o.asset_name} (due ${o.due_on})`),
         options: [
-          ...orders.map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "complete_order", order: o })),
+          ...orders.map((o) => ({ label: `${formatOrderId(o.id)} · ${o.asset_name}`, kind: "complete_order", order: o })),
           { label: "Cancel", kind: "cancel" },
         ],
       });
@@ -691,20 +698,20 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const startAssignWizard = async () => {
     setBusy(true);
     try {
-      const [orders, ov] = await Promise.all([api("orders"), api("overview")]);
-      const open = orders.filter((o) => o.status === "queued" || o.status === "assigned");
+      const [orders, teams] = await Promise.all([api("orders"), api("work-order-teams")]);
+      const open = orders.filter((o) => o.status === "queued" || o.status === "assigned" || o.status === "in_progress");
       if (!open.length) {
         pushAi({ text: "No queued or assignable work orders found.", options: meta.welcomeOptions.slice(0, 2) });
         return;
       }
-      setWizard({ flow: "assign", step: "order", teams: ov.teams || [] });
+      setWizard({ flow: "assign", step: "order", teams: teams || [] });
       pushAi({
         intro: "Let's assign a maintenance crew step-by-step.",
         stepTitle: "Step 1 of 2: Select Work Order",
         prompt: "Which work order do you want to assign?",
-        bullets: open.slice(0, 8).map((o) => `WO-${o.id} · ${o.asset_name} (${o.team || "unassigned"})`),
+        bullets: open.slice(0, 8).map((o) => `${formatOrderId(o.id)} · ${o.asset_name} (${o.team || "unassigned"})`),
         options: [
-          ...open.slice(0, 8).map((o) => ({ label: `WO-${o.id} · ${o.asset_name}`, kind: "assign_order", order: o, teams: ov.teams || [] })),
+          ...open.slice(0, 8).map((o) => ({ label: `${formatOrderId(o.id)} · ${o.asset_name}`, kind: "assign_order", order: o, teams: teams || [] })),
           { label: "Cancel", kind: "cancel" },
         ],
       });
@@ -867,7 +874,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
 
     // Verify wizard transitions
     if (opt.kind === "verify_order") {
-      pushUser(`WO-${opt.order.id} · ${opt.order.asset_name}`);
+      pushUser(`${formatOrderId(opt.order.id)} · ${opt.order.asset_name}`);
       setWizard({ flow: "verify", step: "decision", order: opt.order });
       pushAi({
         stepTitle: "Step 2 of 2: Verification Decision",
@@ -894,7 +901,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
 
     // Technician complete work order transitions
     if (opt.kind === "complete_order") {
-      pushUser(`WO-${opt.order.id} · ${opt.order.asset_name}`);
+      pushUser(`${formatOrderId(opt.order.id)} · ${opt.order.asset_name}`);
       setWizard({ flow: "complete", step: "photo", order: opt.order });
       pushAi({
         stepTitle: "Step 2 of 3: Attach Required Proof Photo",
@@ -936,11 +943,11 @@ export function AssistantPanel({ user, ai, open, onClose }) {
 
     // Admin assign team transitions
     if (opt.kind === "assign_order") {
-      pushUser(`WO-${opt.order.id} · ${opt.order.asset_name}`);
+      pushUser(`${formatOrderId(opt.order.id)} · ${opt.order.asset_name}`);
       setWizard({ flow: "assign", step: "team", order: opt.order });
       pushAi({
         stepTitle: "Step 2 of 2: Choose Maintenance Team",
-        prompt: `Assign WO-${opt.order.id} (${opt.order.asset_name}) to which team?`,
+        prompt: `Assign ${formatOrderId(opt.order.id)} (${opt.order.asset_name}) to which team?`,
         bullets: opt.teams.map((t) => `${t.name} (${t.skill} · ${t.load}/${t.capacity})`),
         options: [
           ...opt.teams.map((t) => ({ label: t.name, kind: "assign_submit", order: opt.order, team: t.name })),

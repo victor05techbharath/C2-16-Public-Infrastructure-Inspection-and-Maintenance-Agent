@@ -1764,10 +1764,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def sync_target_schema(*, db_name: str | None = None) -> dict[str, Any]:
-    """Applies ward/mongo.py strict validators and indexes separately from data migration."""
-    cfg = mongo.MongoConfig.from_env(db_name=db_name)
-    with mongo.MongoManager(cfg) as mgr:
+def sync_target_schema(
+    *,
+    db_name: str | None = None,
+    environ: Mapping[str, str] | None = None,
+    client_factory: Any = None,
+) -> dict[str, Any]:
+    """
+    Applies ward/mongo.py strict validators and indexes strictly to c2_16_wardsense_staging.
+    Rejects non-staging environments, production/system DBs, URI mismatches, and placeholders
+    before constructing any MongoClient.
+    """
+    cfg = mongo.resolve_staging_only_config(
+        environ,
+        db_name=db_name,
+        operation="staging schema initialization (--sync-schema)",
+    )
+    with mongo.MongoManager(cfg, client_factory=client_factory) as mgr:
         ping_info = mgr.ping()
         res = mgr.init_database(update_validators=True, create_indexes=True)
     return {
@@ -1782,10 +1795,16 @@ def sync_target_schema(*, db_name: str | None = None) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    load_env_file()
 
     if args.sync_schema:
         if args.dry_run:
+            dry_env = dict(os.environ)
+            load_env_file(environ=dry_env)
+            mongo.validate_staging_dry_run_flags(
+                dry_env,
+                db_name=args.db_name,
+                operation="staging schema initialization (--sync-schema --dry-run)",
+            )
             schemas = mongo.build_collection_schemas()
             indexes = mongo.build_collection_indexes()
             payload = {
@@ -1799,6 +1818,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.report.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(payload, indent=2))
             return 0
+        load_env_file()
         payload = sync_target_schema(db_name=args.db_name)
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)
@@ -1821,6 +1841,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(payload, indent=2))
         return 2
 
+    load_env_file()
     plan = build_sqlite_migration_plan(
         sqlite_path=args.sqlite_path,
         uploads_dir=args.uploads_dir,

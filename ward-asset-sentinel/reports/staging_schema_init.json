@@ -1,0 +1,42 @@
+{
+  "action": "sync_schema",
+  "dry_run": false,
+  "connection": {
+    "ok": true,
+    "target": "mongodb+srv://***:***@c2-16-cluster.v1jlvso.mongodb.net/c2_16_wardsense_staging?retryWrites=true&w=majority&authSource=admin",
+    "db_name": "c2_16_wardsense_staging"
+  },
+  "created_collections": [
+    "users",
+    "areas",
+    "assets",
+    "inspections",
+    "complaints",
+    "work_orders",
+    "risk_assessments",
+    "maintenance_history",
+    "asset_events",
+    "attachments",
+    "audit_logs",
+    "risk_policies",
+    "agent_logs",
+    "counters"
+  ],
+  "updated_collections": [],
+  "indexes_ensured": {
+    "users": 5,
+    "areas": 6,
+    "assets": 6,
+    "inspections": 4,
+    "complaints": 7,
+    "work_orders": 6,
+    "risk_assessments": 3,
+    "maintenance_history": 5,
+    "asset_events": 4,
+    "attachments": 4,
+    "audit_logs": 5,
+    "risk_policies": 1,
+    "agent_logs": 1,
+    "counters": 0
+  }
+}

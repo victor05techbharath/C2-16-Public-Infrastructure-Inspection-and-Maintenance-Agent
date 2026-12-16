@@ -1,21 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { requestApi } from "./http";
 
-export async function api(path, body) {
-  const options = { headers: { "X-Ward": "1" } };
-  if (body !== undefined) {
-    options.method = "POST";
-    if (body instanceof FormData) options.body = body;
-    else {
-      options.headers["Content-Type"] = "application/json";
-      options.body = JSON.stringify(body);
-    }
-  }
-  const res = await fetch("/api/" + path, options).catch(() => {
-    throw new Error("Cannot reach the server.");
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Something went wrong.");
-  return data;
+export async function api(path, body, method) {
+  return requestApi(fetch, path, body, method);
 }
 
 /** Loads a resource and refreshes it periodically so roles see each other's changes. */

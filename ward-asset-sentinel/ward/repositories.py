@@ -70,6 +70,101 @@ def _normalize_skill_token(skill: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(skill or "").strip().lower()).strip("_")
 
 
+_SKILL_SYNONYMS: dict[str, frozenset[str]] = {
+    "electrical": frozenset({"electrical", "lighting", "electronics", "cctv"}),
+    "roads": frozenset({"roads", "civil"}),
+    "drainage": frozenset({"drainage", "pumps"}),
+    "water": frozenset({"water", "pumps", "mechanical"}),
+}
+
+
+def skill_matches_required(candidate_skill: str, required_skill: str) -> bool:
+    """Matches exact skill or Visakhapatnam technician specialty synonyms without loosening cross-trade safety."""
+    cand = _normalize_skill_token(candidate_skill)
+    req = _normalize_skill_token(required_skill)
+    if not cand or not req:
+        return False
+    if cand == req:
+        return True
+    return cand in _SKILL_SYNONYMS.get(req, frozenset())
+
+
+def resolve_legacy_or_skill_teams(db: Any, *, session: Any = None) -> list[dict[str, Any]]:
+    """Returns configured legacy_teams or synthesizes canonical skill teams from Visakhapatnam technicians and risk.TYPES."""
+    kw = {"session": session} if session is not None else {}
+    policy = db["risk_policies"].find_one({"policy_id": "POLICY-DEFAULT"}, {"legacy_teams": 1}, **kw)
+    raw_teams = list((policy or {}).get("legacy_teams") or [])
+    if not raw_teams:
+        area = db["areas"].find_one({"active": True}, {"legacy_teams": 1}, **kw)
+        raw_teams = list((area or {}).get("legacy_teams") or [])
+    if raw_teams:
+        catalog: list[dict[str, Any]] = []
+        for t in raw_teams:
+            name = t.get("legacy_team_name")
+            if name:
+                skill_raw = str(t.get("skill") or "")
+                can_skill = str(t.get("canonical_skill") or _normalize_skill_token(skill_raw))
+                catalog.append(
+                    {
+                        "name": name,
+                        "skill": skill_raw,
+                        "canonical_skill": can_skill,
+                        "capacity": int(t.get("capacity", 3)),
+                        "source": "legacy",
+                    }
+                )
+        catalog.sort(key=lambda item: item["name"])
+        return catalog
+
+    # Visakhapatnam dataset fallback: synthesize deterministic teams from asset risk skills + technician skills
+    skill_displays: dict[str, str] = {}
+    for meta in risk.TYPES.values():
+        sk_label = str(meta[2])
+        skill_displays[_normalize_skill_token(sk_label)] = sk_label
+
+    cap_by_skill: dict[str, int] = {}
+    tech_cursor = db["users"].find(
+        {"role": "technician"},
+        {"_id": 0, "skills": 1, "status": 1, "workload_capacity": 1},
+        **kw,
+    )
+    for u in tech_cursor:
+        is_active = str(u.get("status") or "").strip().lower() == "active"
+        cap_val = max(1, int(u.get("workload_capacity") or 3))
+        for raw_sk in u.get("skills") or []:
+            tok = _normalize_skill_token(raw_sk)
+            if not tok:
+                continue
+            skill_displays.setdefault(tok, tok.replace("_", " ").title())
+            if is_active:
+                cap_by_skill[tok] = cap_by_skill.get(tok, 0) + cap_val
+
+    out: list[dict[str, Any]] = []
+    for tok, disp in sorted(skill_displays.items(), key=lambda kv: kv[1]):
+        out.append(
+            {
+                "name": f"{disp} Team",
+                "skill": disp,
+                "canonical_skill": tok,
+                "capacity": max(3, cap_by_skill.get(tok, 5)),
+                "source": "skills",
+            }
+        )
+    return out
+
+
+def format_tech_team_label(doc: Mapping[str, Any]) -> str | None:
+    """Formats a technician team display label from legacy_team_name or canonical skills."""
+    legacy = doc.get("legacy_team_name")
+    if legacy:
+        return str(legacy)
+    skills = [str(s).strip() for s in (doc.get("skills") or []) if str(s).strip()]
+    if skills and str(doc.get("role") or "").strip().lower() == "technician":
+        first = _normalize_skill_token(skills[0]).replace("_", " ").title()
+        return f"{first} Team" if first else None
+    return None
+
+
 def _api_role_from_doc(doc: Mapping[str, Any]) -> str:
     """Maps canonical stored MongoDB role back to existing frontend/API contract."""
     stored = str(doc.get("role") or "").strip().lower()
@@ -99,11 +194,12 @@ def _user_dto(doc: Mapping[str, Any], *, include_admin_fields: bool = False) -> 
         "username": doc["username"],
         "name": doc["full_name"],
         "role": _api_role_from_doc(doc),
-        "team": doc.get("legacy_team_name"),
+        "team": format_tech_team_label(doc),
     }
     if include_admin_fields:
         dto["status"] = doc.get("status", "active")
         dto["assigned_area_ids"] = list(doc.get("assigned_area_ids") or [])
+        dto["skills"] = list(doc.get("skills") or [])
     return dto
 
 
@@ -200,6 +296,21 @@ class UserRepo:
             return None
         return _user_dto(doc)
 
+    def change_password(self, uid: Any, current_password: str, new_password: str) -> None:
+        doc = self._find_by_uid(uid)
+        if not doc or doc.get("status") != "active":
+            raise service.Refused("Account not found.")
+        if not check_password_hash(str(doc.get("password_hash") or ""), str(current_password or "")):
+            raise service.Refused("Current password is incorrect.")
+        raw_new = str(new_password or "")
+        if len(raw_new) < 8:
+            raise service.Refused("Use a password of at least 8 characters.")
+        now_dt = _utc_now()
+        self.users.update_one(
+            {"user_id": doc["user_id"]},
+            {"$set": {"password_hash": generate_password_hash(raw_new), "updated_at": now_dt}},
+        )
+
     def authenticate(self, username: str, password: str) -> dict[str, Any] | None:
         normalized = str(username or "").strip().lower()
         if not normalized:
@@ -213,6 +324,21 @@ class UserRepo:
             return None
         return _user_dto(doc)
 
+    def change_password(self, uid: Any, current_password: str, new_password: str) -> None:
+        doc = self._find_by_uid(uid)
+        if not doc or doc.get("status") != "active":
+            raise service.Refused("Account not found.")
+        if not check_password_hash(str(doc.get("password_hash") or ""), str(current_password or "")):
+            raise service.Refused("Current password is incorrect.")
+        raw_new = str(new_password or "")
+        if len(raw_new) < 8:
+            raise service.Refused("Use a password of at least 8 characters.")
+        now_dt = _utc_now()
+        self.users.update_one(
+            {"user_id": doc["user_id"]},
+            {"$set": {"password_hash": generate_password_hash(raw_new), "updated_at": now_dt}},
+        )
+
     def list_users(self) -> list[dict[str, Any]]:
         docs = self.users.find(
             {},
@@ -224,6 +350,7 @@ class UserRepo:
                 "full_name": 1,
                 "role": 1,
                 "legacy_team_name": 1,
+                "skills": 1,
                 "status": 1,
                 "assigned_area_ids": 1,
             },
@@ -236,22 +363,18 @@ class UserRepo:
         target = str(team_name or "").strip()
         if not target:
             return None
-        policy = self.policies.find_one({"policy_id": "POLICY-DEFAULT"}, {"legacy_teams": 1})
-        for team in (policy or {}).get("legacy_teams", []):
-            if team.get("legacy_team_name") == target:
+        target_low = target.lower()
+        target_tok = _normalize_skill_token(target)
+        for item in resolve_legacy_or_skill_teams(self.db):
+            name_low = item["name"].strip().lower()
+            skill_tok = _normalize_skill_token(item["skill"])
+            can_tok = _normalize_skill_token(item["canonical_skill"])
+            if name_low == target_low or (target_tok and target_tok in (skill_tok, can_tok)):
                 return {
-                    "name": target,
-                    "skill": team.get("canonical_skill") or _normalize_skill_token(team.get("skill", "")),
-                    "capacity": int(team.get("capacity", 3)),
+                    "name": item["name"],
+                    "skill": item["canonical_skill"] or _normalize_skill_token(item["skill"]),
+                    "capacity": int(item["capacity"]),
                 }
-        for area in self.areas.find({"legacy_teams.legacy_team_name": target}, {"legacy_teams": 1}):
-            for team in area.get("legacy_teams", []):
-                if team.get("legacy_team_name") == target:
-                    return {
-                        "name": target,
-                        "skill": team.get("canonical_skill") or _normalize_skill_token(team.get("skill", "")),
-                        "capacity": int(team.get("capacity", 3)),
-                    }
         return None
 
     def _default_area_ids(self, canonical_role: str) -> list[str]:
@@ -291,6 +414,8 @@ class UserRepo:
             raise service.Refused("That username is taken.")
 
         canonical_role = _LEGACY_TO_CANONICAL_ROLE[raw_role]
+        if canonical_role == "super_admin" and str(actor_role or "").strip().lower() not in ("super_admin", "system_cli"):
+            raise PermissionError("Only super_admin can provision super_admin accounts.")
         skills: list[str] = []
         capacity = 0
         team_label: str | None = None
@@ -363,6 +488,21 @@ class UserRepo:
                 self.users.delete_one({"user_id": user_id})
                 raise
         return _user_dto(doc)
+
+    def change_password(self, uid: Any, current_password: str, new_password: str) -> None:
+        doc = self._find_by_uid(uid)
+        if not doc or doc.get("status") != "active":
+            raise service.Refused("Account not found.")
+        if not check_password_hash(str(doc.get("password_hash") or ""), str(current_password or "")):
+            raise service.Refused("Current password is incorrect.")
+        raw_new = str(new_password or "")
+        if len(raw_new) < 8:
+            raise service.Refused("Use a password of at least 8 characters.")
+        now_dt = _utc_now()
+        self.users.update_one(
+            {"user_id": doc["user_id"]},
+            {"$set": {"password_hash": generate_password_hash(raw_new), "updated_at": now_dt}},
+        )
 
 
 class AreaAssetRepo:
@@ -454,6 +594,65 @@ class AreaAssetRepo:
 
         return failures_by_asset, complaints_by_asset, open_orders_by_asset
 
+    def _build_persisted_risk_snapshot(
+        self,
+        *,
+        asset_doc: Mapping[str, Any],
+        failures: list[dict[str, Any]],
+        complaints: list[dict[str, Any]],
+        ref_date: date,
+        now_dt: datetime,
+        rs_id: str,
+        trigger_type: str = "manual",
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Computes active-policy risk snapshot and historical risk_assessments doc without duplication."""
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
+        cond_scale = asset_doc.get("condition_rating_scale", risk.CONDITION_SCALE_CANONICAL)
+        r = risk.score(
+            asset_doc,
+            failures,
+            complaints,
+            today=ref_date,
+            condition_scale=cond_scale,
+            complaint_criticality_threshold=threshold,
+            policy_version=policy_ver,
+        )
+        top_factors = sorted(r["factors"], key=lambda f: -f["contribution"])[:2]
+        explanation = f"{r['band']} risk ({r['score']}/100): " + ", ".join(
+            f"{f['label']}={f['contribution']}" for f in top_factors
+        )
+        latest_risk = {
+            "score": int(r["score"]),
+            "band": r["band"],
+            "recurring_failure": bool(r["recurring"]),
+            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
+            "policy_version": int(policy_ver),
+            "complaint_criticality_threshold": int(threshold),
+            "calculated_at": now_dt,
+            "explanation": explanation,
+        }
+        risk_doc = {
+            "risk_score_id": rs_id,
+            "asset_id": asset_doc["asset_id"],
+            "trigger_type": trigger_type,
+            "calculated_at": now_dt,
+            "risk_score": int(r["score"]),
+            "raw_weighted_score": int(r["raw_score"]),
+            "risk_band": r["band"],
+            "weights_used": dict(r["weights"]),
+            "factors_norm": {f["key"]: float(f["normalized"]) for f in r["factors"]},
+            "recurring_failure_flag": bool(r["recurring"]),
+            "recurring_rule_matched": r["recurrence_rule_matched"],
+            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
+            "policy_id": "POLICY-DEFAULT",
+            "policy_version": int(policy_ver),
+            "complaint_criticality_threshold": int(threshold),
+            "explanation": explanation,
+        }
+        return latest_risk, risk_doc
+
     def _build_asset_dto(
         self,
         doc: Mapping[str, Any],
@@ -461,6 +660,9 @@ class AreaAssetRepo:
         complaints: list[dict[str, Any]],
         open_wo: Mapping[str, Any] | None,
         ref_date: date,
+        *,
+        complaint_criticality_threshold: int | None = None,
+        policy_version: int | None = None,
     ) -> dict[str, Any]:
         cond_scale = doc.get("condition_rating_scale") or risk.CONDITION_SCALE_CANONICAL
         r = risk.score(
@@ -469,6 +671,8 @@ class AreaAssetRepo:
             complaints,
             today=ref_date,
             condition_scale=cond_scale,
+            complaint_criticality_threshold=complaint_criticality_threshold,
+            policy_version=policy_version,
         )
         r["factors"] = [_factor_to_api(f) for f in r["factors"]]
         p = risk.plan(
@@ -555,6 +759,9 @@ class AreaAssetRepo:
 
         asset_ids = [d["asset_id"] for d in docs]
         failures_map, complaints_map, orders_map = self._batch_context(asset_ids)
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
         ref_date = _utc_today()
 
         items = [
@@ -564,6 +771,8 @@ class AreaAssetRepo:
                 complaints_map.get(d["asset_id"], []),
                 orders_map.get(d["asset_id"]),
                 ref_date,
+                complaint_criticality_threshold=threshold,
+                policy_version=policy_ver,
             )
             for d in docs
         ]
@@ -582,12 +791,17 @@ class AreaAssetRepo:
         if not doc:
             raise service.Refused("That asset does not exist.")
         failures_map, complaints_map, orders_map = self._batch_context([asset_id])
+        from .policy import RiskPolicyRepo
+
+        threshold, policy_ver = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version()
         dto = self._build_asset_dto(
             doc,
             failures_map.get(asset_id, []),
             complaints_map.get(asset_id, []),
             orders_map.get(asset_id),
             _utc_today(),
+            complaint_criticality_threshold=threshold,
+            policy_version=policy_ver,
         )
         history_docs = self.events.find(
             {"asset_id": asset_id},
@@ -700,36 +914,16 @@ class AreaAssetRepo:
             "created_at": now_dt,
             "updated_at": now_dt,
         }
-        r = risk.score(doc, [], [], today=today_dt.date(), condition_scale=risk.CONDITION_SCALE_CANONICAL)
-        top_factors = sorted(r["factors"], key=lambda f: -f["contribution"])[:2]
-        explanation = f"{r['band']} risk ({r['score']}/100): " + ", ".join(
-            f"{f['label']}={f['contribution']}" for f in top_factors
+        doc["latest_risk"], risk_doc = self._build_persisted_risk_snapshot(
+            asset_doc=doc,
+            failures=[],
+            complaints=[],
+            ref_date=today_dt.date(),
+            now_dt=now_dt,
+            rs_id=rs_id,
+            trigger_type="manual",
         )
-        doc["latest_risk"] = {
-            "score": int(r["score"]),
-            "band": r["band"],
-            "recurring_failure": bool(r["recurring"]),
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "calculated_at": now_dt,
-            "explanation": explanation,
-        }
         doc["active_standard_order"] = None
-
-        risk_doc = {
-            "risk_score_id": rs_id,
-            "asset_id": asset_id,
-            "trigger_type": "manual",
-            "calculated_at": now_dt,
-            "risk_score": int(r["score"]),
-            "raw_weighted_score": int(r["raw_score"]),
-            "risk_band": r["band"],
-            "weights_used": dict(r["weights"]),
-            "factors_norm": {f["key"]: float(f["normalized"]) for f in r["factors"]},
-            "recurring_failure_flag": bool(r["recurring"]),
-            "recurring_rule_matched": r["recurrence_rule_matched"],
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "explanation": explanation,
-        }
         event_doc = {
             "history_id": hist_id,
             "asset_id": asset_id,
@@ -868,45 +1062,19 @@ class AreaAssetRepo:
         updated_doc = {**doc, **patch}
 
         failures_map, complaints_map, orders_map = self._batch_context([asset_id])
-        r = risk.score(
-            updated_doc,
-            failures_map.get(asset_id, []),
-            complaints_map.get(asset_id, []),
-            today=now_dt.date(),
-            condition_scale=updated_doc.get("condition_rating_scale", risk.CONDITION_SCALE_CANONICAL),
-        )
-        top_factors = sorted(r["factors"], key=lambda f: -f["contribution"])[:2]
-        explanation = f"{r['band']} risk ({r['score']}/100): " + ", ".join(
-            f"{f['label']}={f['contribution']}" for f in top_factors
-        )
-        patch["latest_risk"] = {
-            "score": int(r["score"]),
-            "band": r["band"],
-            "recurring_failure": bool(r["recurring"]),
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "calculated_at": now_dt,
-            "explanation": explanation,
-        }
-        updated_doc["latest_risk"] = patch["latest_risk"]
-
         rs_id, _ = self.counters.next_business_id("RS", 5)
         hist_id, _ = self.counters.next_business_id("HIST", 5)
         aud_id, _ = self.counters.next_business_id("AUD", 5)
-        risk_doc = {
-            "risk_score_id": rs_id,
-            "asset_id": asset_id,
-            "trigger_type": "manual",
-            "calculated_at": now_dt,
-            "risk_score": int(r["score"]),
-            "raw_weighted_score": int(r["raw_score"]),
-            "risk_band": r["band"],
-            "weights_used": dict(r["weights"]),
-            "factors_norm": {f["key"]: float(f["normalized"]) for f in r["factors"]},
-            "recurring_failure_flag": bool(r["recurring"]),
-            "recurring_rule_matched": r["recurrence_rule_matched"],
-            "criticality_floor_applied": bool(r["criticality_floor_applied"]),
-            "explanation": explanation,
-        }
+        patch["latest_risk"], risk_doc = self._build_persisted_risk_snapshot(
+            asset_doc=updated_doc,
+            failures=failures_map.get(asset_id, []),
+            complaints=complaints_map.get(asset_id, []),
+            ref_date=now_dt.date(),
+            now_dt=now_dt,
+            rs_id=rs_id,
+            trigger_type="manual",
+        )
+        updated_doc["latest_risk"] = patch["latest_risk"]
         is_retired = patch.get("status") == "retired"
         event_doc = {
             "history_id": hist_id,
@@ -933,7 +1101,8 @@ class AreaAssetRepo:
             "timestamp": now_dt,
         }
 
-        prior_snapshot = {k: doc.get(k) for k in patch if k in doc}
+        prior_set = {k: doc[k] for k in patch if k in doc}
+        prior_unset = {k: "" for k in patch if k not in doc}
         if self.tx_factory is not None:
             with self.tx_factory() as session:
                 kw = {"session": session} if session is not None else {}
@@ -956,8 +1125,13 @@ class AreaAssetRepo:
                     self.events.delete_one({"history_id": hist_id})
                 if stage >= 2:
                     self.risk_assessments.delete_one({"risk_score_id": rs_id})
-                if stage >= 1 and prior_snapshot:
-                    self.assets.update_one({"asset_id": asset_id}, {"$set": prior_snapshot})
+                if stage >= 1 and (prior_set or prior_unset):
+                    rollback_op = {}
+                    if prior_set:
+                        rollback_op["$set"] = prior_set
+                    if prior_unset:
+                        rollback_op["$unset"] = prior_unset
+                    self.assets.update_one({"asset_id": asset_id}, rollback_op)
                 raise
 
         return self._build_asset_dto(
@@ -966,4 +1140,15 @@ class AreaAssetRepo:
             complaints_map.get(asset_id, []),
             orders_map.get(asset_id),
             now_dt.date(),
+            complaint_criticality_threshold=patch["latest_risk"]["complaint_criticality_threshold"],
+            policy_version=patch["latest_risk"]["policy_version"],
         )
+
+
+from .work_order_mongo import WorkOrderRepo  # noqa: E402,F401
+from .workflow_mongo import (  # noqa: E402,F401
+    AttachmentRepo,
+    ComplaintRepo,
+    InspectionFailureRepo,
+    MongoWorkflowService,
+)

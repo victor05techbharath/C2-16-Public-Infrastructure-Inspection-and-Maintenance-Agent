@@ -19,6 +19,26 @@ def _load_env():
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
+def verify_and_describe_storage(app):
+    """Verifies database connectivity for the active backend and returns an accurate startup banner."""
+    backend = app.config["STORAGE_BACKEND"]
+    if backend == "sqlite":
+        con = db.connect(app.config["DB"])
+        try:
+            seed(con)
+            con.execute("SELECT 1").fetchone()
+            con.commit()
+        finally:
+            con.close()
+        return f"Storage backend: sqlite (verified db={Path(app.config['DB']).name})."
+
+    mgr = app.extensions["mongo"]
+    info = mgr.ping()
+    if not info.get("ok"):
+        raise RuntimeError("MongoDB connectivity check failed.")
+    return f"Storage backend: mongodb (verified target={info['target']}, db={info['db_name']}, operational=ready)."
+
+
 if __name__ == "__main__":
     _load_env()
     parser = argparse.ArgumentParser(description="WardSense — Ward Asset Sentinel")
@@ -27,16 +47,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     app = create_app()
-    if app.config["STORAGE_BACKEND"] == "sqlite":
-        con = db.connect(app.config["DB"])
-        seed(con)
-        con.commit()
-        con.close()
-    else:
-        mgr = app.extensions["mongo"]
-        info = mgr.ping()
-        print(f"MongoDB connected ({info['target']}, db={info['db_name']}); runtime services remain in Phase 3A foundation mode.")
+    banner = verify_and_describe_storage(app)
     start_scheduler(app)
+    sched_state = "active" if app.config.get("SCHEDULER_ACTIVE") else "disabled"
+    print(f"{banner} Scheduler: {sched_state}.")
     print(f"Open http://localhost:{args.port}")
     try:
         app.run(host=args.host, port=args.port, threaded=True)

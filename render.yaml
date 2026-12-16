@@ -1,0 +1,48 @@
+# Render Blueprint for C2-16 WardSense (Staging Configuration Template)
+# Set secret values interactively in the Render Dashboard (sync: false). Never commit real credentials.
+services:
+  - type: web
+    name: wardsense-staging
+    runtime: python
+    rootDir: ward-asset-sentinel
+    buildCommand: pip install -r requirements.txt && npm ci --include=dev && npm run build
+    startCommand: gunicorn -c gunicorn.conf.py wsgi:app
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: WARD_ENV
+        value: staging
+      - key: APP_ENV
+        value: staging
+      - key: STORAGE_BACKEND
+        value: mongodb
+      - key: MONGO_DB_NAME
+        value: c2_16_wardsense_staging
+      - key: MONGO_URI
+        sync: false
+      - key: ENABLE_SCHEDULER
+        value: "0"
+      - key: HTTPS
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATA_DIR
+        value: /tmp/ward-data
+      - key: AI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: OPENROUTER_MODEL
+        value: google/gemini-2.5-flash-lite
+      - key: AI_CACHE_TTL_SECONDS
+        value: "15"
+      - key: AI_QUOTA_COOLDOWN_SECONDS
+        value: "60"
+      - key: GOOGLE_MAPS_API_KEY
+        sync: false

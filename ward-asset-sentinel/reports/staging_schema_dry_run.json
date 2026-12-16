@@ -1,0 +1,6 @@
+{
+  "action": "sync_schema",
+  "dry_run": true,
+  "collections": 14,
+  "expected_non_id_indexes": 57
+}

@@ -1,7 +1,9 @@
-import React, { useState } from "react";
-import { useData } from "./api";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, useAction } from "./common";
+import React, { useContext, useState } from "react";
+import { api, useData } from "./api";
+import { buildComplaintFormData } from "./complaintPayload";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, useAction } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
+import { getComplaintCriticalityMeta } from "./policyContract";
 
 function statusTone(status) {
   if (status === "Resolved") return "Resolved";
@@ -131,25 +133,16 @@ export function Report({ go, openChat }) {
   return (
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="panel">
-        <h2>Apply Complaint via AI Chatbot</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>Every complaint is processed through the WardSense AI Chatbot.</p>
+        <h2>Report Infrastructure Issue</h2>
+        <p className="muted" style={{ marginBottom: 10 }}>Submit a complaint directly with optional photo evidence and GPS location.</p>
         <Loading state={places}>{(list) => (
           <Form
             onSubmit={(data, form) => {
-              const assetId = data.get("asset_id");
-              const issue = data.get("text");
-              const fd = new FormData();
-              fd.set("message", `File a complaint on ${assetId}: ${issue}`);
-              const file = data.get("photo");
-              if (file && file.size > 0) fd.set("photo", file);
-              if (where) {
-                fd.set("lat", where.lat);
-                fd.set("lng", where.lng);
-              }
-              run("agent/chat", fd, (r) => r.actions?.[0] || "Sent via AI Chatbot.", () => {
+              const fd = buildComplaintFormData(data, where);
+              run("complaints", fd, (r) => `Complaint C-${r.id} submitted.`, () => {
                 form.reset();
                 setWhere(null);
-                openChat?.();
+                setNote("");
                 window.dispatchEvent(new Event("ward-refresh"));
                 go("track");
               });
@@ -168,7 +161,7 @@ export function Report({ go, openChat }) {
               <button type="button" onClick={locate}>Add my GPS location</button>
               <span className="muted">{note || (where ? `${where.lat.toFixed(4)}, ${where.lng.toFixed(4)}` : "Or click on the map")}</span>
             </div>
-            <button className="primary" disabled={busy}>Submit via AI Chatbot →</button>
+            <button className="primary" disabled={busy}>Submit Complaint →</button>
           </Form>
         )}</Loading>
       </div>
@@ -270,6 +263,7 @@ export function Complaints({ go, openOnMap }) {
           const lat = hasGps ? Number(c.lat) : null;
           const lng = hasGps ? Number(c.lng) : null;
           const isOpen = openLocId === c.id;
+          const crit = getComplaintCriticalityMeta(c);
 
           return (
             <article className="panel" key={c.id}>
@@ -290,6 +284,9 @@ export function Complaints({ go, openOnMap }) {
                       <Icon name="pin" size={14} /> {isOpen ? "Close Location" : "View Location"}
                     </button>
                   )}
+                  {crit && crit.isCritical && (
+                    <Pill tone="Critical">Critical · {crit.score}/{crit.threshold}</Pill>
+                  )}
                   <Pill tone={statusTone(c.status)}>{c.status}</Pill>
                 </div>
               </div>
@@ -297,6 +294,7 @@ export function Complaints({ go, openOnMap }) {
               <p className="muted">
                 {c.place} · {c.created_on}
                 {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
+                {crit && ` · Criticality ${crit.score}/${crit.threshold}`}
               </p>
               {!hasGps && (
                 <p className="muted" style={{ marginTop: 6 }}>
@@ -572,6 +570,28 @@ export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
 }
 
 export function Profile({ user }) {
+  const toast = useContext(Toast);
+  const [act, actErr] = useAction();
+  const [pw, setPw] = useState({ current_password: "", new_password: "", confirm_password: "" });
+
+  async function submitPw(e) {
+    e.preventDefault();
+    if (pw.new_password !== pw.confirm_password) {
+      toast("New passwords do not match.");
+      return;
+    }
+    const res = await act(() =>
+      api("POST", "/api/account/password", {
+        current_password: pw.current_password,
+        new_password: pw.new_password,
+      })
+    );
+    if (res?.ok) {
+      setPw({ current_password: "", new_password: "", confirm_password: "" });
+      toast("Password updated.");
+    }
+  }
+
   return (
     <div className="panel narrow">
       <h2>Account Profile</h2>
@@ -581,6 +601,34 @@ export function Profile({ user }) {
         <div className="row between"><span className="muted">Role</span><Pill tone="Info">{user.role}</Pill></div>
         {user.team && <div className="row between"><span className="muted">Assigned Team</span><b>{user.team}</b></div>}
       </div>
+      <form className="stack" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }} onSubmit={submitPw}>
+        <b>Change Password</b>
+        {actErr && <div style={{ color: "#fca5a5", fontSize: 13 }}>{actErr}</div>}
+        <Field label="Current Password">
+          <input
+            type="password"
+            value={pw.current_password}
+            onChange={(e) => setPw({ ...pw, current_password: e.target.value })}
+          />
+        </Field>
+        <Field label="New Password (min 8 chars)">
+          <input
+            type="password"
+            value={pw.new_password}
+            onChange={(e) => setPw({ ...pw, new_password: e.target.value })}
+          />
+        </Field>
+        <Field label="Confirm New Password">
+          <input
+            type="password"
+            value={pw.confirm_password}
+            onChange={(e) => setPw({ ...pw, confirm_password: e.target.value })}
+          />
+        </Field>
+        <div className="row">
+          <button className="btn primary" type="submit">Update Password</button>
+        </div>
+      </form>
     </div>
   );
 }
