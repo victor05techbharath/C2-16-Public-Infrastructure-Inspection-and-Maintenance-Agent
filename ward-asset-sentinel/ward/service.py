@@ -206,9 +206,10 @@ def verify(con, order_id, approved, replaced, comment, user):
     asset_id = order["asset_id"]
     if not approved:
         due = (today() + timedelta(days=2)).isoformat()
+        prior_info = f" [prior note: {order['note'] or '-'}, prior photo: {order['photo'] or 'none'}]"
         con.execute("UPDATE orders SET status=?, due_on=?, photo=NULL, ai_check=NULL WHERE id=?",
                     ("assigned" if order["team"] else "queued", due, order_id))
-        event(con, asset_id, "note", f"WO-{order_id} rejected and reopened. {comment}".strip(), user["name"])
+        event(con, asset_id, "note", f"WO-{order_id} rejected and reopened. {comment}{prior_info}".strip(), user["name"])
         dispatch(con)
         return
     now = today().isoformat()
@@ -340,3 +341,114 @@ def create_team(con, name, skill, capacity, user):
     con.execute("INSERT INTO teams(name,skill,capacity) VALUES(?,?,?)", (tname, skill, cap))
     audit_setting(con, user["name"], f"Created maintenance team {tname} ({skill}, capacity {cap})")
     dispatch(con)
+
+
+def record_work_order_progress(con, order_id, note, user):
+    clean_note = str(note or "").strip()[:500]
+    if not clean_note:
+        raise Refused("Please provide a progress update note.")
+    order = get_order(con, order_id)
+    if order["status"] not in ("assigned",):
+        raise Refused("Progress updates can only be added while work is assigned.")
+    role = str(user.get("role") or "").strip().lower()
+    if role == "technician" and order.get("team") != user.get("team"):
+        raise Refused("This job is not assigned to your team.")
+    con.execute("UPDATE orders SET note=? WHERE id=?", (clean_note, order_id))
+    event(con, order["asset_id"], "progress", f"WO-{order_id} progress: {clean_note}", user.get("name") or user.get("username") or "Staff")
+    prog_count = con.execute(
+        "SELECT COUNT(*) FROM events WHERE asset_id=? AND kind='progress' AND text LIKE ?",
+        (order["asset_id"], f"%WO-{order_id}%"),
+    ).fetchone()[0]
+    return {"ok": True, "order_id": order_id, "status": order["status"], "note": clean_note, "progress_count": int(prog_count)}
+
+
+def get_work_order_detail(con, order_id, user):
+    order = get_order(con, order_id)
+    role = str(user.get("role") or "").strip().lower()
+    if role == "technician" and order.get("team") != user.get("team"):
+        raise Refused("This job is not assigned to your team.")
+    if role not in ("technician", "employee", "admin", "super_admin"):
+        raise Refused("You do not have access to this work order.")
+    asset = get_asset(con, order["asset_id"])
+    r = assess(con, asset)
+    ev_rows = [
+        dict(row)
+        for row in con.execute(
+            "SELECT on_date, kind, text, actor FROM events WHERE asset_id=? ORDER BY id DESC LIMIT 40",
+            (asset["id"],),
+        )
+    ]
+    progress_updates = [
+        {
+            "at": ev["on_date"],
+            "by": ev["actor"],
+            "by_name": ev["actor"],
+            "by_role": "technician",
+            "note": ev["text"].split(": ", 1)[-1] if ": " in ev["text"] else ev["text"],
+        }
+        for ev in ev_rows
+        if ev["kind"] == "progress" and f"WO-{order['id']}" in ev["text"]
+    ]
+    rejection_history = [
+        {"rejected_at": ev["on_date"], "rejected_by": ev["actor"], "comment": ev["text"]}
+        for ev in ev_rows
+        if f"WO-{order['id']} rejected" in ev["text"]
+    ]
+    complaints = [
+        c["text"]
+        for c in con.execute(
+            "SELECT text FROM complaints WHERE asset_id=? AND resolved_on IS NULL ORDER BY id DESC",
+            (asset["id"],),
+        )
+    ]
+    timeline = [
+        {"at": ev["on_date"], "kind": ev["kind"], "actor": ev["actor"], "summary": ev["text"]}
+        for ev in ev_rows
+    ]
+    ver_decision = "approved" if order["status"] == "closed" else ("rejected" if rejection_history else None)
+    prog_reversed = list(reversed(progress_updates))
+    rej_reversed = list(reversed(rejection_history))
+    return {
+        "id": order["id"],
+        "work_order_id": f"WO-{order['id']}",
+        "asset_id": asset["id"],
+        "asset_name": asset["name"],
+        "asset_type": asset["type"],
+        "place": asset["place"],
+        "status": order["status"],
+        "kind": order["kind"],
+        "reason": order["reason"],
+        "source": order["source"],
+        "priority": r["band"],
+        "escalated": bool(order["escalated"]),
+        "safety_hazard": False,
+        "team": order["team"],
+        "assignee_id": None,
+        "due_on": order["due_on"],
+        "created_on": order["created_on"],
+        "closed_on": order["closed_on"],
+        "note": order["note"],
+        "photo": order["photo"],
+        "photo_url": f"/api/photos/{order['photo']}" if order["photo"] else None,
+        "ai_check": order["ai_check"],
+        "complaints": complaints,
+        "linked_complaints": complaints,
+        "risk": r,
+        "progress_updates": prog_reversed,
+        "progress_count": len(prog_reversed),
+        "completion_evidence": (
+            {"notes": order["note"], "photo": order["photo"]}
+            if (order["photo"] or order["status"] in ("review", "closed"))
+            else None
+        ),
+        "verification": {
+            "decision": ver_decision,
+            "verified_at": order["closed_on"],
+        },
+        "verification_decision": ver_decision,
+        "rejection_history": rej_reversed,
+        "rejection_count": len(rej_reversed),
+        "timeline": timeline,
+        "audit_trail": [ev for ev in timeline if ev.get("kind") in ("progress", "order", "verified", "reopened")],
+        "available_teams": team_load(con) if role in ("admin", "super_admin") else [],
+    }

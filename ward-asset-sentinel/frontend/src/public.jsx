@@ -571,8 +571,22 @@ export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
 
 export function Profile({ user }) {
   const toast = useContext(Toast);
-  const [act, actErr] = useAction();
+  const [busy, setBusy] = useState(false);
+  const [actErr, setActErr] = useState("");
   const [pw, setPw] = useState({ current_password: "", new_password: "", confirm_password: "" });
+
+  async function act(fn) {
+    setBusy(true);
+    setActErr("");
+    try {
+      return await fn();
+    } catch (e) {
+      setActErr(e?.message || "Password update failed.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submitPw(e) {
     e.preventDefault();
@@ -581,7 +595,7 @@ export function Profile({ user }) {
       return;
     }
     const res = await act(() =>
-      api("POST", "/api/account/password", {
+      api("account/password", {
         current_password: pw.current_password,
         new_password: pw.new_password,
       })

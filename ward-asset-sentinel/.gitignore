@@ -18,6 +18,7 @@ venv/
 .env.*
 !.env.example
 !.env.staging.example
+!.env.staging.local.example
 !.env.sample
 
 # Credentials and private keys

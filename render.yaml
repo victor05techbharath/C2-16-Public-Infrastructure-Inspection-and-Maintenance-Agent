@@ -46,3 +46,26 @@ services:
         value: "60"
       - key: GOOGLE_MAPS_API_KEY
         sync: false
+
+  - type: cron
+    name: wardsense-staging-planner
+    runtime: python
+    rootDir: ward-asset-sentinel
+    schedule: "0 2 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python scripts/run_planning_cycle.py --apply
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: WARD_ENV
+        value: staging
+      - key: APP_ENV
+        value: staging
+      - key: STORAGE_BACKEND
+        value: mongodb
+      - key: MONGO_DB_NAME
+        value: c2_16_wardsense_staging
+      - key: MONGO_URI
+        sync: false
+      - key: ENABLE_SCHEDULER
+        value: "0"

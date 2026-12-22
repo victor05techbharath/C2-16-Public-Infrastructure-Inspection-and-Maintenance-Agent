@@ -14,6 +14,8 @@ from typing import Any, Callable, Mapping
 
 from pymongo import ASCENDING, DESCENDING, ReturnDocument
 from pymongo.errors import DuplicateKeyError
+import secrets
+import string
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import risk, service
@@ -28,6 +30,42 @@ _LEGACY_TO_CANONICAL_ROLE = {
     "admin": "admin",
     "super_admin": "super_admin",
 }
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def validate_email_value(raw: Any) -> str:
+    email = str(raw or "").strip().lower()
+    if not email or len(email) > 120 or not _EMAIL_RE.match(email):
+        raise service.Refused("Enter a valid email address.")
+    return email
+
+
+def validate_phone_value(raw: Any) -> str:
+    text = str(raw or "").strip()
+    digits = re.sub(r"\D", "", text)
+    if not 7 <= len(digits) <= 15 or len(text) > 25:
+        raise service.Refused("Enter a valid phone number.")
+    return text
+
+
+def validate_password_strength(password: Any) -> str:
+    pw = str(password or "")
+    if len(pw) < 8 or not any(ch.isalpha() for ch in pw) or not any(ch.isdigit() for ch in pw):
+        raise service.Refused("Password must be at least 8 characters and include both a letter and a number.")
+    return pw
+
+
+def generate_temp_password(length: int = 12) -> str:
+    length = max(10, int(length))
+    chars = [
+        secrets.choice(string.ascii_uppercase),
+        secrets.choice(string.ascii_lowercase),
+        secrets.choice(string.digits),
+    ]
+    pool = string.ascii_letters + string.digits
+    chars.extend(secrets.choice(pool) for _ in range(length - len(chars)))
+    secrets.SystemRandom().shuffle(chars)
+    return "".join(chars)
 
 
 def _utc_now() -> datetime:
@@ -193,8 +231,12 @@ def _user_dto(doc: Mapping[str, Any], *, include_admin_fields: bool = False) -> 
         "user_id": doc["user_id"],
         "username": doc["username"],
         "name": doc["full_name"],
+        "email": doc.get("email"),
+        "phone": doc.get("phone"),
         "role": _api_role_from_doc(doc),
         "team": format_tech_team_label(doc),
+        "is_active": doc.get("status", "active") == "active",
+        "must_change_password": bool(doc.get("must_change_password", False)),
     }
     if include_admin_fields:
         dto["status"] = doc.get("status", "active")
@@ -290,56 +332,95 @@ class UserRepo:
             return self.users.find_one({"user_id": text})
         return None
 
-    def get_active_session_user(self, uid: Any) -> dict[str, Any] | None:
+    def get_active_session_user(self, uid: Any, *, expected_session_version: int | None = None) -> dict[str, Any] | None:
         doc = self._find_by_uid(uid)
         if not doc or doc.get("status") != "active":
+            return None
+        doc_sv = int(doc.get("session_version") or 0)
+        if expected_session_version is not None and int(expected_session_version) != doc_sv:
             return None
         return _user_dto(doc)
 
-    def change_password(self, uid: Any, current_password: str, new_password: str) -> None:
+    def get_session_version(self, uid: Any) -> int:
         doc = self._find_by_uid(uid)
-        if not doc or doc.get("status") != "active":
-            raise service.Refused("Account not found.")
-        if not check_password_hash(str(doc.get("password_hash") or ""), str(current_password or "")):
-            raise service.Refused("Current password is incorrect.")
-        raw_new = str(new_password or "")
-        if len(raw_new) < 8:
-            raise service.Refused("Use a password of at least 8 characters.")
-        now_dt = _utc_now()
-        self.users.update_one(
-            {"user_id": doc["user_id"]},
-            {"$set": {"password_hash": generate_password_hash(raw_new), "updated_at": now_dt}},
-        )
+        if not doc:
+            return 0
+        return int(doc.get("session_version") or 0)
 
-    def authenticate(self, username: str, password: str) -> dict[str, Any] | None:
-        normalized = str(username or "").strip().lower()
+    def authenticate(self, identifier: str, password: str) -> tuple[dict[str, Any], int] | None:
+        normalized = str(identifier or "").strip().lower()
         if not normalized:
             return None
-        doc = self.users.find_one({"username": normalized})
+        doc = self.users.find_one({"$or": [{"username": normalized}, {"email": normalized}]})
         if not doc:
             return None
         if doc.get("status") != "active":
             return None
         if not check_password_hash(str(doc.get("password_hash") or ""), str(password or "")):
             return None
-        return _user_dto(doc)
+        return _user_dto(doc), int(doc.get("session_version") or 0)
 
-    def change_password(self, uid: Any, current_password: str, new_password: str) -> None:
+    def change_password(
+        self,
+        uid: Any,
+        current_password: str,
+        new_password: str,
+        *,
+        actor: Mapping[str, Any] | None = None,
+    ) -> int:
         doc = self._find_by_uid(uid)
         if not doc or doc.get("status") != "active":
             raise service.Refused("Account not found.")
         if not check_password_hash(str(doc.get("password_hash") or ""), str(current_password or "")):
             raise service.Refused("Current password is incorrect.")
-        raw_new = str(new_password or "")
-        if len(raw_new) < 8:
-            raise service.Refused("Use a password of at least 8 characters.")
+        raw_new = validate_password_strength(new_password)
         now_dt = _utc_now()
-        self.users.update_one(
-            {"user_id": doc["user_id"]},
-            {"$set": {"password_hash": generate_password_hash(raw_new), "updated_at": now_dt}},
-        )
+        new_sv = int(doc.get("session_version") or 0) + 1
+        new_hash = generate_password_hash(raw_new)
+        aud_id, _ = self.counters.next_business_id("AUD", 5)
+        audit_doc = {
+            "audit_id": aud_id,
+            "actor_id": str((actor or {}).get("user_id") or doc["user_id"]),
+            "actor_role": str((actor or {}).get("role") or _api_role_from_doc(doc)),
+            "action": "config_updated",
+            "target_type": "user",
+            "target_id": doc["user_id"],
+            "area_id": None,
+            "reason": f"Password changed by {doc['username']}.",
+            "metadata": {"must_change_password": False},
+            "timestamp": now_dt,
+        }
 
-    def list_users(self) -> list[dict[str, Any]]:
+        def _apply(session: Any = None) -> None:
+            kw = {"session": session} if session is not None else {}
+            self.users.update_one(
+                {"user_id": doc["user_id"]},
+                {
+                    "$set": {
+                        "password_hash": new_hash,
+                        "must_change_password": False,
+                        "session_version": new_sv,
+                        "updated_at": now_dt,
+                    }
+                },
+                **kw,
+            )
+            self.audit.insert_one(audit_doc, **kw)
+
+        if self.tx_factory is not None:
+            with self.tx_factory() as session:
+                _apply(session)
+        else:
+            _apply()
+        return new_sv
+
+    def list_users(
+        self,
+        *,
+        q: str | None = None,
+        role: str | None = None,
+        status: str | None = None,
+    ) -> list[dict[str, Any]]:
         docs = self.users.find(
             {},
             {
@@ -348,14 +429,34 @@ class UserRepo:
                 "legacy_user_id": 1,
                 "username": 1,
                 "full_name": 1,
+                "email": 1,
+                "phone": 1,
                 "role": 1,
                 "legacy_team_name": 1,
                 "skills": 1,
                 "status": 1,
                 "assigned_area_ids": 1,
+                "must_change_password": 1,
             },
         )
         dtos = [_user_dto(doc, include_admin_fields=True) for doc in docs]
+        if q:
+            needle = str(q).strip().lower()
+            dtos = [
+                u for u in dtos
+                if needle in str(u.get("username") or "").lower()
+                or needle in str(u.get("name") or "").lower()
+                or needle in str(u.get("email") or "").lower()
+                or needle in str(u.get("phone") or "").lower()
+            ]
+        if role:
+            target_role = str(role).strip().lower()
+            if target_role == "citizen":
+                target_role = "public"
+            dtos = [u for u in dtos if u["role"] == target_role]
+        if status:
+            target_status = str(status).strip().lower()
+            dtos = [u for u in dtos if u.get("status") == target_status]
         dtos.sort(key=lambda u: (u["role"], u["username"]))
         return dtos
 
@@ -386,32 +487,58 @@ class UserRepo:
         first = self.areas.find_one({"active": True}, {"area_id": 1})
         return [first["area_id"]] if first else []
 
+    def _derive_unique_username(self, *, base_hint: str) -> str:
+        stem = re.sub(r"[^a-z0-9._-]+", "", str(base_hint or "").split("@", 1)[0].lower())[:24] or "user"
+        cand = stem[:30]
+        idx = 1
+        while self.users.find_one({"username": cand}, {"_id": 1}):
+            suffix = f"_{idx}"
+            cand = f"{stem[:30 - len(suffix)]}{suffix}"
+            idx += 1
+        return cand
+
     def create_user(
         self,
         *,
-        username: str,
+        username: str | None = None,
         name: str,
-        password: str,
+        password: str | None = None,
         role: str,
         team: str | None = None,
+        email: str | None = None,
+        phone: str | None = None,
+        must_change_password: bool = False,
         created_by: str | None = "SELF_REGISTER",
         actor_role: str | None = None,
     ) -> dict[str, Any]:
-        norm_username = str(username or "").strip().lower()[:30]
         clean_name = str(name or "").strip()[:60]
-        raw_pw = str(password or "")
-        raw_role = str(role or "").strip().lower()
-
-        if not norm_username:
-            raise service.Refused("Please fill in: username.")
         if not clean_name:
             raise service.Refused("Please fill in: name.")
-        if len(raw_pw) < 8:
-            raise service.Refused("Use a password of at least 8 characters.")
+
+        norm_email = validate_email_value(email) if (email is not None and str(email).strip()) else None
+        norm_phone = validate_phone_value(phone) if (phone is not None and str(phone).strip()) else None
+
+        raw_username = str(username or "").strip().lower()[:30]
+        if not raw_username:
+            if not norm_email:
+                raise service.Refused("Please fill in: username.")
+            norm_username = self._derive_unique_username(base_hint=norm_email)
+        else:
+            norm_username = raw_username
+
+        raw_pw = str(password) if password is not None else ""
+        if raw_pw:
+            raw_pw = validate_password_strength(raw_pw)
+        else:
+            raise service.Refused("Password must be at least 8 characters and include both a letter and a number.")
+
+        raw_role = str(role or "").strip().lower()
         if raw_role not in _ALLOWED_API_ROLES:
             raise service.Refused("Choose a role.")
         if self.users.find_one({"username": norm_username}, {"_id": 1}):
             raise service.Refused("That username is taken.")
+        if norm_email and self.users.find_one({"email": norm_email}, {"_id": 1}):
+            raise service.Refused("An account with that email already exists.")
 
         canonical_role = _LEGACY_TO_CANONICAL_ROLE[raw_role]
         if canonical_role == "super_admin" and str(actor_role or "").strip().lower() not in ("super_admin", "system_cli"):
@@ -441,6 +568,10 @@ class UserRepo:
             "username": norm_username,
             "full_name": clean_name,
             "password_hash": generate_password_hash(raw_pw),
+            "email": norm_email,
+            "phone": norm_phone,
+            "must_change_password": bool(must_change_password),
+            "session_version": 0,
             "role": canonical_role,
             "source_role": raw_role,
             "status": "active",
@@ -475,13 +606,13 @@ class UserRepo:
                 try:
                     self.users.insert_one(doc, **kw)
                 except DuplicateKeyError as exc:
-                    raise service.Refused("That username is taken.") from exc
+                    raise service.Refused("That username or email is already in use.") from exc
                 self.audit.insert_one(audit_doc, **kw)
         else:
             try:
                 self.users.insert_one(doc)
             except DuplicateKeyError as exc:
-                raise service.Refused("That username is taken.") from exc
+                raise service.Refused("That username or email is already in use.") from exc
             try:
                 self.audit.insert_one(audit_doc)
             except Exception:
@@ -489,20 +620,177 @@ class UserRepo:
                 raise
         return _user_dto(doc)
 
-    def change_password(self, uid: Any, current_password: str, new_password: str) -> None:
+    def update_user(
+        self,
+        uid: Any,
+        updates: Mapping[str, Any],
+        *,
+        actor: Mapping[str, Any],
+    ) -> dict[str, Any]:
         doc = self._find_by_uid(uid)
-        if not doc or doc.get("status") != "active":
+        if not doc:
             raise service.Refused("Account not found.")
-        if not check_password_hash(str(doc.get("password_hash") or ""), str(current_password or "")):
-            raise service.Refused("Current password is incorrect.")
-        raw_new = str(new_password or "")
-        if len(raw_new) < 8:
-            raise service.Refused("Use a password of at least 8 characters.")
+        actor_uid = str(actor.get("user_id") or actor.get("id") or "")
+        actor_role = str(actor.get("role") or "").strip().lower()
+        target_cur_role = _api_role_from_doc(doc)
+        if target_cur_role == "super_admin" and actor_role != "super_admin":
+            raise PermissionError("Only super_admin may modify super_admin accounts.")
+
+        patch: dict[str, Any] = {}
+        if "name" in updates:
+            clean_n = str(updates.get("name") or "").strip()[:60]
+            if not clean_n:
+                raise service.Refused("Please fill in: name.")
+            patch["full_name"] = clean_n
+
+        if "email" in updates:
+            raw_e = str(updates.get("email") or "").strip()
+            if raw_e:
+                norm_e = validate_email_value(raw_e)
+                dup = self.users.find_one({"email": norm_e}, {"user_id": 1})
+                if dup and dup["user_id"] != doc["user_id"]:
+                    raise service.Refused("Another account already uses this email address.")
+                patch["email"] = norm_e
+            else:
+                patch["email"] = None
+
+        if "phone" in updates:
+            raw_p = str(updates.get("phone") or "").strip()
+            patch["phone"] = validate_phone_value(raw_p) if raw_p else None
+
+        if "role" in updates and updates.get("role") is not None:
+            new_role = str(updates.get("role") or "").strip().lower()
+            if new_role not in _ALLOWED_API_ROLES:
+                raise service.Refused("Choose a valid role.")
+            if new_role == "super_admin" and actor_role != "super_admin":
+                raise PermissionError("Only super_admin may assign super_admin privileges.")
+            if str(doc["user_id"]) == actor_uid and new_role != target_cur_role:
+                raise service.Refused("You cannot change your own role.")
+            new_can = _LEGACY_TO_CANONICAL_ROLE[new_role]
+            patch["role"] = new_can
+            patch["source_role"] = new_role
+        else:
+            new_can = str(doc.get("role") or "")
+
+        if new_can == "technician" and ("team" in updates or patch.get("role") == "technician"):
+            team_val = updates.get("team") if "team" in updates else doc.get("legacy_team_name")
+            resolved_team = self.resolve_team(str(team_val or ""))
+            if resolved_team is None:
+                raise service.Refused("Choose a valid team for the technician.")
+            patch["legacy_team_name"] = resolved_team["name"]
+            patch["skills"] = [resolved_team["skill"]] if resolved_team["skill"] else []
+            patch["workload_capacity"] = resolved_team["capacity"]
+        elif "role" in patch and new_can != "technician":
+            patch["legacy_team_name"] = None
+            patch["skills"] = []
+
+        if "is_active" in updates or "status" in updates:
+            if "is_active" in updates:
+                want_active = bool(updates.get("is_active"))
+                new_status = "active" if want_active else "disabled"
+            else:
+                new_status = str(updates.get("status") or "").strip().lower()
+                if new_status not in ("active", "disabled"):
+                    raise service.Refused("status must be active or disabled.")
+            if str(doc["user_id"]) == actor_uid and new_status != "active":
+                raise service.Refused("You cannot deactivate your own account.")
+            if target_cur_role == "super_admin" and new_status != "active":
+                raise service.Refused("Super Admin accounts cannot be deactivated here.")
+            patch["status"] = new_status
+            if new_status != "active":
+                patch["session_version"] = int(doc.get("session_version") or 0) + 1
+
+        if not patch:
+            return _user_dto(doc, include_admin_fields=True)
+
         now_dt = _utc_now()
-        self.users.update_one(
-            {"user_id": doc["user_id"]},
-            {"$set": {"password_hash": generate_password_hash(raw_new), "updated_at": now_dt}},
-        )
+        patch["updated_at"] = now_dt
+        aud_id, _ = self.counters.next_business_id("AUD", 5)
+        audit_doc = {
+            "audit_id": aud_id,
+            "actor_id": actor_uid or "ADMIN",
+            "actor_role": actor_role or "admin",
+            "action": "config_updated",
+            "target_type": "user",
+            "target_id": doc["user_id"],
+            "area_id": None,
+            "reason": f"Updated user account {doc['username']}.",
+            "metadata": {"updated_fields": sorted(k for k in patch if k != "updated_at")},
+            "timestamp": now_dt,
+        }
+
+        def _apply(session: Any = None) -> dict[str, Any]:
+            kw = {"session": session} if session is not None else {}
+            try:
+                self.users.update_one({"user_id": doc["user_id"]}, {"$set": patch}, **kw)
+            except DuplicateKeyError as exc:
+                raise service.Refused("Another account already uses that email address.") from exc
+            self.audit.insert_one(audit_doc, **kw)
+            fresh = self.users.find_one({"user_id": doc["user_id"]}, **kw) or {**doc, **patch}
+            return _user_dto(fresh, include_admin_fields=True)
+
+        if self.tx_factory is not None:
+            with self.tx_factory() as session:
+                return _apply(session)
+        return _apply()
+
+    def reset_user_password(
+        self,
+        uid: Any,
+        *,
+        actor: Mapping[str, Any],
+    ) -> tuple[dict[str, Any], str]:
+        doc = self._find_by_uid(uid)
+        if not doc:
+            raise service.Refused("Account not found.")
+        actor_uid = str(actor.get("user_id") or actor.get("id") or "")
+        actor_role = str(actor.get("role") or "").strip().lower()
+        if str(doc["user_id"]) == actor_uid:
+            raise service.Refused("Use Change Password to update your own password.")
+        if _api_role_from_doc(doc) == "super_admin" and actor_role != "super_admin":
+            raise PermissionError("Only super_admin may reset super_admin passwords.")
+
+        temp_pw = generate_temp_password()
+        new_sv = int(doc.get("session_version") or 0) + 1
+        now_dt = _utc_now()
+        aud_id, _ = self.counters.next_business_id("AUD", 5)
+        audit_doc = {
+            "audit_id": aud_id,
+            "actor_id": actor_uid or "ADMIN",
+            "actor_role": actor_role or "admin",
+            "action": "config_updated",
+            "target_type": "user",
+            "target_id": doc["user_id"],
+            "area_id": None,
+            "reason": f"Issued temporary password reset for {doc['username']}.",
+            "metadata": {"must_change_password": True},
+            "timestamp": now_dt,
+        }
+
+        def _apply(session: Any = None) -> dict[str, Any]:
+            kw = {"session": session} if session is not None else {}
+            self.users.update_one(
+                {"user_id": doc["user_id"]},
+                {
+                    "$set": {
+                        "password_hash": generate_password_hash(temp_pw),
+                        "must_change_password": True,
+                        "session_version": new_sv,
+                        "updated_at": now_dt,
+                    }
+                },
+                **kw,
+            )
+            self.audit.insert_one(audit_doc, **kw)
+            fresh = self.users.find_one({"user_id": doc["user_id"]}, **kw) or doc
+            return _user_dto(fresh, include_admin_fields=True)
+
+        if self.tx_factory is not None:
+            with self.tx_factory() as session:
+                dto = _apply(session)
+        else:
+            dto = _apply()
+        return dto, temp_pw
 
 
 class AreaAssetRepo:

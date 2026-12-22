@@ -2,6 +2,7 @@ import atexit
 import csv
 import io
 import os
+import re
 import secrets
 import threading
 import time
@@ -20,8 +21,31 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import agent, db, mongo, policy, risk, service
 from .agent_mongo import MongoAgentCoordinator, ProviderCircuitState, reject_spoofed_keys
 from .policy import RiskPolicyRepo
-from .repositories import AreaAssetRepo, CounterRepo, MongoWorkflowService, UserRepo
+from .repositories import (
+    AreaAssetRepo,
+    CounterRepo,
+    MongoWorkflowService,
+    UserRepo,
+    generate_temp_password,
+    validate_email_value,
+    validate_password_strength,
+    validate_phone_value,
+)
 from .work_order_mongo import WorkOrderRepo
+
+_CSV_FORMULA_RE = re.compile(r"^[ \t\r\n]*[=+\-@]")
+
+
+def sanitize_csv_cell(value):
+    """Neutralizes spreadsheet formula injection without altering legitimate numeric or date fields."""
+    if value is None:
+        return ""
+    if isinstance(value, (int, float, bool)):
+        return value
+    text_val = str(value)
+    if text_val.startswith(("\t", "\r")) or _CSV_FORMULA_RE.match(text_val):
+        return "'" + text_val
+    return text_val
 
 ROOT = Path(__file__).resolve().parent.parent
 STAFF = ("employee", "admin", "super_admin")
@@ -84,6 +108,10 @@ def create_app(
     (data / "uploads").mkdir(parents=True, exist_ok=True)
     configured_secret = os.environ.get("SECRET_KEY", "").strip()
     if not configured_secret:
+        if app_env_name in ("staging", "production"):
+            raise RuntimeError(
+                f"SECRET_KEY environment variable must be explicitly configured in {app_env_name} mode."
+            )
         key_file = data / "secret.key"
         if not key_file.exists():
             try:
@@ -243,14 +271,36 @@ def create_app(
                           (404, "Not found."), (413, "The photo is too large (6 MB limit)."), (429, "Too many attempts. Wait a few minutes.")):
         app.register_error_handler(code, lambda e, m=message, c=code: (jsonify(error=m), c))
 
+    def _sqlite_user_dto(row):
+        return {
+            "id": row["id"],
+            "username": row["username"],
+            "name": row["name"],
+            "email": row["email"],
+            "phone": row["phone"],
+            "role": row["role"],
+            "team": row["team"],
+            "is_active": bool(row["is_active"]),
+            "must_change_password": bool(row["must_change_password"]),
+        }
+
     def current_user():
         uid = session.get("uid")
         if not uid:
             return None
+        sv = int(session.get("sv", 0))
         if is_mongo():
-            return get_user_repo().get_active_session_user(uid)
-        row = con().execute("SELECT id,username,name,role,team FROM users WHERE id=?", (uid,)).fetchone()
-        return dict(row) if row else None
+            return get_user_repo().get_active_session_user(uid, expected_session_version=sv)
+        row = con().execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password,session_version "
+            "FROM users WHERE id=?",
+            (uid,),
+        ).fetchone()
+        if not row or not row["is_active"] or int(row["session_version"] or 0) != sv:
+            return None
+        return _sqlite_user_dto(row)
+
+    _PW_CHANGE_ALLOWLIST = frozenset({"/api/me", "/api/logout", "/api/account/password", "/api/change-password"})
 
     def need(*roles):
         def wrap(fn):
@@ -259,6 +309,11 @@ def create_app(
                 g.user = current_user()
                 if not g.user:
                     abort(401)
+                if g.user.get("must_change_password") and request.path not in _PW_CHANGE_ALLOWLIST:
+                    return jsonify(
+                        error="Please change your temporary password before continuing.",
+                        code="PASSWORD_CHANGE_REQUIRED",
+                    ), 403
                 if roles and g.user["role"] not in roles:
                     abort(403)
                 return fn(*args, **kwargs)
@@ -319,12 +374,20 @@ def create_app(
             return out
         return service.get_settings(con())
 
-    def append_mongo_audit(reason, *, target_type="system", target_id="SETTINGS"):
+    def _run_mongo_tx(fn):
+        mgr = app.extensions.get("mongo")
+        if mgr is not None:
+            with mgr.transaction() as sess:
+                return fn(sess)
+        return fn(None)
+
+    def append_mongo_audit(reason, *, target_type="system", target_id="SETTINGS", session=None):
         mdb = get_mongo_db(app)
         counter = CounterRepo(mdb)
         audit_id, _ = counter.next_business_id("AUD", 6)
         actor = getattr(g, "user", None) or {}
         actor_id = str(actor.get("user_id") or actor.get("id") or actor.get("username") or "system")
+        kw = {"session": session} if session is not None else {}
         mdb["audit_logs"].insert_one({
             "audit_id": audit_id,
             "actor_id": actor_id,
@@ -334,7 +397,7 @@ def create_app(
             "target_id": str(target_id or "SETTINGS"),
             "reason": str(reason or "Configuration updated.")[:400],
             "timestamp": datetime.now(timezone.utc),
-        })
+        }, **kw)
 
     def save_app_settings(updates, user):
         clean = service.validate_settings_updates(updates)
@@ -354,13 +417,44 @@ def create_app(
                 "updated_by": str((user or {}).get("username") or "admin"),
                 "app_settings": merged,
             }
-            if mdb["risk_policies"].find_one({"policy_id": "SYSTEM-SETTINGS"}, {"_id": 1}):
-                mdb["risk_policies"].update_one({"policy_id": "SYSTEM-SETTINGS"}, {"$set": fields})
-            else:
-                mdb["risk_policies"].insert_one({"policy_id": "SYSTEM-SETTINGS", **fields})
-            append_mongo_audit("Updated settings: " + ", ".join(sorted(clean)))
+
+            def _tx(tx_sess):
+                kw = {"session": tx_sess} if tx_sess is not None else {}
+                if mdb["risk_policies"].find_one({"policy_id": "SYSTEM-SETTINGS"}, {"_id": 1}, **kw):
+                    mdb["risk_policies"].update_one({"policy_id": "SYSTEM-SETTINGS"}, {"$set": fields}, **kw)
+                else:
+                    mdb["risk_policies"].insert_one({"policy_id": "SYSTEM-SETTINGS", **fields}, **kw)
+                append_mongo_audit("Updated settings: " + ", ".join(sorted(clean)), session=tx_sess)
+
+            _run_mongo_tx(_tx)
             return merged
         return service.save_settings(con(), clean, user)
+
+    def _run_mongo_triage(complaint_id, actor_snapshot):
+        if current_settings().get("ai_auto_triage", "1") != "1":
+            return
+        cfg = current_settings()
+        ai_model = cfg.get("ai_model")
+        ai_sim = cfg.get("ai_sim_mode")
+        wf_svc = get_workflow_service()
+        circuit = app.extensions["agent_provider_circuit"]
+
+        def _job():
+            try:
+                with agent.with_ai_runtime(model=ai_model, sim_mode=ai_sim):
+                    wf_svc.triage_complaint(
+                        complaint_id=complaint_id,
+                        actor=actor_snapshot,
+                        circuit_state=circuit,
+                        allow_ai=True,
+                    )
+            except Exception as exc:
+                app.logger.warning("Mongo complaint triage skipped safely (%s)", type(exc).__name__)
+
+        if ai_in_background:
+            threading.Thread(target=_job, daemon=True).start()
+        else:
+            _job()
 
     def run_ai(fn, *args):
         """AI problems never block the workflow: the rules have already been applied."""
@@ -388,58 +482,121 @@ def create_app(
     # ---------- accounts ----------
     @app.post("/api/login")
     def login():
-        username = text("username").lower()
-        who = (request.remote_addr, username)
+        raw_body = body()
+        identifier = str(raw_body.get("identifier") if raw_body.get("identifier") is not None else (raw_body.get("username") or "")).strip().lower()
+        if not identifier:
+            raise service.Refused("Please fill in: username.")
+        who = (request.remote_addr, identifier)
         recent = [t for t in failed_logins.get(who, []) if t > time.time() - 300]
         if len(recent) >= 5:
             abort(429)
-        pw = str(body().get("password") or "")
+        pw = str(raw_body.get("password") or "")
+        remember = bool(raw_body.get("remember"))
         if is_mongo():
-            user = get_user_repo().authenticate(username, pw)
-            if not user:
+            auth_res = get_user_repo().authenticate(identifier, pw)
+            if not auth_res:
                 failed_logins[who] = recent + [time.time()]
                 return jsonify(error="Wrong username or password."), 401
+            user, sv = auth_res
             failed_logins.pop(who, None)
             session.clear()
+            session.permanent = remember
             session["uid"] = user["id"]
+            session["sv"] = sv
             return jsonify(user=user)
-        row = con().execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
-        if not row or not check_password_hash(row["password_hash"], pw):
+        row = con().execute(
+            "SELECT * FROM users WHERE username=? OR LOWER(email)=?",
+            (identifier, identifier),
+        ).fetchone()
+        if not row or not row["is_active"] or not check_password_hash(row["password_hash"], pw):
             failed_logins[who] = recent + [time.time()]
             return jsonify(error="Wrong username or password."), 401
         failed_logins.pop(who, None)
         session.clear()
+        session.permanent = remember
         session["uid"] = row["id"]
+        session["sv"] = int(row["session_version"] or 0)
         return jsonify(user=current_user())
 
-    def create_user(role, team=None):
-        username, name, password = text("username", limit=30).lower(), text("name", limit=60), str(body().get("password") or "")
+    def create_user(role, team=None, *, must_change_password=False, require_explicit_password=True):
+        raw_body = body()
+        name = text("name", limit=60)
+        raw_pw = raw_body.get("password")
+        generated_temp = None
+        if raw_pw is None or str(raw_pw) == "":
+            if require_explicit_password:
+                raise service.Refused("Password must be at least 8 characters and include both a letter and a number.")
+            generated_temp = generate_temp_password()
+            password = generated_temp
+            must_change_password = True
+        else:
+            password = validate_password_strength(str(raw_pw))
+            if "confirm_password" in raw_body and str(raw_body.get("confirm_password") or "") != password:
+                raise service.Refused("Passwords do not match.")
+
+        raw_email = str(raw_body.get("email") or "").strip()
+        raw_phone = str(raw_body.get("phone") or "").strip()
+        norm_email = validate_email_value(raw_email) if raw_email else None
+        norm_phone = validate_phone_value(raw_phone) if raw_phone else None
+        raw_username = str(raw_body.get("username") or "").strip().lower()[:30]
+
         if is_mongo():
             actor = getattr(g, "user", None)
             created_by = actor["user_id"] if actor and actor.get("user_id") else "SELF_REGISTER"
             created = get_user_repo().create_user(
-                username=username,
+                username=raw_username or None,
                 name=name,
                 password=password,
                 role=role,
                 team=team,
+                email=norm_email,
+                phone=norm_phone,
+                must_change_password=must_change_password,
                 created_by=created_by,
                 actor_role=actor["role"] if actor else None,
             )
-            return created["id"]
-        if len(password) < 8:
-            raise service.Refused("Use a password of at least 8 characters.")
+            return created, generated_temp
+
+        if not raw_username:
+            if not norm_email:
+                raise service.Refused("Please fill in: username.")
+            import re as _re
+            stem = _re.sub(r"[^a-z0-9._-]+", "", norm_email.split("@", 1)[0])[:24] or "user"
+            cand = stem[:30]
+            idx = 1
+            while con().execute("SELECT 1 FROM users WHERE username=?", (cand,)).fetchone():
+                suf = f"_{idx}"
+                cand = f"{stem[:30 - len(suf)]}{suf}"
+                idx += 1
+            username = cand
+        else:
+            username = raw_username
         if con().execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
             raise service.Refused("That username is taken.")
-        return con().execute("INSERT INTO users(username,name,password_hash,role,team) VALUES(?,?,?,?,?)",
-                             (username, name, generate_password_hash(password), role, team)).lastrowid
+        if norm_email and con().execute("SELECT 1 FROM users WHERE LOWER(email)=?", (norm_email,)).fetchone():
+            raise service.Refused("An account with that email already exists.")
+        uid = con().execute(
+            "INSERT INTO users(username,name,password_hash,role,team,email,phone,is_active,must_change_password,session_version) "
+            "VALUES(?,?,?,?,?,?,?,1,?,0)",
+            (username, name, generate_password_hash(password), role, team, norm_email, norm_phone, 1 if must_change_password else 0),
+        ).lastrowid
+        row = con().execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password,session_version "
+            "FROM users WHERE id=?",
+            (uid,),
+        ).fetchone()
+        return _sqlite_user_dto(row), generated_temp
 
     @app.post("/api/register")
     def register():
-        uid = create_user("public")
-        session.clear()
-        session["uid"] = uid
-        return jsonify(user=current_user())
+        raw_body = body()
+        created, _ = create_user("public", require_explicit_password=True)
+        auto_login = raw_body.get("auto_login", True)
+        if auto_login:
+            session.clear()
+            session["uid"] = created["id"]
+            session["sv"] = 0
+        return jsonify(user=created)
 
     @app.post("/api/logout")
     def logout():
@@ -520,6 +677,7 @@ def create_app(
                 raw_lng=raw.get("lng"),
                 safety_hazard=haz,
             )
+            _run_mongo_triage(out["complaint_id"], dict(g.user))
             return jsonify(id=out["id"], complaint_id=out["complaint_id"]), 201
         cid = service.add_complaint(con(), text("asset_id"), g.user, text("text"), save_photo(),
                                     coordinate("lat", 90), coordinate("lng", 180))
@@ -764,6 +922,26 @@ def create_app(
             raise service.Refused("That work order does not exist.")
         return int(val)
 
+    @app.get("/api/orders/<order_id>")
+    @need("technician", *STAFF)
+    def order_detail(order_id):
+        if is_mongo():
+            return jsonify(get_workflow_service().get_work_order_detail(order_id=order_id, actor=g.user))
+        return jsonify(service.get_work_order_detail(con(), _sqlite_order_id(order_id), g.user))
+
+    @app.post("/api/orders/<order_id>/progress")
+    @need("technician", *STAFF)
+    def order_progress(order_id):
+        if is_mongo():
+            return jsonify(
+                get_workflow_service().record_work_order_progress(
+                    order_id=order_id,
+                    note=text("note"),
+                    actor=g.user,
+                )
+            )
+        return jsonify(service.record_work_order_progress(con(), _sqlite_order_id(order_id), text("note"), g.user))
+
     @app.post("/api/orders/<order_id>/submit")
     @need("technician")
     def submit(order_id):
@@ -901,28 +1079,74 @@ def create_app(
             trend=trend,
         )
 
+    @app.get("/api/agent/history")
+    @need()
+    def get_agent_history():
+        if is_mongo():
+            return jsonify(get_workflow_service().list_chat_history(actor=g.user, limit=50))
+        import json as _json
+        rows = con().execute(
+            "SELECT role, text, actions_json, created_at FROM chat_history WHERE user_id=? ORDER BY id ASC LIMIT 50",
+            (g.user["id"],),
+        ).fetchall()
+        out = []
+        for r in rows:
+            try:
+                acts = _json.loads(r["actions_json"]) if r["actions_json"] else []
+            except ValueError:
+                acts = []
+            out.append({"role": r["role"], "text": r["text"], "actions": acts, "time": r["created_at"]})
+        return jsonify(out)
+
+    @app.delete("/api/agent/history")
+    @need()
+    def delete_agent_history():
+        if is_mongo():
+            cleared = get_workflow_service().clear_chat_history(actor=g.user)
+            return jsonify(ok=True, cleared=cleared)
+        cur = con().execute("DELETE FROM chat_history WHERE user_id=?", (g.user["id"],))
+        return jsonify(ok=True, cleared=cur.rowcount)
+
     @app.post("/api/agent/chat")
     @need()
     def agent_chat():
         import json
+        from datetime import datetime, timezone
+
         raw_action = body().get("action")
         if isinstance(raw_action, str):
             try:
                 raw_action = json.loads(raw_action)
             except ValueError:
                 raw_action = None
+
+        def _save_sqlite_turn(turn_role, txt, acts=None):
+            now_s = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+            con().execute(
+                "INSERT INTO chat_history(user_id, role, text, actions_json, created_at) VALUES(?,?,?,?,?)",
+                (g.user["id"], turn_role, str(txt or "")[:1500], json.dumps(list(acts or [])), now_s),
+            )
+
         if is_mongo():
+            wf = get_workflow_service()
             payload_body = body()
             reject_spoofed_keys(payload_body, allow_team=False)
             if isinstance(raw_action, dict) and raw_action.get("tool"):
-                res = get_workflow_service().run_structured_chat_action(
-                    tool=str(raw_action["tool"]),
+                tool_name = str(raw_action["tool"])
+                res = wf.run_structured_chat_action(
+                    tool=tool_name,
                     args=raw_action.get("args") if isinstance(raw_action.get("args"), dict) else {},
                     actor=g.user,
                     photo_upload=request.files.get("photo"),
                     raw_lat=payload_body.get("lat"),
                     raw_lng=payload_body.get("lng"),
                 )
+                if tool_name == "submit_complaint":
+                    cmp_id = (res.get("result") or {}).get("canonical_complaint_id")
+                    if cmp_id:
+                        _run_mongo_triage(cmp_id, dict(g.user))
+                wf.append_chat_turn(actor=g.user, turn_role="user", text=f"Action: {tool_name}")
+                wf.append_chat_turn(actor=g.user, turn_role="ai", text=res.get("reply", ""), actions=res.get("actions"))
                 return jsonify(**res)
             question = text("message", limit=1000)
             raw_hist = payload_body.get("history")
@@ -932,13 +1156,20 @@ def create_app(
                 except ValueError:
                     raw_hist = []
             history = raw_hist if isinstance(raw_hist, list) else []
+            if not history:
+                history = wf.list_chat_history(actor=g.user, limit=12)
             cfg = current_settings()
             with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
                 res = get_agent_coordinator().chat_for_user(
                     actor=g.user,
                     question=question,
                     history=history,
+                    photo_upload=request.files.get("photo"),
+                    raw_lat=payload_body.get("lat"),
+                    raw_lng=payload_body.get("lng"),
                 )
+            wf.append_chat_turn(actor=g.user, turn_role="user", text=question)
+            wf.append_chat_turn(actor=g.user, turn_role="ai", text=res.get("reply", ""), actions=res.get("actions"))
             return jsonify(reply=res["reply"], actions=res["actions"])
         photo_name = save_photo()
         lat = coordinate("lat", 90)
@@ -951,6 +1182,8 @@ def create_app(
             if raw_action["tool"] == "submit_complaint":
                 summary = (f"Complaint C-{out['complaint_id']} has been officially lodged for {out['asset_id']}. "
                            "Risk score and maintenance dispatch have been updated.")
+            _save_sqlite_turn("user", f"Action: {raw_action['tool']}")
+            _save_sqlite_turn("ai", summary, ctx["actions"])
             return jsonify(reply=summary, actions=ctx["actions"], result=out)
 
         question = text("message", limit=1000)
@@ -961,10 +1194,18 @@ def create_app(
             except ValueError:
                 raw_hist = []
         history = raw_hist if isinstance(raw_hist, list) else []
+        if not history:
+            rows = con().execute(
+                "SELECT role, text FROM chat_history WHERE user_id=? ORDER BY id DESC LIMIT 12",
+                (g.user["id"],),
+            ).fetchall()
+            history = [{"role": r["role"], "text": r["text"]} for r in reversed(rows)]
         cfg = current_settings()
         try:
             with agent.with_ai_runtime(model=cfg.get("ai_model"), sim_mode=cfg.get("ai_sim_mode")):
                 res = agent.chat_for_user(con(), g.user, question, history, photo=photo_name, lat=lat, lng=lng)
+            _save_sqlite_turn("user", question)
+            _save_sqlite_turn("ai", res.get("reply", ""), res.get("actions"))
             return jsonify(reply=res["reply"], actions=res["actions"])
         except Exception as exc:
             con().rollback()
@@ -1038,9 +1279,29 @@ def create_app(
     @app.get("/api/users")
     @need(*ADMINS)
     def users():
+        q = request.args.get("q") or None
+        role_f = request.args.get("role") or None
+        status_f = request.args.get("status") or None
         if is_mongo():
-            return jsonify(get_user_repo().list_users())
-        return jsonify([dict(r) for r in con().execute("SELECT id,username,name,role,team FROM users ORDER BY role,username")])
+            return jsonify(get_user_repo().list_users(q=q, role=role_f, status=status_f))
+        rows = con().execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password,session_version "
+            "FROM users ORDER BY role,username"
+        ).fetchall()
+        out = []
+        for r in rows:
+            dto = _sqlite_user_dto(r)
+            dto["status"] = "active" if dto["is_active"] else "disabled"
+            if q:
+                needle = q.strip().lower()
+                if not any(needle in str(dto.get(k) or "").lower() for k in ("username", "name", "email", "phone")):
+                    continue
+            if role_f and dto["role"] != role_f.strip().lower():
+                continue
+            if status_f and dto["status"] != status_f.strip().lower():
+                continue
+            out.append(dto)
+        return jsonify(out)
 
     @app.post("/api/users")
     @need(*ADMINS)
@@ -1050,43 +1311,143 @@ def create_app(
             raise service.Refused("Choose a role.")
         if role == "super_admin" and g.user["role"] != "super_admin":
             abort(403)
-        if is_mongo():
-            return jsonify(id=create_user(role, team if role == "technician" else None)), 201
-        if role == "technician" and not con().execute("SELECT 1 FROM teams WHERE name=?", (team,)).fetchone():
+        if not is_mongo() and role == "technician" and not con().execute("SELECT 1 FROM teams WHERE name=?", (team,)).fetchone():
             raise service.Refused("Choose a team for the technician.")
-        return jsonify(id=create_user(role, team if role == "technician" else None)), 201
+        created, temp_pw = create_user(role, team if role == "technician" else None, require_explicit_password=False)
+        res_payload = {"id": created["id"], "user": created}
+        if temp_pw is not None:
+            res_payload["temporary_password"] = temp_pw
+        return jsonify(res_payload), 201
+
+    @app.patch("/api/users/<user_id>")
+    @need(*ADMINS)
+    def patch_user(user_id):
+        payload = body()
+        if is_mongo():
+            updated = get_user_repo().update_user(user_id, payload, actor=g.user)
+            return jsonify(user=updated)
+        try:
+            uid_int = int(user_id)
+        except (TypeError, ValueError):
+            abort(404)
+        row = con().execute("SELECT * FROM users WHERE id=?", (uid_int,)).fetchone()
+        if not row:
+            abort(404)
+        if row["role"] == "super_admin" and g.user["role"] != "super_admin":
+            abort(403)
+        name = text("name", limit=60) if "name" in payload else row["name"]
+        email = validate_email_value(payload["email"]) if ("email" in payload and str(payload.get("email") or "").strip()) else (None if "email" in payload else row["email"])
+        if email and con().execute("SELECT 1 FROM users WHERE LOWER(email)=? AND id<>?", (email, uid_int)).fetchone():
+            raise service.Refused("Another account already uses this email address.")
+        phone = validate_phone_value(payload["phone"]) if ("phone" in payload and str(payload.get("phone") or "").strip()) else (None if "phone" in payload else row["phone"])
+        new_role = str(payload.get("role") or row["role"]).strip().lower()
+        if new_role not in ("public", "employee", "technician", "admin", "super_admin"):
+            raise service.Refused("Choose a valid role.")
+        if new_role == "super_admin" and g.user["role"] != "super_admin":
+            abort(403)
+        if uid_int == g.user["id"] and new_role != row["role"]:
+            raise service.Refused("You cannot change your own role.")
+        new_team = payload.get("team", row["team"]) if new_role == "technician" else None
+        if new_role == "technician" and (not new_team or not con().execute("SELECT 1 FROM teams WHERE name=?", (new_team,)).fetchone()):
+            raise service.Refused("Choose a valid team for the technician.")
+        if "is_active" in payload:
+            is_act = 1 if bool(payload["is_active"]) else 0
+        elif "status" in payload:
+            st_tok = str(payload["status"] or "").strip().lower()
+            if st_tok not in ("active", "disabled"):
+                raise service.Refused("status must be active or disabled.")
+            is_act = 1 if st_tok == "active" else 0
+        else:
+            is_act = int(row["is_active"])
+        if uid_int == g.user["id"] and not is_act:
+            raise service.Refused("You cannot deactivate your own account.")
+        if row["role"] == "super_admin" and not is_act:
+            raise service.Refused("Super Admin accounts cannot be deactivated here.")
+        new_sv = int(row["session_version"] or 0) + (1 if not is_act and row["is_active"] else 0)
+        con().execute(
+            "UPDATE users SET name=?, email=?, phone=?, role=?, team=?, is_active=?, session_version=? WHERE id=?",
+            (name, email, phone, new_role, new_team, is_act, new_sv, uid_int),
+        )
+        service.audit_setting(con(), g.user["username"], f"Updated user account {row['username']}")
+        updated_row = con().execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password,session_version "
+            "FROM users WHERE id=?",
+            (uid_int,),
+        ).fetchone()
+        dto = _sqlite_user_dto(updated_row)
+        dto["status"] = "active" if dto["is_active"] else "disabled"
+        return jsonify(user=dto)
+
+    @app.post("/api/users/<user_id>/reset-password")
+    @need(*ADMINS)
+    def reset_user_password_route(user_id):
+        if is_mongo():
+            dto, temp_pw = get_user_repo().reset_user_password(user_id, actor=g.user)
+            return jsonify(user=dto, temporary_password=temp_pw)
+        try:
+            uid_int = int(user_id)
+        except (TypeError, ValueError):
+            abort(404)
+        row = con().execute("SELECT * FROM users WHERE id=?", (uid_int,)).fetchone()
+        if not row:
+            abort(404)
+        if uid_int == g.user["id"]:
+            raise service.Refused("Use Change Password to update your own password.")
+        if row["role"] == "super_admin" and g.user["role"] != "super_admin":
+            abort(403)
+        temp_pw = generate_temp_password()
+        new_sv = int(row["session_version"] or 0) + 1
+        con().execute(
+            "UPDATE users SET password_hash=?, must_change_password=1, session_version=? WHERE id=?",
+            (generate_password_hash(temp_pw), new_sv, uid_int),
+        )
+        service.audit_setting(con(), g.user["username"], f"Issued temporary password reset for {row['username']}")
+        updated_row = con().execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password,session_version "
+            "FROM users WHERE id=?",
+            (uid_int,),
+        ).fetchone()
+        dto = _sqlite_user_dto(updated_row)
+        dto["status"] = "active" if dto["is_active"] else "disabled"
+        return jsonify(user=dto, temporary_password=temp_pw)
 
     @app.post("/api/account/password")
+    @app.post("/api/change-password")
     @need()
     def change_password():
-        cur_pw = str(body().get("current_password") or "")
-        new_pw = str(body().get("new_password") or "")
+        raw = body()
+        cur_pw = str(raw.get("current_password") or "")
+        new_pw = str(raw.get("new_password") or "")
         if not cur_pw:
             raise service.Refused("Please enter your current password.")
-        if len(new_pw) < 8:
-            raise service.Refused("Use a new password of at least 8 characters.")
+        validate_password_strength(new_pw)
+        if "confirm_password" in raw and str(raw.get("confirm_password") or "") != new_pw:
+            raise service.Refused("Passwords do not match.")
         if is_mongo():
             repo = get_user_repo()
             uid = g.user.get("user_id") or g.user.get("id")
-            doc = repo._find_by_uid(uid)
-            if not doc or not check_password_hash(str(doc.get("password_hash") or ""), cur_pw):
-                raise service.Refused("Current password is incorrect.")
-            repo.users.update_one(
-                {"_id": doc["_id"]},
-                {"$set": {"password_hash": generate_password_hash(new_pw), "updated_at": datetime.now(timezone.utc)}},
-            )
-            append_mongo_audit(
-                f"Password changed by {g.user['username']}",
-                target_type="user",
-                target_id=str(doc.get("user_id") or uid),
-            )
-            return jsonify(ok=True)
-        row = con().execute("SELECT password_hash FROM users WHERE id=?", (g.user["id"],)).fetchone()
+            new_sv = repo.change_password(uid, cur_pw, new_pw, actor=g.user)
+            session["sv"] = new_sv
+            return jsonify(ok=True, user=repo.get_active_session_user(uid, expected_session_version=new_sv))
+        row = con().execute(
+            "SELECT password_hash, session_version FROM users WHERE id=?",
+            (g.user["id"],),
+        ).fetchone()
         if not row or not check_password_hash(row["password_hash"], cur_pw):
             raise service.Refused("Current password is incorrect.")
-        con().execute("UPDATE users SET password_hash=? WHERE id=?", (generate_password_hash(new_pw), g.user["id"]))
+        new_sv = int(row["session_version"] or 0) + 1
+        con().execute(
+            "UPDATE users SET password_hash=?, must_change_password=0, session_version=? WHERE id=?",
+            (generate_password_hash(new_pw), new_sv, g.user["id"]),
+        )
         service.audit_setting(con(), g.user["username"], "Changed account password")
-        return jsonify(ok=True)
+        session["sv"] = new_sv
+        updated = con().execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password,session_version "
+            "FROM users WHERE id=?",
+            (g.user["id"],),
+        ).fetchone()
+        return jsonify(ok=True, user=_sqlite_user_dto(updated))
 
     @app.get("/api/settings")
     @need(*ADMINS)
@@ -1229,23 +1590,29 @@ def create_app(
                     raise service.Refused("That team does not exist.")
                 reason = f"Updated team {name} capacity to {cap}"
             default_pol = policy.DEFAULT_POLICY if hasattr(policy, "DEFAULT_POLICY") else {}
-            if pol_doc is not None:
-                mdb["risk_policies"].update_one(
-                    {"policy_id": "POLICY-DEFAULT"},
-                    {"$set": {"legacy_teams": updated_teams, "updated_at": datetime.now(timezone.utc)}},
-                )
-            else:
-                mdb["risk_policies"].insert_one({
-                    "policy_id": "POLICY-DEFAULT",
-                    "version": 1,
-                    "complaint_criticality_threshold": 60,
-                    "weights": dict(default_pol.get("weights") or {"condition": 45, "overdue": 20, "complaints": 20, "criticality": 15}),
-                    "bands": dict(default_pol.get("bands") or {"critical": 75, "high": 50, "medium": 25}),
-                    "legacy_teams": updated_teams,
-                    "updated_at": datetime.now(timezone.utc),
-                })
-            WorkOrderRepo(mdb, CounterRepo(mdb)).ensure_capacity_counter_synced(name)
-            append_mongo_audit(reason, target_type="system", target_id=name)
+
+            def _tx_teams(tx_sess):
+                kw = {"session": tx_sess} if tx_sess is not None else {}
+                if pol_doc is not None:
+                    mdb["risk_policies"].update_one(
+                        {"policy_id": "POLICY-DEFAULT"},
+                        {"$set": {"legacy_teams": updated_teams, "updated_at": datetime.now(timezone.utc)}},
+                        **kw,
+                    )
+                else:
+                    mdb["risk_policies"].insert_one({
+                        "policy_id": "POLICY-DEFAULT",
+                        "version": 1,
+                        "complaint_criticality_threshold": 60,
+                        "weights": dict(default_pol.get("weights") or {"condition": 45, "overdue": 20, "complaints": 20, "criticality": 15}),
+                        "bands": dict(default_pol.get("bands") or {"critical": 75, "high": 50, "medium": 25}),
+                        "legacy_teams": updated_teams,
+                        "updated_at": datetime.now(timezone.utc),
+                    }, **kw)
+                WorkOrderRepo(mdb, CounterRepo(mdb)).ensure_capacity_counter_synced(name, session=tx_sess)
+                append_mongo_audit(reason, target_type="system", target_id=name, session=tx_sess)
+
+            _run_mongo_tx(_tx_teams)
             return jsonify(teams=get_workflow_service().list_work_order_teams())
         if action == "create":
             service.create_team(con(), name, text("skill", limit=40), cap, g.user)
@@ -1290,8 +1657,20 @@ def create_app(
             if is_mongo():
                 rows = get_workflow_service().list_complaints(actor=g.user)
                 for r in rows:
-                    writer.writerow([r.get("id"), r.get("asset_id"), r.get("asset_name"), r.get("place"), r.get("text"),
-                                     r.get("created_on"), r.get("status"), r.get("ai_category") or "", r.get("ai_urgency") or ""])
+                    writer.writerow([
+                        sanitize_csv_cell(v)
+                        for v in (
+                            r.get("id"),
+                            r.get("asset_id"),
+                            r.get("asset_name"),
+                            r.get("place"),
+                            r.get("text"),
+                            r.get("created_on"),
+                            r.get("status"),
+                            r.get("ai_category") or "",
+                            r.get("ai_urgency") or "",
+                        )
+                    ])
             else:
                 rows = con().execute(
                     "SELECT c.id, c.asset_id, a.name AS asset_name, a.place, c.text, c.created_on, "
@@ -1299,33 +1678,71 @@ def create_app(
                     "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC"
                 ).fetchall()
                 for r in rows:
-                    writer.writerow([r["id"], r["asset_id"], r["asset_name"], r["place"], r["text"],
-                                     r["created_on"], r["status"], r["ai_category"] or "", r["ai_urgency"] or ""])
+                    writer.writerow([
+                        sanitize_csv_cell(v)
+                        for v in (
+                            r["id"],
+                            r["asset_id"],
+                            r["asset_name"],
+                            r["place"],
+                            r["text"],
+                            r["created_on"],
+                            r["status"],
+                            r["ai_category"] or "",
+                            r["ai_urgency"] or "",
+                        )
+                    ])
         elif kind == "orders":
-            writer.writerow(["id", "asset_id", "asset_name", "kind", "status", "team", "due_on", "escalated", "reason"])
+            writer.writerow(["id", "asset_id", "asset_name", "kind", "status", "team", "due_on", "escalated", "reason", "note"])
             if is_mongo():
                 rows = get_workflow_service().list_orders(actor=g.user, include_closed=True)
                 for r in rows:
-                    writer.writerow([r.get("id"), r.get("asset_id"), r.get("asset_name"), r.get("kind"), r.get("status"),
-                                     r.get("team") or "", r.get("due_on"), r.get("escalated"), r.get("reason") or ""])
+                    writer.writerow([
+                        sanitize_csv_cell(v)
+                        for v in (
+                            r.get("id"),
+                            r.get("asset_id"),
+                            r.get("asset_name"),
+                            r.get("kind"),
+                            r.get("status"),
+                            r.get("team") or "",
+                            r.get("due_on"),
+                            r.get("escalated"),
+                            r.get("reason") or "",
+                            r.get("note") or "",
+                        )
+                    ])
             else:
                 rows = con().execute(
-                    "SELECT o.id, o.asset_id, a.name AS asset_name, o.kind, o.status, o.team, o.due_on, o.escalated, o.reason "
+                    "SELECT o.id, o.asset_id, a.name AS asset_name, o.kind, o.status, o.team, o.due_on, o.escalated, o.reason, o.note "
                     "FROM orders o JOIN assets a ON a.id=o.asset_id ORDER BY o.id DESC"
                 ).fetchall()
                 for r in rows:
-                    writer.writerow([r["id"], r["asset_id"], r["asset_name"], r["kind"], r["status"],
-                                     r["team"] or "", r["due_on"], r["escalated"], r["reason"] or ""])
+                    writer.writerow([
+                        sanitize_csv_cell(v)
+                        for v in (
+                            r["id"],
+                            r["asset_id"],
+                            r["asset_name"],
+                            r["kind"],
+                            r["status"],
+                            r["team"] or "",
+                            r["due_on"],
+                            r["escalated"],
+                            r["reason"] or "",
+                            r["note"] or "",
+                        )
+                    ])
         else:
             writer.writerow(["at", "who", "what"])
             if is_mongo():
                 for d in get_workflow_service().list_agent_logs(limit=500):
-                    writer.writerow([d.get("at"), "agent", d.get("message")])
+                    writer.writerow([sanitize_csv_cell(d.get("at")), "agent", sanitize_csv_cell(d.get("message"))])
             else:
                 for r in con().execute("SELECT at, who, what FROM settings_audit ORDER BY id DESC LIMIT 500"):
-                    writer.writerow([r["at"], r["who"], r["what"]])
+                    writer.writerow([sanitize_csv_cell(r["at"]), sanitize_csv_cell(r["who"]), sanitize_csv_cell(r["what"])])
                 for r in con().execute("SELECT at, message FROM agent_log ORDER BY id DESC LIMIT 500"):
-                    writer.writerow([r["at"], "agent", r["message"]])
+                    writer.writerow([sanitize_csv_cell(r["at"]), "agent", sanitize_csv_cell(r["message"])])
         return Response(
             buf.getvalue(),
             mimetype="text/csv; charset=utf-8",

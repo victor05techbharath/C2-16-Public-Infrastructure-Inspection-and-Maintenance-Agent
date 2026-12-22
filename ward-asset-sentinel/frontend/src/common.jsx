@@ -471,22 +471,25 @@ const ROLE_CHAT_META = {
   },
   employee: {
     title: "WardSense Officer AI",
-    intro: (u) => `Hi ${u.name}! I can guide you step-by-step through filing complaints, inspections, and verifications.`,
-    chips: ["File a Complaint", "Record Inspection", "Verify Work Order", "High-Risk Assets"],
+    intro: (u) => `Hi ${u.name}! I can guide you step-by-step through complaints, inspections, work orders, progress updates, and verifications.`,
+    chips: ["File a Complaint", "Record Inspection", "Create Work Order", "Update Work Progress", "Verify Work Order", "High-Risk Assets"],
     placeholder: "Type a message or pick an action...",
     welcomeOptions: [
       { label: "File a Complaint", kind: "wizard_complaint" },
       { label: "Record Inspection", kind: "wizard_inspect" },
+      { label: "Create Work Order", kind: "wizard_create_order" },
+      { label: "Update Work Progress", kind: "wizard_progress" },
       { label: "Verify Work Order", kind: "wizard_verify" },
       { label: "High-Risk Assets", kind: "ask", query: "Which assets are high risk or overdue right now?" },
     ],
   },
   technician: {
     title: "WardSense Crew AI",
-    intro: (u) => `Hi ${u.name}! Manage your ${u.team || "team"} work orders or file a complaint step-by-step right here.`,
-    chips: ["Complete Work Order", "File a Complaint", "My Pending Jobs"],
+    intro: (u) => `Hi ${u.name}! Manage your ${u.team || "team"} work orders step-by-step: log progress, submit proof, or file a complaint.`,
+    chips: ["Update Work Progress", "Complete Work Order", "File a Complaint", "My Pending Jobs"],
     placeholder: "Type a message or pick a task...",
     welcomeOptions: [
+      { label: "Update Work Progress", kind: "wizard_progress" },
       { label: "Complete Work Order", kind: "wizard_complete" },
       { label: "File a Complaint", kind: "wizard_complaint" },
       { label: "My Pending Jobs", kind: "ask", query: "List my pending work orders and due dates." },
@@ -494,19 +497,40 @@ const ROLE_CHAT_META = {
   },
   admin: {
     title: "WardSense AI Assistant",
-    intro: (u) => `Hi ${u.name}! Run all operations step-by-step: complaints, inspections, verifications, team dispatch, or AI analysis.`,
-    chips: ["File a Complaint", "Record Inspection", "Verify Work Order", "Assign Team", "Run Planning Cycle"],
+    intro: (u) => `Hi ${u.name}! Run all operations from one assistant: complaints, inspections, work orders, assets, teams, and planning.`,
+    chips: ["File a Complaint", "Record Inspection", "Create Work Order", "Update Work Progress", "Verify Work Order", "Assign Team", "Register Asset", "Update Team Capacity", "Run Planning Cycle"],
     placeholder: "Type a question or pick a guided workflow...",
     welcomeOptions: [
       { label: "File a Complaint", kind: "wizard_complaint" },
       { label: "Record Inspection", kind: "wizard_inspect" },
+      { label: "Create Work Order", kind: "wizard_create_order" },
+      { label: "Update Work Progress", kind: "wizard_progress" },
       { label: "Verify Work Order", kind: "wizard_verify" },
       { label: "Assign Team", kind: "wizard_assign" },
-      { label: "Run Planning Cycle", kind: "action", tool: "run_planning_cycle", args: {}, labelText: "Run Planning Cycle" },
+      { label: "Register Asset", kind: "wizard_register_asset" },
+      { label: "Update Team Capacity", kind: "wizard_team_cap" },
+      {
+        label: "Run Planning Cycle",
+        kind: "confirm_action",
+        title: "Confirm Planning Cycle",
+        prompt: "Run an autonomous maintenance planning cycle across high-risk assets now?",
+        tool: "run_planning_cycle",
+        args: {},
+        labelText: "Run Planning Cycle",
+      },
     ],
   },
 };
-ROLE_CHAT_META.super_admin = ROLE_CHAT_META.admin;
+ROLE_CHAT_META.super_admin = {
+  ...ROLE_CHAT_META.admin,
+  title: "WardSense Super Admin AI",
+  intro: (u) => `Hi ${u.name}! Full governance assistant: work orders, assets, teams, analytics, planning, and Risk Policy threshold management.`,
+  chips: [...ROLE_CHAT_META.admin.chips, "Manage Risk Policy"],
+  welcomeOptions: [
+    ...ROLE_CHAT_META.admin.welcomeOptions,
+    { label: "Manage Risk Policy", kind: "wizard_policy" },
+  ],
+};
 
 const DEPARTMENTS = [
   { label: "Electrical (Streetlight / CCTV)", types: ["Streetlight", "CCTV camera"] },
@@ -544,11 +568,27 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const inputRef = useRef(null);
 
   useEffect(() => {
+    let cancelled = false;
     setMessages(makeWelcome());
     setWizard(null);
     setInput("");
     setPhoto(null);
     setGps(null);
+    api("agent/history")
+      .then((hist) => {
+        if (cancelled || !Array.isArray(hist) || !hist.length) return;
+        const restored = hist.map((h) => ({
+          role: h.role === "user" ? "user" : "ai",
+          text: h.text || "",
+          actions: Array.isArray(h.actions) ? h.actions : [],
+          time: h.time || nowLabel(),
+        }));
+        setMessages([...restored, ...makeWelcome()]);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [user.id, user.role]);
 
   useEffect(() => {
@@ -722,6 +762,124 @@ export function AssistantPanel({ user, ai, open, onClose }) {
     }
   };
 
+  const startProgressWizard = async () => {
+    setBusy(true);
+    try {
+      const orders = (await api("orders")).filter((o) =>
+        user.role === "technician"
+          ? o.status === "assigned" || o.status === "in_progress"
+          : ["queued", "assigned", "in_progress"].includes(o.status)
+      );
+      if (!orders.length) {
+        pushAi({ text: "No open work orders are currently available for progress updates.", options: meta.welcomeOptions.slice(0, 3) });
+        return;
+      }
+      setWizard({ flow: "progress", step: "order" });
+      pushAi({
+        intro: "Log an interim maintenance progress update on a work order.",
+        stepTitle: "Step 1 of 2: Select Work Order",
+        prompt: "Which work order do you want to update?",
+        bullets: orders.slice(0, 8).map((o) => `${formatOrderId(o.id)} · ${o.asset_name} (${o.status})`),
+        options: [
+          ...orders.slice(0, 8).map((o) => ({ label: `${formatOrderId(o.id)} · ${o.asset_name}`, kind: "progress_order", order: o })),
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+    } catch (e) {
+      pushAi({ text: `Could not load orders: ${e.message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startRegisterAssetWizard = () => {
+    const types = DEPARTMENTS.flatMap((d) => d.types);
+    setWizard({ flow: "register_asset", step: "type" });
+    pushAi({
+      intro: "Register a new ward infrastructure asset step-by-step.",
+      stepTitle: "Step 1 of 3: Select Asset Type",
+      prompt: "What type of infrastructure asset would you like to register?",
+      options: [
+        ...types.map((t) => ({ label: t, kind: "reg_asset_type", assetType: t })),
+        { label: "Cancel", kind: "cancel" },
+      ],
+    });
+  };
+
+  const startTeamCapWizard = async () => {
+    setBusy(true);
+    try {
+      const teams = await api("work-order-teams");
+      if (!Array.isArray(teams) || !teams.length) {
+        pushAi({ text: "No maintenance teams configured.", options: meta.welcomeOptions.slice(0, 3) });
+        return;
+      }
+      setWizard({ flow: "team_cap", step: "team" });
+      pushAi({
+        intro: "Update a maintenance team's active capacity limit (requires confirmation).",
+        stepTitle: "Step 1 of 3: Select Maintenance Team",
+        prompt: "Which team's capacity do you want to update?",
+        bullets: teams.map((t) => `${t.name}: current ${t.load}/${t.capacity}`),
+        options: [
+          ...teams.map((t) => ({ label: `${t.name} (cap ${t.capacity})`, kind: "team_cap_pick", team: t })),
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+    } catch (e) {
+      pushAi({ text: `Could not load teams: ${e.message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startPolicyWizard = async () => {
+    setBusy(true);
+    try {
+      const pol = await api("admin/risk-policy");
+      setWizard({ flow: "policy", step: "threshold", current: pol });
+      pushAi({
+        intro: `Active Risk Policy ${pol.policy_id} v${pol.version}: threshold is ${pol.complaint_criticality_threshold}/100.`,
+        stepTitle: "Step 1 of 2: Choose New Criticality Threshold (1–100)",
+        prompt: "Pick a preset threshold below or type any integer 1–100:",
+        options: [40, 50, 60, 75, 85]
+          .filter((n) => n !== pol.complaint_criticality_threshold)
+          .map((n) => ({ label: `Set threshold to ${n}/100`, kind: "policy_pick", threshold: n, current: pol }))
+          .concat([{ label: "Cancel", kind: "cancel" }]),
+      });
+      setTimeout(() => inputRef.current?.focus(), 60);
+    } catch (e) {
+      pushAi({ text: `Could not load Risk Policy: ${e.message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const startCreateOrderWizard = async () => {
+    setBusy(true);
+    try {
+      const places = await api("places");
+      if (!Array.isArray(places) || !places.length) {
+        pushAi({ text: "No assets available for work order creation.", options: meta.welcomeOptions.slice(0, 3) });
+        return;
+      }
+      setWizard({ flow: "create_order", step: "asset" });
+      pushAi({
+        intro: "Create or tighten an asset work order step-by-step via the deterministic planner.",
+        stepTitle: "Step 1 of 3: Select Target Asset",
+        prompt: "Which infrastructure asset needs a work order?",
+        bullets: places.slice(0, 8).map((a) => `${a.id} · ${a.name} (${a.place})`),
+        options: [
+          ...places.slice(0, 10).map((a) => ({ label: `${a.id} · ${a.name}`, kind: "create_wo_asset", asset: a })),
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+    } catch (e) {
+      pushAi({ text: `Could not load assets: ${e.message}` });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleOption = async (opt) => {
     if (busy) return;
     if (opt.kind === "cancel") {
@@ -732,10 +890,27 @@ export function AssistantPanel({ user, ai, open, onClose }) {
     }
     if (opt.kind === "wizard_complaint") { pushUser("File a Complaint"); return startComplaintWizard(); }
     if (opt.kind === "wizard_inspect") { pushUser("Record Inspection"); return startInspectWizard(); }
+    if (opt.kind === "wizard_create_order") { pushUser("Create Work Order"); return startCreateOrderWizard(); }
     if (opt.kind === "wizard_verify") { pushUser("Verify Work Order"); return startVerifyWizard(); }
     if (opt.kind === "wizard_complete") { pushUser("Complete Work Order"); return startCompleteWizard(); }
     if (opt.kind === "wizard_assign") { pushUser("Assign Team"); return startAssignWizard(); }
+    if (opt.kind === "wizard_progress") { pushUser("Update Work Progress"); return startProgressWizard(); }
+    if (opt.kind === "wizard_register_asset") { pushUser("Register Asset"); return startRegisterAssetWizard(); }
+    if (opt.kind === "wizard_team_cap") { pushUser("Update Team Capacity"); return startTeamCapWizard(); }
+    if (opt.kind === "wizard_policy") { pushUser("Manage Risk Policy"); return startPolicyWizard(); }
     if (opt.kind === "ask") return send(opt.query);
+    if (opt.kind === "confirm_action") {
+      pushUser(opt.labelText || opt.label);
+      pushAi({
+        stepTitle: opt.title || "Confirm Action",
+        prompt: opt.prompt || `Confirm executing "${opt.labelText || opt.label}"?`,
+        options: [
+          { label: `Confirm: ${opt.labelText || opt.label}`, kind: "action", tool: opt.tool, args: opt.args, labelText: opt.labelText || opt.label },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      return;
+    }
     if (opt.kind === "action") {
       pushUser(opt.labelText || opt.label);
       return runServerAction(opt.label, opt.tool, opt.args, null, null);
@@ -891,12 +1066,176 @@ export function AssistantPanel({ user, ai, open, onClose }) {
 
     if (opt.kind === "verify_submit") {
       pushUser(opt.label);
-      return runServerAction(opt.label, "verify_work_order", {
-        order_id: opt.order.id,
-        approved: opt.approved,
-        replaced: opt.replaced,
-        comment: opt.approved ? "Verified via chatbot" : "Reopened via chatbot",
-      }, null, null);
+      setWizard({ flow: "verify", step: "confirm", order: opt.order });
+      pushAi({
+        stepTitle: "Confirm Verification Decision",
+        prompt: `Confirm "${opt.label}" on ${formatOrderId(opt.order.id)} (${opt.order.asset_name})?`,
+        options: [
+          {
+            label: `Confirm: ${opt.label}`,
+            kind: "action",
+            tool: "verify_work_order",
+            args: {
+              order_id: opt.order.id,
+              approved: opt.approved,
+              replaced: opt.replaced,
+              comment: opt.approved ? "Verified via chatbot" : "Reopened via chatbot",
+            },
+            labelText: opt.label,
+          },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      return;
+    }
+
+    // Progress update transitions
+    if (opt.kind === "progress_order") {
+      pushUser(`${formatOrderId(opt.order.id)} · ${opt.order.asset_name}`);
+      setWizard({ flow: "progress", step: "note", order: opt.order });
+      pushAi({
+        stepTitle: "Step 2 of 2: Progress Update Note",
+        prompt: `Type the progress note for ${formatOrderId(opt.order.id)} or choose a quick update:`,
+        options: [
+          { label: "Crew arrived on site", kind: "progress_submit", order: opt.order, note: "Crew arrived on site; diagnosis started." },
+          { label: "Parts sourced, repair underway", kind: "progress_submit", order: opt.order, note: "Replacement parts sourced; active repair underway." },
+          { label: "Testing completed, awaiting proof photo", kind: "progress_submit", order: opt.order, note: "Functional test passed; preparing final proof photo." },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      setTimeout(() => inputRef.current?.focus(), 60);
+      return;
+    }
+    if (opt.kind === "progress_submit") {
+      pushUser(opt.note);
+      return runServerAction(opt.note, "update_work_order_progress", { order_id: opt.order.id, note: opt.note }, null, null);
+    }
+
+    // Register asset transitions
+    if (opt.kind === "reg_asset_type") {
+      pushUser(opt.assetType);
+      setWizard({ flow: "register_asset", step: "crit", assetType: opt.assetType });
+      pushAi({
+        stepTitle: "Step 2 of 3: Criticality Level (1–5)",
+        prompt: `Choose criticality rating for this ${opt.assetType}:`,
+        options: [2, 3, 4, 5]
+          .map((c) => ({ label: `Criticality ${c}/5`, kind: "reg_asset_crit", assetType: opt.assetType, criticality: c }))
+          .concat([{ label: "Cancel", kind: "cancel" }]),
+      });
+      return;
+    }
+    if (opt.kind === "reg_asset_crit") {
+      pushUser(`Criticality ${opt.criticality}/5`);
+      setWizard({ flow: "register_asset", step: "details", assetType: opt.assetType, criticality: opt.criticality });
+      pushAi({
+        stepTitle: "Step 3 of 3: Asset Name & Location",
+        prompt: `Type "Name | Place" (e.g., "Pump North 4 | Ward 12 Market") in the box below to review and create.`,
+        options: [{ label: "Cancel", kind: "cancel" }],
+      });
+      setTimeout(() => inputRef.current?.focus(), 60);
+      return;
+    }
+
+    // Update team capacity transitions
+    if (opt.kind === "team_cap_pick") {
+      pushUser(opt.team.name);
+      setWizard({ flow: "team_cap", step: "value", team: opt.team });
+      pushAi({
+        stepTitle: "Step 2 of 3: Choose New Capacity (1–50)",
+        prompt: `${opt.team.name} currently has capacity ${opt.team.capacity}. Pick a new capacity or type a number:`,
+        options: [2, 3, 5, 8, 10]
+          .filter((c) => c !== opt.team.capacity)
+          .map((c) => ({ label: `Set capacity to ${c}`, kind: "team_cap_confirm", team: opt.team, capacity: c }))
+          .concat([{ label: "Cancel", kind: "cancel" }]),
+      });
+      setTimeout(() => inputRef.current?.focus(), 60);
+      return;
+    }
+    if (opt.kind === "team_cap_confirm") {
+      pushUser(`Capacity ${opt.capacity}`);
+      setWizard({ flow: "team_cap", step: "confirm", team: opt.team, capacity: opt.capacity });
+      pushAi({
+        stepTitle: "Step 3 of 3: Confirm Team Capacity Change",
+        prompt: `Change "${opt.team.name}" active capacity from ${opt.team.capacity} to ${opt.capacity}?`,
+        options: [
+          {
+            label: `Confirm: Set ${opt.team.name} to ${opt.capacity}`,
+            kind: "action",
+            tool: "update_team_capacity",
+            args: { team_name: opt.team.name, capacity: opt.capacity, confirm: true },
+            labelText: `Update ${opt.team.name} capacity`,
+          },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      return;
+    }
+
+    // Super Admin Risk Policy wizard transitions
+    if (opt.kind === "create_wo_asset") {
+      pushUser(`${opt.asset.id} · ${opt.asset.name}`);
+      setWizard({ flow: "create_order", step: "kind", asset: opt.asset });
+      pushAi({
+        stepTitle: "Step 2 of 3: Work Order Type & Priority",
+        prompt: `Select the maintenance intervention kind for ${opt.asset.id}:`,
+        options: [
+          { label: "Corrective repair (due 3d)", kind: "create_wo_kind", asset: opt.asset, woKind: "Corrective repair", days: 3 },
+          { label: "Preventive maintenance (due 7d)", kind: "create_wo_kind", asset: opt.asset, woKind: "Preventive maintenance", days: 7 },
+          { label: "Preventive inspection (due 14d)", kind: "create_wo_kind", asset: opt.asset, woKind: "Preventive inspection", days: 14 },
+          { label: "Replacement (due 5d)", kind: "create_wo_kind", asset: opt.asset, woKind: "Replacement", days: 5 },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      return;
+    }
+    if (opt.kind === "create_wo_kind") {
+      pushUser(`${opt.woKind} (${opt.days}d)`);
+      setWizard({ flow: "create_order", step: "reason", asset: opt.asset, woKind: opt.woKind, days: opt.days });
+      pushAi({
+        stepTitle: "Step 3 of 3: Justification & Confirm",
+        prompt: `Type a justification reason for ${opt.asset.id} or choose a quick option:`,
+        options: [
+          {
+            label: `Confirm: ${opt.woKind} on ${opt.asset.id}`,
+            kind: "action",
+            tool: "create_or_update_work_order",
+            args: {
+              asset_id: opt.asset.id,
+              kind: opt.woKind,
+              days: opt.days,
+              reason: `${opt.woKind} requested via unified assistant`,
+            },
+            labelText: `Create ${opt.woKind} on ${opt.asset.id}`,
+          },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      setTimeout(() => inputRef.current?.focus(), 60);
+      return;
+    }
+
+    if (opt.kind === "policy_pick") {
+      pushUser(`${opt.threshold}/100`);
+      setWizard({ flow: "policy", step: "confirm", current: opt.current, threshold: opt.threshold });
+      pushAi({
+        stepTitle: "Step 2 of 2: Confirm Risk Policy Change",
+        prompt: `Update ${opt.current.policy_id} (v${opt.current.version}) complaint criticality threshold from ${opt.current.complaint_criticality_threshold}/100 to ${opt.threshold}/100?`,
+        options: [
+          {
+            label: `Confirm: Update Threshold to ${opt.threshold}/100`,
+            kind: "action",
+            tool: "update_risk_policy",
+            args: {
+              complaint_criticality_threshold: opt.threshold,
+              reason: `Updated threshold to ${opt.threshold} via unified assistant`,
+              confirm: true,
+            },
+            labelText: `Update Risk Policy to ${opt.threshold}/100`,
+          },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      return;
     }
 
     // Technician complete work order transitions
@@ -959,7 +1298,22 @@ export function AssistantPanel({ user, ai, open, onClose }) {
 
     if (opt.kind === "assign_submit") {
       pushUser(opt.team);
-      return runServerAction(opt.team, "assign_team", { order_id: opt.order.id, team: opt.team }, null, null);
+      setWizard({ flow: "assign", step: "confirm", order: opt.order });
+      pushAi({
+        stepTitle: "Confirm Team Assignment",
+        prompt: `Assign ${formatOrderId(opt.order.id)} (${opt.order.asset_name}) to "${opt.team}"?`,
+        options: [
+          {
+            label: `Confirm: Assign ${opt.team}`,
+            kind: "action",
+            tool: "assign_team",
+            args: { order_id: opt.order.id, team: opt.team },
+            labelText: `Assign ${opt.team}`,
+          },
+          { label: "Cancel", kind: "cancel" },
+        ],
+      });
+      return;
     }
   };
 
@@ -979,10 +1333,24 @@ export function AssistantPanel({ user, ai, open, onClose }) {
     if (!text || busy) return;
     if (preset === "File a Complaint") return handleOption({ kind: "wizard_complaint" });
     if (preset === "Record Inspection") return handleOption({ kind: "wizard_inspect" });
+    if (preset === "Create Work Order") return handleOption({ kind: "wizard_create_order" });
     if (preset === "Verify Work Order") return handleOption({ kind: "wizard_verify" });
     if (preset === "Complete Work Order") return handleOption({ kind: "wizard_complete" });
     if (preset === "Assign Team") return handleOption({ kind: "wizard_assign" });
-    if (preset === "Run Planning Cycle") return handleOption({ kind: "action", tool: "run_planning_cycle", args: {}, labelText: "Run Planning Cycle" });
+    if (preset === "Update Work Progress") return handleOption({ kind: "wizard_progress" });
+    if (preset === "Register Asset") return handleOption({ kind: "wizard_register_asset" });
+    if (preset === "Update Team Capacity") return handleOption({ kind: "wizard_team_cap" });
+    if (preset === "Manage Risk Policy") return handleOption({ kind: "wizard_policy" });
+    if (preset === "Run Planning Cycle") {
+      return handleOption({
+        kind: "confirm_action",
+        title: "Confirm Planning Cycle",
+        prompt: "Run an autonomous maintenance planning cycle across high-risk assets now?",
+        tool: "run_planning_cycle",
+        args: {},
+        labelText: "Run Planning Cycle",
+      });
+    }
 
     if (!preset) setInput("");
 
@@ -995,6 +1363,52 @@ export function AssistantPanel({ user, ai, open, onClose }) {
     }
     if (!preset && wizard?.flow === "complete" && wizard.step === "note") {
       return handleOption({ kind: "complete_submit", order: wizard.order, note: text });
+    }
+    if (!preset && wizard?.flow === "progress" && wizard.step === "note") {
+      return handleOption({ kind: "progress_submit", order: wizard.order, note: text });
+    }
+    if (!preset && wizard?.flow === "create_order" && wizard.step === "reason") {
+      pushUser(text);
+      return handleOption({
+        kind: "confirm_action",
+        title: "Confirm Work Order Creation",
+        prompt: `Create ${wizard.woKind} on ${wizard.asset.id} (due ${wizard.days}d): "${text}"?`,
+        tool: "create_or_update_work_order",
+        args: { asset_id: wizard.asset.id, kind: wizard.woKind, days: wizard.days, reason: text },
+        labelText: `Create ${wizard.woKind} on ${wizard.asset.id}`,
+      });
+    }
+    if (!preset && wizard?.flow === "register_asset" && wizard.step === "details") {
+      const [rawName, rawPlace] = text.split("|").map((s) => s.trim());
+      if (!rawName || !rawPlace) {
+        pushAi({ text: `Please enter "Name | Place" (for example: North Lamp 9 | Station Road).` });
+        return;
+      }
+      pushUser(text);
+      return handleOption({
+        kind: "confirm_action",
+        title: "Confirm Asset Registration",
+        prompt: `Register ${wizard.assetType} "${rawName}" at "${rawPlace}" (criticality ${wizard.criticality}/5)?`,
+        tool: "register_asset",
+        args: { type: wizard.assetType, name: rawName, place: rawPlace, criticality: wizard.criticality, exposed: false },
+        labelText: `Register ${rawName}`,
+      });
+    }
+    if (!preset && wizard?.flow === "team_cap" && wizard.step === "value") {
+      const num = parseInt(text, 10);
+      if (Number.isNaN(num) || num < 1 || num > 50) {
+        pushAi({ text: "Please enter a valid capacity integer between 1 and 50." });
+        return;
+      }
+      return handleOption({ kind: "team_cap_confirm", team: wizard.team, capacity: num });
+    }
+    if (!preset && wizard?.flow === "policy" && wizard.step === "threshold") {
+      const num = parseInt(text, 10);
+      if (Number.isNaN(num) || num < 1 || num > 100) {
+        pushAi({ text: "Please enter a valid threshold integer between 1 and 100." });
+        return;
+      }
+      return handleOption({ kind: "policy_pick", threshold: num, current: wizard.current });
     }
 
     const attachTags = [
@@ -1056,7 +1470,11 @@ export function AssistantPanel({ user, ai, open, onClose }) {
             className="icon-btn-sm"
             title="Clear conversation"
             aria-label="Clear conversation"
-            onClick={() => { setWizard(null); setMessages(makeWelcome()); }}
+            onClick={() => {
+              setWizard(null);
+              setMessages(makeWelcome());
+              api("agent/history", null, "DELETE").catch(() => {});
+            }}
           >
             <Icon name="trash" size={15} />
           </button>

@@ -7,16 +7,26 @@ from ward import db
 from ward.app import close_app_storage, create_app, start_scheduler
 
 
-def _load_env():
-    env_file = Path(__file__).with_name(".env")
+def _load_env(env_file_path: str | Path | None = None, *, override: bool = False):
+    raw_target = env_file_path or os.environ.get("WARD_ENV_FILE", "").strip()
+    env_file = Path(raw_target) if raw_target else Path(__file__).with_name(".env")
+    if not env_file.is_absolute():
+        env_file = Path(__file__).with_name(str(env_file))
     if not env_file.is_file():
+        if raw_target:
+            raise RuntimeError(f"Requested environment file does not exist: {env_file.name}")
         return
     for line in env_file.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         k, v = line.split("=", 1)
-        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+        key = k.strip()
+        val = v.strip().strip('"').strip("'")
+        if override:
+            os.environ[key] = val
+        else:
+            os.environ.setdefault(key, val)
 
 
 def verify_and_describe_storage(app):
@@ -40,11 +50,26 @@ def verify_and_describe_storage(app):
 
 
 if __name__ == "__main__":
-    _load_env()
     parser = argparse.ArgumentParser(description="WardSense — Ward Asset Sentinel")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=5000)
+    parser.add_argument(
+        "--staging",
+        action="store_true",
+        help="Load .env.staging.local (or WARD_ENV_FILE) instead of .env so local SQLite/prod .env stay untouched.",
+    )
     args = parser.parse_args()
+
+    if args.staging:
+        env_path = os.environ.get("WARD_ENV_FILE", "").strip() or ".env.staging.local"
+        _load_env(env_path, override=True)
+        os.environ.setdefault("WARD_ENV", "staging")
+        os.environ.setdefault("APP_ENV", "staging")
+        os.environ.setdefault("STORAGE_BACKEND", "mongodb")
+        from ward import mongo
+        mongo.resolve_staging_only_config(operation="run.py --staging startup")
+    else:
+        _load_env()
 
     app = create_app()
     banner = verify_and_describe_storage(app)

@@ -35,10 +35,25 @@ def _upgrade_users_role_constraint(con):
     con.execute("PRAGMA foreign_keys = ON")
 
 
+def _upgrade_users_auth_columns(con):
+    cols = {r[1] for r in con.execute("PRAGMA table_info(users)")}
+    for col_name, ddl in (
+        ("email", "ALTER TABLE users ADD COLUMN email TEXT"),
+        ("phone", "ALTER TABLE users ADD COLUMN phone TEXT"),
+        ("is_active", "ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1"),
+        ("must_change_password", "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"),
+        ("session_version", "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if col_name not in cols:
+            con.execute(ddl)
+    con.execute("CREATE UNIQUE INDEX IF NOT EXISTS uidx_users_email_sqlite ON users(LOWER(email)) WHERE email IS NOT NULL")
+
+
 def init(path):
     con = connect(path)
     con.executescript(SCHEMA)
     _upgrade_users_role_constraint(con)
+    _upgrade_users_auth_columns(con)
     now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     con.execute(
         "INSERT OR IGNORE INTO risk_policies(policy_id, version, complaint_criticality_threshold, updated_by, updated_by_role, updated_at, reason) "

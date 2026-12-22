@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useData } from "./api";
 import { Field, Form, KpiCard, LeafletMapWidget, Loading, Photo, Pill, formatOrderId, useAction, values } from "./common";
+import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { getComplaintCriticalityMeta, getCriticalComplaintCount, isPhotoCheckSupported } from "./policyContract";
 
@@ -348,49 +349,66 @@ export function MapView({ user, open }) {
   );
 }
 
-export function Verify({ ai, storageBackend, photoCheckSupported }) {
+export function Verify({ ai, storageBackend, photoCheckSupported, user }) {
   const canCheckPhoto = typeof photoCheckSupported === "boolean"
     ? Boolean(ai && photoCheckSupported)
     : isPhotoCheckSupported({ ai, storage_backend: storageBackend });
   const state = useData("orders");
+  const [activeOrderId, setActiveOrderId] = useState(null);
   const [busy, run] = useAction();
   return (
-    <Loading state={state}>{(all) => {
-      const list = all.filter((o) => o.status === "review");
-      if (!list.length) return <div className="panel muted">Nothing is waiting for verification.</div>;
-      return (
-        <div className="cards">{list.map((o) => (
-          <article className="panel" key={o.id}>
-            <div className="row between">
-              <h2>{formatOrderId(o.id)} · {o.asset_name}</h2>
-              <Pill tone="InProgress">Pending Review</Pill>
-            </div>
-            <p className="muted">{o.kind} · {o.team ?? "Inspection"} · {o.place}</p>
-            <p style={{ marginTop: 8 }}>{o.note}</p>
-            <Photo name={o.photo} label={`Proof for ${formatOrderId(o.id)}`} />
-            {o.ai_check && <div className="advice">AI photo check: {o.ai_check}</div>}
-            {canCheckPhoto && o.photo && (
-              <button style={{ marginBottom: 10 }} disabled={busy} onClick={() => run(`orders/${o.id}/check-photo`, {}, "AI photo check finished.", state.reload)}>
-                Ask AI to check photo
-              </button>
-            )}
-            <Form
-              onSubmit={(d, form) => {
-                const approved = form.dataset.choice === "approve";
-                run(`orders/${o.id}/verify`, { approved, replaced: d.has("replaced"), comment: d.get("comment") }, approved ? "Verified and closed." : "Sent back.", state.reload);
-              }}
-            >
-              <input name="comment" placeholder="Verification comment (optional)" aria-label="Comment" />
-              <label className="row"><input type="checkbox" name="replaced" /> The asset was replaced with a new one</label>
-              <div className="row">
-                <button className="primary" disabled={busy} onClick={(e) => (e.currentTarget.form.dataset.choice = "approve")}>Verify and close</button>
-                <button disabled={busy} onClick={(e) => (e.currentTarget.form.dataset.choice = "reject")}>Send back</button>
+    <>
+      <Loading state={state}>{(all) => {
+        const list = all.filter((o) => o.status === "review");
+        if (!list.length) return <div className="panel muted">Nothing is waiting for verification.</div>;
+        return (
+          <div className="cards">{list.map((o) => (
+            <article className="panel" key={o.id}>
+              <div className="row between">
+                <h2>{formatOrderId(o.id)} · {o.asset_name}</h2>
+                <div className="row" style={{ gap: 8 }}>
+                  <Pill tone="InProgress">Pending Review</Pill>
+                  <button type="button" className="btn-sm" onClick={() => setActiveOrderId(o.id)}>Work Order Details</button>
+                </div>
               </div>
-            </Form>
-          </article>
-        ))}</div>
-      );
-    }}</Loading>
+              <p className="muted">{o.kind} · {o.team ?? "Inspection"} · {o.place}</p>
+              <p style={{ marginTop: 8 }}>{o.note}</p>
+              <Photo name={o.photo} label={`Proof for ${formatOrderId(o.id)}`} />
+              {o.ai_check && <div className="advice">AI photo check: {o.ai_check}</div>}
+              {canCheckPhoto && o.photo && (
+                <button style={{ marginBottom: 10 }} disabled={busy} onClick={() => run(`orders/${o.id}/check-photo`, {}, "AI photo check finished.", state.reload)}>
+                  Ask AI to check photo
+                </button>
+              )}
+              <Form
+                onSubmit={(d, form) => {
+                  const approved = form.dataset.choice === "approve";
+                  run(`orders/${o.id}/verify`, { approved, replaced: d.has("replaced"), comment: d.get("comment") }, approved ? "Verified and closed." : "Sent back.", state.reload);
+                }}
+              >
+                <input name="comment" placeholder="Verification comment (optional)" aria-label="Comment" />
+                <label className="row"><input type="checkbox" name="replaced" /> The asset was replaced with a new one</label>
+                <div className="row">
+                  <button className="primary" disabled={busy} onClick={(e) => (e.currentTarget.form.dataset.choice = "approve")}>Verify and close</button>
+                  <button disabled={busy} onClick={(e) => (e.currentTarget.form.dataset.choice = "reject")}>Send back</button>
+                </div>
+              </Form>
+            </article>
+          ))}</div>
+        );
+      }}</Loading>
+      {activeOrderId && (
+        <WorkOrderDetailsModal
+          orderId={activeOrderId}
+          user={user || { role: "employee" }}
+          ai={ai}
+          storageBackend={storageBackend}
+          photoCheckSupported={photoCheckSupported}
+          onClose={() => setActiveOrderId(null)}
+          onUpdated={state.reload}
+        />
+      )}
+    </>
   );
 }
 
@@ -437,27 +455,26 @@ export function Schedule() {
 export function Jobs({ user }) {
   const state = useData("orders?include_closed=1");
   const [filter, setFilter] = useState("all");
-  const [active, setActive] = useState(null);
-  const [busy, run] = useAction();
+  const [activeId, setActiveId] = useState(null);
 
   return (
     <div className="stack">
       <div className="row between">
         <div>
           <h1>My Work Orders</h1>
-          <p className="muted">{user.team} — View and update assigned tasks.</p>
+          <p className="muted">{user.team || "Assigned crew"} — View and update assigned tasks.</p>
         </div>
       </div>
 
       <Loading state={state} empty="No jobs for your team right now.">{(list) => {
         const counts = {
           all: list.length,
-          pending: list.filter((o) => o.status === "assigned").length,
+          pending: list.filter((o) => o.status === "assigned" || o.status === "in_progress").length,
           review: list.filter((o) => o.status === "review").length,
           closed: list.filter((o) => o.status === "closed").length,
         };
         const visible = list.filter((o) => {
-          if (filter === "pending") return o.status === "assigned";
+          if (filter === "pending") return o.status === "assigned" || o.status === "in_progress";
           if (filter === "review") return o.status === "review";
           if (filter === "closed") return o.status === "closed";
           return true;
@@ -467,8 +484,8 @@ export function Jobs({ user }) {
           <>
             <div className="tabs">
               <button className={`tab-btn ${filter === "all" ? "active" : ""}`} onClick={() => setFilter("all")}>All ({counts.all})</button>
-              <button className={`tab-btn ${filter === "pending" ? "active" : ""}`} onClick={() => setFilter("pending")}>Pending ({counts.pending})</button>
-              <button className={`tab-btn ${filter === "review" ? "active" : ""}`} onClick={() => setFilter("review")}>In Progress / Review ({counts.review})</button>
+              <button className={`tab-btn ${filter === "pending" ? "active" : ""}`} onClick={() => setFilter("pending")}>Active ({counts.pending})</button>
+              <button className={`tab-btn ${filter === "review" ? "active" : ""}`} onClick={() => setFilter("review")}>In Review ({counts.review})</button>
               <button className={`tab-btn ${filter === "closed" ? "active" : ""}`} onClick={() => setFilter("closed")}>Completed ({counts.closed})</button>
             </div>
 
@@ -479,8 +496,8 @@ export function Jobs({ user }) {
                 </thead>
                 <tbody>
                   {visible.map((o) => {
-                    const statusLabel = o.status === "closed" ? "Completed" : o.status === "review" ? "In Review" : "Pending";
-                    const statusTone = o.status === "closed" ? "Completed" : o.status === "review" ? "InProgress" : "Pending";
+                    const statusLabel = o.status === "closed" ? "Completed" : o.status === "review" ? "In Review" : o.status === "in_progress" ? "In Progress" : "Pending";
+                    const statusTone = o.status === "closed" ? "Completed" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending";
                     return (
                       <tr key={o.id}>
                         <td><b>#{formatOrderId(o.id)}</b></td>
@@ -490,7 +507,7 @@ export function Jobs({ user }) {
                         <td><Pill tone={statusTone}>{statusLabel}</Pill></td>
                         <td>{o.due_on}</td>
                         <td>
-                          <button className={o.status === "assigned" || o.status === "in_progress" ? "primary btn-sm" : "btn-sm"} onClick={() => setActive(o)}>
+                          <button className={o.status === "assigned" || o.status === "in_progress" ? "primary btn-sm" : "btn-sm"} onClick={() => setActiveId(o.id)}>
                             {o.status === "assigned" || o.status === "in_progress" ? "Update" : "View"}
                           </button>
                         </td>
@@ -501,43 +518,13 @@ export function Jobs({ user }) {
               </table>
             </div>
 
-            {active && (
-              <div className="modal-backdrop" onClick={() => setActive(null)}>
-                <div className="panel modal-card stack" onClick={(e) => e.stopPropagation()}>
-                  <div className="row between">
-                    <h2>{formatOrderId(active.id)} · {active.asset_name}</h2>
-                    <button className="btn-sm" onClick={() => setActive(null)}>Close</button>
-                  </div>
-                  <p className="muted">{active.place} · due {active.due_on}</p>
-                  <div className="advice"><b>{active.kind}</b><p>{active.reason}</p></div>
-                  {active.complaints?.length > 0 && (
-                    <div>
-                      <h3>Open complaints</h3>
-                      <ul className="clean">{active.complaints.map((c, i) => <li key={i}>{c}</li>)}</ul>
-                    </div>
-                  )}
-                  {active.status === "assigned" || active.status === "in_progress" ? (
-                    <Form
-                      onSubmit={(d, form) =>
-                        run(`orders/${active.id}/submit`, d, "Sent for verification.", () => {
-                          form.reset();
-                          setActive(null);
-                          state.reload();
-                        })
-                      }
-                    >
-                      <Field label="What did you do"><textarea name="note" rows="3" required placeholder="Describe repair or inspection work..." /></Field>
-                      <Field label="Photo proof (required)"><input type="file" name="photo" accept="image/*" capture="environment" required /></Field>
-                      <button className="primary" disabled={busy}>Mark work done</button>
-                    </Form>
-                  ) : (
-                    <div className="stack">
-                      <p><b>Note:</b> {active.note || "No note recorded."}</p>
-                      <Photo name={active.photo} label="Work proof photo" />
-                    </div>
-                  )}
-                </div>
-              </div>
+            {activeId && (
+              <WorkOrderDetailsModal
+                orderId={activeId}
+                user={user}
+                onClose={() => setActiveId(null)}
+                onUpdated={state.reload}
+              />
             )}
           </>
         );

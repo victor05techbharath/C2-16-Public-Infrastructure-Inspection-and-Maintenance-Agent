@@ -125,17 +125,180 @@ class WorkOrderRepo:
             raise service.Refused(f"This job needs a {required_skill} team.")
         return team_meta
 
+    def _resolve_order_team_name(
+        self,
+        wo: Mapping[str, Any],
+        *,
+        catalog: Mapping[str, Mapping[str, Any]] | None = None,
+        asset_doc: Mapping[str, Any] | None = None,
+        assignee_doc: Mapping[str, Any] | None = None,
+        session: Any = None,
+    ) -> str | None:
+        """Maps a work order deterministically to at most one team/skill bucket."""
+        legacy = wo.get("legacy_team_name")
+        if legacy:
+            return str(legacy)
+        assignee_id = str(wo.get("assignee_id") or "").strip()
+        if not assignee_id:
+            return None
+
+        kw = self._skw(session)
+        resolved_catalog = dict(catalog) if catalog is not None else self._resolve_team_catalog(session=session)
+        if not resolved_catalog:
+            return None
+
+        user = assignee_doc
+        if user is None:
+            user = self.users.find_one(
+                {"user_id": assignee_id},
+                {"_id": 0, "user_id": 1, "role": 1, "legacy_team_name": 1, "skills": 1},
+                **kw,
+            )
+        if not user:
+            return None
+        if user.get("legacy_team_name"):
+            return str(user["legacy_team_name"])
+
+        asset = asset_doc
+        if asset is None and wo.get("asset_id"):
+            asset = self.assets.find_one(
+                {"asset_id": wo["asset_id"]},
+                {"_id": 0, "asset_id": 1, "asset_type": 1, "expected_life_years": 1},
+                **kw,
+            )
+
+        required_skill = ""
+        if asset is not None:
+            try:
+                _, _, required_skill, _ = risk._asset_meta(asset)
+            except KeyError:
+                required_skill = ""
+
+        req_tok = _normalize_skill_token(required_skill)
+        tech_skills = [_normalize_skill_token(s) for s in (user.get("skills") or []) if _normalize_skill_token(s)]
+        if not tech_skills:
+            return None
+
+        # Match technician skills to catalog teams; when multi-skill, pick the single team matching asset requirement
+        candidates: list[tuple[tuple[int, int, int, str], str]] = []
+        for idx, tech_tok in enumerate(tech_skills):
+            for tname, meta in resolved_catalog.items():
+                team_can = _normalize_skill_token(meta.get("canonical_skill") or meta.get("skill") or tname)
+                team_raw = _normalize_skill_token(meta.get("skill") or "")
+                tech_matches_team = (
+                    tech_tok == team_can
+                    or tech_tok == team_raw
+                    or skill_matches_required(tech_tok, team_can)
+                    or skill_matches_required(team_can, tech_tok)
+                )
+                if not tech_matches_team:
+                    continue
+                if req_tok:
+                    team_matches_asset = (
+                        skill_matches_required(team_can, req_tok)
+                        or skill_matches_required(team_raw, req_tok)
+                    )
+                    if not team_matches_asset:
+                        continue
+                    req_rank = 0 if (req_tok in (team_can, team_raw) and tech_tok == req_tok) else (
+                        1 if req_tok in (team_can, team_raw) else 2
+                    )
+                else:
+                    req_rank = 1
+                skill_exact_rank = 0 if tech_tok in (team_can, team_raw) else 1
+                candidates.append(((req_rank, skill_exact_rank, idx, tname), tname))
+
+        if candidates:
+            candidates.sort(key=lambda item: item[0])
+            return candidates[0][1]
+
+        # Fallback: first skill display team in catalog (if present) or formatted label
+        fallback_lbl = format_tech_team_label(user)
+        if fallback_lbl and fallback_lbl in resolved_catalog:
+            return fallback_lbl
+        for tech_tok in tech_skills:
+            for tname, meta in sorted(resolved_catalog.items()):
+                team_can = _normalize_skill_token(meta.get("canonical_skill") or meta.get("skill") or "")
+                if tech_tok == team_can or skill_matches_required(tech_tok, team_can):
+                    return tname
+        return fallback_lbl
+
+    def _batch_resolve_order_teams(
+        self,
+        orders: list[Mapping[str, Any]],
+        *,
+        catalog: Mapping[str, Mapping[str, Any]] | None = None,
+        assets_by_id: Mapping[str, Mapping[str, Any]] | None = None,
+        session: Any = None,
+    ) -> dict[str, str]:
+        """Resolves work_order_id -> canonical team name using batch queries (no N+1 lookups)."""
+        resolved_catalog = dict(catalog) if catalog is not None else self._resolve_team_catalog(session=session)
+        out: dict[str, str] = {}
+        need_users: set[str] = set()
+        need_assets: set[str] = set()
+        for wo in orders:
+            wid = wo.get("work_order_id")
+            if not wid:
+                continue
+            if wo.get("legacy_team_name"):
+                out[wid] = str(wo["legacy_team_name"])
+                continue
+            aid_uid = str(wo.get("assignee_id") or "").strip()
+            if aid_uid:
+                need_users.add(aid_uid)
+                if wo.get("asset_id") and (assets_by_id is None or wo["asset_id"] not in assets_by_id):
+                    need_assets.add(wo["asset_id"])
+
+        kw = self._skw(session)
+        users_by_id: dict[str, Mapping[str, Any]] = {}
+        if need_users:
+            for u in self.users.find(
+                {"user_id": {"$in": sorted(need_users)}},
+                {"_id": 0, "user_id": 1, "role": 1, "legacy_team_name": 1, "skills": 1},
+                **kw,
+            ):
+                users_by_id[u["user_id"]] = u
+
+        fetched_assets: dict[str, Mapping[str, Any]] = dict(assets_by_id or {})
+        if need_assets:
+            for a in self.assets.find(
+                {"asset_id": {"$in": sorted(need_assets)}},
+                {"_id": 0, "asset_id": 1, "asset_type": 1, "expected_life_years": 1},
+                **kw,
+            ):
+                fetched_assets[a["asset_id"]] = a
+
+        for wo in orders:
+            wid = wo.get("work_order_id")
+            if not wid or wid in out:
+                continue
+            uid = str(wo.get("assignee_id") or "").strip()
+            tname = self._resolve_order_team_name(
+                wo,
+                catalog=resolved_catalog,
+                asset_doc=fetched_assets.get(wo.get("asset_id") or ""),
+                assignee_doc=users_by_id.get(uid) if uid else None,
+                session=session,
+            )
+            if tname:
+                out[wid] = tname
+        return out
+
     def _live_active_order_ids(self, team_name: str, *, session: Any = None) -> list[str]:
         kw = self._skw(session)
+        active_orders = list(
+            self.work_orders.find(
+                {"status": {"$in": list(self.ACTIVE_LOAD_STATUSES)}},
+                {"_id": 0, "work_order_id": 1, "asset_id": 1, "assignee_id": 1, "legacy_team_name": 1},
+                **kw,
+            )
+        )
+        resolved = self._batch_resolve_order_teams(active_orders, session=session)
         return sorted(
             {
                 w["work_order_id"]
-                for w in self.work_orders.find(
-                    {"legacy_team_name": team_name, "status": {"$in": list(self.ACTIVE_LOAD_STATUSES)}},
-                    {"_id": 0, "work_order_id": 1},
-                    **kw,
-                )
-                if w.get("work_order_id")
+                for w in active_orders
+                if w.get("work_order_id") and resolved.get(w["work_order_id"]) == team_name
             }
         )
 
@@ -168,7 +331,7 @@ class WorkOrderRepo:
         statuses: tuple[str, ...] | None = None,
         session: Any = None,
     ) -> list[dict[str, Any]]:
-        """Read-only team capacity summary; defaults to capacity-slot statuses unless overridden (e.g. ('assigned',) for /api/overview)."""
+        """Read-only team capacity summary matching live capacity accounting (defaults to ACTIVE_LOAD_STATUSES)."""
         kw = self._skw(session)
         catalog = self._resolve_team_catalog(session=session)
         if not catalog:
@@ -178,14 +341,21 @@ class WorkOrderRepo:
         active_orders = list(
             self.work_orders.find(
                 {"status": {"$in": target_statuses}},
-                {"_id": 0, "legacy_team_name": 1, "assignee_id": 1},
+                {"_id": 0, "work_order_id": 1, "asset_id": 1, "legacy_team_name": 1, "assignee_id": 1},
                 **kw,
             )
         )
-        missing_assignees = sorted({o["assignee_id"] for o in active_orders if not o.get("legacy_team_name") and o.get("assignee_id")})
-        assignee_teams = self._assignee_team_map(missing_assignees, session=session)
+        resolved = self._batch_resolve_order_teams(active_orders, catalog=catalog, session=session)
+        seen_ids: set[str] = set()
         for o in active_orders:
-            tname = o.get("legacy_team_name") or assignee_teams.get(o.get("assignee_id") or "")
+            wid = o.get("work_order_id")
+            if wid:
+                if wid in seen_ids:
+                    continue
+                seen_ids.add(wid)
+                tname = resolved.get(wid)
+            else:
+                tname = o.get("legacy_team_name")
             if tname in loads:
                 loads[tname] += 1
         out: list[dict[str, Any]] = []
@@ -278,21 +448,24 @@ class WorkOrderRepo:
             return
         tracked = list(doc.get("active_order_ids") or [])
         if tracked:
-            found = {
-                w["work_order_id"]: w
-                for w in self.work_orders.find(
+            tracked_orders = list(
+                self.work_orders.find(
                     {"work_order_id": {"$in": tracked}},
-                    {"_id": 0, "work_order_id": 1, "status": 1, "legacy_team_name": 1},
+                    {"_id": 0, "work_order_id": 1, "status": 1, "legacy_team_name": 1, "assignee_id": 1, "asset_id": 1},
                     **kw,
                 )
-            }
+            )
+            found = {w["work_order_id"]: w for w in tracked_orders}
+            resolved_teams = self._batch_resolve_order_teams(tracked_orders, session=session)
             for tid in tracked:
                 wo = found.get(tid)
-                # Only prune IDs provably no longer owned by team_name (never prune queued/in-flight unassigned!)
+                resolved_team = resolved_teams.get(tid) if wo is not None else None
+                # Prune IDs provably no longer owned by team_name (preserve queued unassigned in-flight slots)
                 is_dead = (
                     wo is None
                     or wo.get("status") == "closed"
                     or (wo.get("legacy_team_name") not in (team_name, None))
+                    or (resolved_team is not None and resolved_team != team_name)
                 )
                 if is_dead:
                     self.counters.col.find_one_and_update(
@@ -538,8 +711,7 @@ class WorkOrderRepo:
 
         orders.sort(key=_sort_key)
 
-        assignee_ids = sorted({o["assignee_id"] for o in orders if not o.get("legacy_team_name") and o.get("assignee_id")})
-        assignee_teams = self._assignee_team_map(assignee_ids)
+        resolved_order_teams = self._batch_resolve_order_teams(orders, assets_by_id=assets_by_id)
 
         from .policy import RiskPolicyRepo
 
@@ -587,9 +759,11 @@ class WorkOrderRepo:
 
             ce = o.get("completion_evidence") or {}
             ver = o.get("verification") or {}
+            prog = list(o.get("progress_updates") or [])
+            rejs = list(o.get("rejection_history") or [])
             att_id = ce.get("photo_attachment_id")
             photo_key = storage_by_att_id.get(att_id) if att_id else ce.get("photo_storage_key")
-            note_val = ce.get("notes") if ce else ver.get("comment")
+            note_val = ce.get("notes") if ce else (prog[-1].get("note") if prog else ver.get("comment"))
 
             out.append(
                 {
@@ -606,7 +780,7 @@ class WorkOrderRepo:
                     "source": o.get("legacy_source") or o.get("source"),
                     "due_on": _to_iso_date(o.get("due_date")),
                     "status": o.get("status"),
-                    "team": o.get("legacy_team_name") or assignee_teams.get(o.get("assignee_id") or ""),
+                    "team": o.get("legacy_team_name") or resolved_order_teams.get(o["work_order_id"]),
                     "assignee_id": o.get("assignee_id"),
                     "note": note_val,
                     "photo": photo_key,
@@ -614,6 +788,13 @@ class WorkOrderRepo:
                     "escalated": 1 if o.get("escalated") else 0,
                     "created_on": _to_iso_date(o.get("created_at")),
                     "closed_on": _to_iso_date(o.get("resolved_at")),
+                    "progress_count": len(prog),
+                    "latest_progress": prog[-1] if prog else None,
+                    "rejection_count": len(rejs),
+                    "verification_decision": ver.get("decision"),
+                    "verified_by": ver.get("verified_by"),
+                    "verified_at": _to_iso_date(ver.get("verified_at")),
+                    "verification_comment": ver.get("comment"),
                     "lat": lat,
                     "lng": lng,
                     "risk": r,

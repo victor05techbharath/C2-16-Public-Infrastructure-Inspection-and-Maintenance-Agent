@@ -752,36 +752,69 @@ COMMON_CHAT_TOOLS = [
 
 TECH_CHAT_TOOLS = COMMON_CHAT_TOOLS + [
     _tool("list_my_work_orders", "List work orders assigned to the technician's team.", required=[]),
+    _tool("get_work_order_detail", "View full lifecycle details and timeline of a work order.", order_id=S),
+    _tool("update_work_order_progress", "Record an in-progress status note on an assigned work order.", order_id=S, note=S),
     _tool("complete_work_order", "Mark an assigned work order done for review. Requires a photo attached in chat.",
-          order_id=N, note=S),
+          order_id=S, note=S),
 ]
 
 OFFICER_CHAT_TOOLS = COMMON_CHAT_TOOLS + [
+    _tool("list_work_orders", "List work orders across the ward.", required=[]),
+    _tool("list_my_work_orders", "Alias for listing work orders.", required=[]),
+    _tool("get_work_order_detail", "View full 8-stage lifecycle details and timeline of a work order.", order_id=S),
+    _tool("update_work_order_progress", "Record an in-progress update note on an open work order.", order_id=S, note=S),
     _tool("get_asset_history", "Asset record, risk breakdown, open order and recent history.", asset_id=S),
     _tool("record_inspection", "Record a physical inspection rating (1=Unsafe .. 5=Good) and findings.",
           asset_id=S, condition=N, findings=S),
     _tool("report_failure", "Report an infrastructure failure on an asset.", asset_id=S, text=S),
     _tool("verify_work_order", "Approve or reject a work order in 'review' status.",
-          order_id=N, approved=B, replaced=B, comment=S),
+          order_id=S, approved=B, replaced=B, comment=S),
     _tool("create_or_update_work_order", "Create or tighten the single open work order for an asset.",
           asset_id=S, kind={"type": "string", "enum": risk.KINDS}, days=N, reason=S),
+    _tool("schedule_inspection", "Schedule a preventive inspection on an asset.", asset_id=S, days=N, reason=S),
     _tool("escalate", "Flag an urgent public-safety problem to the admin. Needs an open order.", asset_id=S, reason=S),
     _tool("record_triage", "Record the fault category and urgency of a complaint.",
-          complaint_id=N, category=S, urgency={"type": "string", "enum": ["low", "medium", "high"]}),
+          complaint_id=S, category=S, urgency={"type": "string", "enum": ["low", "medium", "high"]}),
 ]
 
 ADMIN_CHAT_TOOLS = OFFICER_CHAT_TOOLS + [
-    _tool("assign_team", "Assign a work order to a team with the right skill.", order_id=N, team=S),
+    _tool("assign_team", "Assign a work order to a team with matching skill and free capacity.", order_id=S, team=S),
     _tool("register_asset", "Register a new ward infrastructure asset.",
           type={"type": "string", "enum": list(risk.TYPES)}, name=S, place=S, criticality=N, exposed=B),
+    _tool("update_asset", "Update fields on an existing infrastructure asset (condition, criticality, status, name, place).",
+          required=["asset_id"], asset_id=S, name=S, place=S, criticality=N, condition=N, exposed=B, status=S),
     _tool("run_planning_cycle", "Run the rule-based inspection & work-order dispatch cycle across all assets.", required=[]),
+    _tool("list_users", "List registered user accounts (without password hashes).", required=[]),
+    _tool("create_user", "Create a staff/citizen user account (requires confirm=true).",
+          required=["name", "target_role", "confirm"], name=S, username=S, email=S, phone=S, target_role=S, team=S, confirm=B),
+    _tool("update_user_status", "Activate or deactivate a user account (requires confirm=true).",
+          required=["target_user_id", "is_active", "confirm"], target_user_id=S, is_active=B, confirm=B),
+    _tool("reset_user_password", "Issue a temporary password reset forcing password change (requires confirm=true).",
+          required=["target_user_id", "confirm"], target_user_id=S, confirm=B),
+    _tool("list_teams", "List maintenance teams, capacity limits, and current workload.", required=[]),
+    _tool("update_team_capacity", "Update a maintenance team's active capacity limit (1..50, requires confirm=true).",
+          required=["team_name", "capacity", "confirm"], team_name=S, capacity=N, confirm=B),
+    _tool("get_settings", "Read current WardSense AI, map, and ward display settings.", required=[]),
+    _tool("update_settings", "Update WardSense system settings (requires confirm=true).",
+          required=["confirm"], ward_label=S, ai_model=S, ai_sim_mode=S, map_theme=S, confirm=B),
+    _tool("get_analytics", "Read ward-wide risk, complaint, and work-order analytics summary.", required=[]),
+    _tool("get_audit_log", "Read recent system activity and audit log entries.", required=[]),
+]
+
+SUPER_ADMIN_CHAT_TOOLS = ADMIN_CHAT_TOOLS + [
+    _tool("get_risk_policy", "Read active complaint criticality threshold, weights, and policy version.", required=[]),
+    _tool("list_policy_audit", "List immutable risk-policy change history.", required=[]),
+    _tool("update_risk_policy", "Update complaint criticality threshold (1..100, requires confirm=true).",
+          required=["complaint_criticality_threshold", "confirm"], complaint_criticality_threshold=N, reason=S, confirm=B),
 ]
 
 ROLE_TOOLS = {
     "public": COMMON_CHAT_TOOLS,
+    "citizen": COMMON_CHAT_TOOLS,
     "technician": TECH_CHAT_TOOLS,
     "employee": OFFICER_CHAT_TOOLS,
     "admin": ADMIN_CHAT_TOOLS,
+    "super_admin": SUPER_ADMIN_CHAT_TOOLS,
 }
 
 
@@ -854,14 +887,30 @@ def run_chat_tool(con, user, name, args, context):
             "SELECT c.id, c.asset_id, a.name AS asset_name, c.text, c.created_on, c.resolved_on "
             "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC LIMIT 25")]
 
-    if name == "list_my_work_orders":
-        return [dict(r) for r in con.execute(
-            "SELECT o.id, o.asset_id, a.name AS asset_name, o.kind, o.status, o.due_on, o.escalated, o.reason "
-            "FROM orders o JOIN assets a ON a.id=o.asset_id WHERE o.team=? ORDER BY o.status='closed', o.due_on",
-            (user["team"],))]
+    if name in ("list_my_work_orders", "list_work_orders"):
+        if role == "technician":
+            rows = [dict(r) for r in con.execute(
+                "SELECT o.id, o.asset_id, a.name AS asset_name, o.kind, o.status, o.due_on, o.escalated, o.reason, o.team "
+                "FROM orders o JOIN assets a ON a.id=o.asset_id WHERE o.team=? ORDER BY o.status='closed', o.due_on",
+                (user["team"],))]
+        else:
+            rows = [dict(r) for r in con.execute(
+                "SELECT o.id, o.asset_id, a.name AS asset_name, o.kind, o.status, o.due_on, o.escalated, o.reason, o.team "
+                "FROM orders o JOIN assets a ON a.id=o.asset_id ORDER BY o.status='closed', o.due_on")]
+        return rows
+
+    if name == "get_work_order_detail":
+        oid = int(str(args["order_id"]).replace("WO-", "").replace("wo-", ""))
+        return service.get_work_order_detail(con, oid, user)
+
+    if name == "update_work_order_progress":
+        oid = int(str(args["order_id"]).replace("WO-", "").replace("wo-", ""))
+        out = service.record_work_order_progress(con, oid, str(args.get("note") or ""), user)
+        context["actions"].append(f"Updated progress on WO-{oid}")
+        return out
 
     if name == "complete_work_order":
-        oid = int(args["order_id"])
+        oid = int(str(args["order_id"]).replace("WO-", "").replace("wo-", ""))
         note = str(args.get("note") or "").strip()[:500]
         if not note:
             raise service.Refused("Please provide a short note describing the work done.")
@@ -883,7 +932,7 @@ def run_chat_tool(con, user, name, args, context):
         return {"asset_id": aid, "status": "failure_recorded"}
 
     if name == "verify_work_order":
-        oid = int(args["order_id"])
+        oid = int(str(args["order_id"]).replace("WO-", "").replace("wo-", ""))
         approved = bool(args["approved"])
         replaced = bool(args.get("replaced", False))
         service.verify(con, oid, approved, replaced, str(args.get("comment") or "")[:500], user)
@@ -903,7 +952,158 @@ def run_chat_tool(con, user, name, args, context):
                     (aid, kind, str(args["name"])[:80], str(args["place"])[:120], now, crit, exp, now))
         service.event(con, aid, "note", "Asset registered via AI Assistant", user["name"])
         context["actions"].append(f"Registered new asset {aid}")
-        return {"asset_id": aid}
+        return {"id": aid, "asset_id": aid}
+
+    if name == "update_asset":
+        aid = _resolve_asset_id(con, args["asset_id"])
+        asset = service.get_asset(con, aid)
+        new_name = str(args.get("name") or asset["name"])[:80]
+        new_place = str(args.get("place") or asset["place"])[:120]
+        new_crit = max(1, min(5, int(args.get("criticality", asset["criticality"]))))
+        new_cond = max(1, min(5, int(args.get("condition", asset["condition"]))))
+        new_exp = 1 if (args["exposed"] if "exposed" in args else asset["exposed"]) else 0
+        con.execute("UPDATE assets SET name=?, place=?, criticality=?, condition=?, exposed=? WHERE id=?",
+                    (new_name, new_place, new_crit, new_cond, new_exp, aid))
+        service.event(con, aid, "note", "Asset updated via AI Assistant", user["name"])
+        context["actions"].append(f"Updated asset {aid}")
+        return {"id": aid, "asset_id": aid}
+
+    if name == "list_users":
+        return [dict(r) for r in con.execute(
+            "SELECT id,username,name,email,phone,role,team,is_active,must_change_password FROM users ORDER BY id"
+        )]
+
+    if name == "create_user":
+        from werkzeug.security import generate_password_hash
+        from .repositories import generate_temp_password, validate_email_value, validate_password_strength, validate_phone_value
+
+        if args.get("confirm") is not True:
+            raise service.Refused("Confirmation required: pass confirm=true to create a user account.")
+        t_role = str(args.get("target_role") or "employee").strip().lower()
+        if t_role not in ("public", "employee", "technician", "admin", "super_admin"):
+            raise service.Refused("Choose a valid role.")
+        if t_role == "super_admin" and role != "super_admin":
+            raise service.Refused("Only Super Admin can create Super Admin accounts.")
+        u_name = str(args.get("name") or "").strip()[:60]
+        if not u_name:
+            raise service.Refused("Name is required.")
+        raw_pw = str(args.get("password") or "")
+        temp_pw = generate_temp_password() if not raw_pw else None
+        pw_val = temp_pw or validate_password_strength(raw_pw)
+        must_chg = 1 if temp_pw else 0
+        raw_email = str(args.get("email") or "").strip()
+        raw_phone = str(args.get("phone") or "").strip()
+        email_val = validate_email_value(raw_email) if raw_email else None
+        phone_val = validate_phone_value(raw_phone) if raw_phone else None
+        uname = str(args.get("username") or "").strip().lower()[:30]
+        if not uname and email_val:
+            uname = re.sub(r"[^a-z0-9._-]+", "", email_val.split("@", 1)[0])[:24] or "user"
+        if not uname:
+            raise service.Refused("Username or email is required.")
+        team_val = args.get("team") if t_role == "technician" else None
+        uid = con.execute(
+            "INSERT INTO users(username,name,password_hash,role,team,email,phone,is_active,must_change_password,session_version) "
+            "VALUES(?,?,?,?,?,?,?,1,?,0)",
+            (uname, u_name, generate_password_hash(pw_val), t_role, team_val, email_val, phone_val, must_chg),
+        ).lastrowid
+        context["actions"].append(f"Created user {uname} ({t_role})")
+        out = {"user": {"id": uid, "username": uname, "name": u_name, "role": t_role, "team": team_val}}
+        if temp_pw:
+            out["temporary_password"] = temp_pw
+        return out
+
+    if name == "update_user_status":
+        if args.get("confirm") is not True:
+            raise service.Refused("Confirmation required: pass confirm=true to change user status.")
+        target = args.get("target_user_id")
+        is_act = 1 if bool(args.get("is_active")) else 0
+        row = con.execute(
+            "SELECT id,username,role,session_version FROM users WHERE id=? OR LOWER(username)=LOWER(?)",
+            (target if str(target).isdigit() else -1, str(target)),
+        ).fetchone()
+        if not row:
+            raise service.Refused("User not found.")
+        if row["role"] == "super_admin" and not is_act:
+            raise service.Refused("Super Admin accounts cannot be deactivated here.")
+        con.execute("UPDATE users SET is_active=?, session_version=? WHERE id=?", (is_act, int(row["session_version"] or 0) + 1, row["id"]))
+        context["actions"].append(f"{'Activated' if is_act else 'Deactivated'} user {row['username']}")
+        return {"id": row["id"], "username": row["username"], "is_active": bool(is_act)}
+
+    if name == "reset_user_password":
+        from werkzeug.security import generate_password_hash
+        from .repositories import generate_temp_password
+
+        if args.get("confirm") is not True:
+            raise service.Refused("Confirmation required: pass confirm=true to reset user password.")
+        target = args.get("target_user_id")
+        row = con.execute(
+            "SELECT id,username,role,session_version FROM users WHERE id=? OR LOWER(username)=LOWER(?)",
+            (target if str(target).isdigit() else -1, str(target)),
+        ).fetchone()
+        if not row:
+            raise service.Refused("User not found.")
+        if row["role"] == "super_admin" and role != "super_admin":
+            raise service.Refused("Only Super Admin can reset a Super Admin account.")
+        temp_pw = generate_temp_password()
+        con.execute(
+            "UPDATE users SET password_hash=?, must_change_password=1, session_version=? WHERE id=?",
+            (generate_password_hash(temp_pw), int(row["session_version"] or 0) + 1, row["id"]),
+        )
+        context["actions"].append(f"Reset password for {row['username']}")
+        return {"username": row["username"], "temporary_password": temp_pw}
+
+    if name == "list_teams":
+        return service.team_load(con)
+
+    if name == "update_team_capacity":
+        if args.get("confirm") is not True:
+            raise service.Refused("Confirmation required: pass confirm=true to update team capacity.")
+        tname = str(args.get("team_name") or args.get("name") or "").strip()
+        service.update_team_capacity(con, tname, args.get("capacity"), user)
+        context["actions"].append(f"Updated {tname} capacity to {args.get('capacity')}")
+        return service.team_load(con)
+
+    if name == "get_settings":
+        return service.get_settings(con)
+
+    if name == "update_settings":
+        if args.get("confirm") is not True:
+            raise service.Refused("Confirmation required: pass confirm=true to update settings.")
+        saved = service.save_settings(con, {k: v for k, v in args.items() if k in service.SETTING_KEYS}, user)
+        context["actions"].append("Updated system settings")
+        return saved
+
+    if name == "get_analytics":
+        items = service.all_assets(con)
+        return {
+            "assets_total": len(items),
+            "high_risk": sum(a["risk"]["band"] in ("Critical", "High") for a in items),
+            "open_orders": con.execute("SELECT COUNT(*) FROM orders WHERE status<>'closed'").fetchone()[0],
+        }
+
+    if name == "get_audit_log":
+        return [dict(r) for r in con.execute("SELECT at, message FROM agent_log ORDER BY id DESC LIMIT 50")]
+
+    if name == "get_risk_policy":
+        from . import policy
+        return policy.get_sqlite_policy(con)
+
+    if name == "list_policy_audit":
+        from . import policy
+        return policy.list_sqlite_policy_audit(con)
+
+    if name == "update_risk_policy":
+        from . import policy
+        if args.get("confirm") is not True:
+            raise service.Refused("Confirmation required: pass confirm=true to update the active risk policy.")
+        payload = {"complaint_criticality_threshold": args.get("complaint_criticality_threshold")}
+        if args.get("reason") is not None:
+            payload["reason"] = args.get("reason")
+        updated = policy.update_sqlite_policy(con, payload=payload, actor=user)
+        context["actions"].append(
+            f"Updated {updated['policy_id']} to v{updated['version']} (threshold {updated['complaint_criticality_threshold']}/100)"
+        )
+        return updated
 
     if name == "run_planning_cycle":
         created = service.cycle(con)

@@ -10,11 +10,16 @@ export function useData(path, pollMs = 8000) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const reload = useCallback(
-    () => api(path).then((d) => { setData(d); setError(""); }).catch((e) => setError(e.message)),
+    () => {
+      if (!path) return Promise.resolve(null);
+      return api(path).then((d) => { setData(d); setError(""); }).catch((e) => setError(e.message));
+    },
     [path],
   );
   useEffect(() => {
     setData(null);
+    setError("");
+    if (!path) return undefined;
     reload();
     const timer = setInterval(reload, pollMs);
     window.addEventListener("ward-refresh", reload);
@@ -22,6 +27,6 @@ export function useData(path, pollMs = 8000) {
       clearInterval(timer);
       window.removeEventListener("ward-refresh", reload);
     };
-  }, [reload, pollMs]);
+  }, [path, reload, pollMs]);
   return { data, error, reload };
 }

@@ -179,18 +179,26 @@ function Login({ signedIn }) {
             }
           >
             {register && (
-              <Field label="Your name">
-                <input name="name" required placeholder="Full name" />
-              </Field>
+              <>
+                <Field label="Your name">
+                  <input name="name" required placeholder="Full name" />
+                </Field>
+                <Field label="Email (optional)">
+                  <input name="email" type="email" placeholder="name@example.com" />
+                </Field>
+                <Field label="Phone (optional)">
+                  <input name="phone" type="tel" placeholder="+91 9876543210" />
+                </Field>
+              </>
             )}
-            <Field label="Username">
+            <Field label={register ? "Username (optional if email provided)" : "Username or Email"}>
               <input
                 name="username"
                 autoComplete="username"
-                required
+                required={!register}
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter username"
+                placeholder={register ? "Choose username" : "Enter username or email"}
               />
             </Field>
             <Field label="Password">
@@ -204,6 +212,17 @@ function Login({ signedIn }) {
                 placeholder="Enter password"
               />
             </Field>
+            {register && (
+              <Field label="Confirm password">
+                <input
+                  name="confirm_password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  placeholder="Re-enter password"
+                />
+              </Field>
+            )}
             <button className="primary login-submit" disabled={busy}>
               {register ? "Create account" : "Sign In"}
             </button>
@@ -254,6 +273,45 @@ function NotificationBell({ user }) {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ForcePasswordChange({ user, onCompleted, onLogout }) {
+  const [busy, run] = useAction();
+  return (
+    <div className="login-page" style={{ alignItems: "center", justifyContent: "center" }}>
+      <section className="login-card" style={{ maxWidth: 440, width: "100%" }}>
+        <h2>Password Update Required</h2>
+        <p className="muted" style={{ marginTop: 6 }}>
+          Welcome {user.name}. Your account uses a temporary password and must be updated before continuing.
+        </p>
+        <Form
+          className="stack login-form"
+          onSubmit={(d) =>
+            run(
+              "change-password",
+              values(d),
+              "Password updated.",
+              (res) => onCompleted(res?.user || { ...user, must_change_password: false }),
+            )
+          }
+        >
+          <Field label="Current / temporary password">
+            <input name="current_password" type="password" required />
+          </Field>
+          <Field label="New password (8+ chars, letters & numbers)">
+            <input name="new_password" type="password" minLength={8} required />
+          </Field>
+          <Field label="Confirm new password">
+            <input name="confirm_password" type="password" minLength={8} required />
+          </Field>
+          <div className="row between">
+            <button type="button" onClick={onLogout} disabled={busy}>Logout</button>
+            <button className="primary" disabled={busy}>Update Password</button>
+          </div>
+        </Form>
+      </section>
     </div>
   );
 }
@@ -317,14 +375,14 @@ function App() {
     ),
     profile: <Profile user={user} />,
     jobs: <Jobs user={user} />,
-    verify: <Verify ai={me.ai} storageBackend={me.storage_backend} photoCheckSupported={isPhotoCheckSupported(me)} />,
+    verify: <Verify ai={me.ai} storageBackend={me.storage_backend} photoCheckSupported={isPhotoCheckSupported(me)} user={user} />,
     assets: <Assets user={user} types={me.types} selected={selected} select={select} />,
     map: <MapView user={user} open={openAsset} />,
     schedule: <Schedule />,
-    orders: <Orders />,
+    orders: <Orders user={user} />,
     users: <Users currentUser={user} />,
     policy: user.role === "super_admin" ? <RiskPolicy user={user} /> : null,
-    agent: <AgentLog ai={me.ai} go={setTab} />,
+    agent: <AgentLog ai={me.ai} go={setTab} openChat={() => setChatOpen(true)} />,
     settings: <Settings ai={me.ai} user={user} onSettingsSaved={(settings) => setMe((m) => ({ ...m, settings }))} />,
   };
 
@@ -336,7 +394,14 @@ function App() {
   return (
     <Toast.Provider value={toast}>
       {me && !user && <Login signedIn={signedIn} />}
-      {user && (
+      {user && user.must_change_password && (
+        <ForcePasswordChange
+          user={user}
+          onCompleted={(updated) => signedIn(updated)}
+          onLogout={doLogout}
+        />
+      )}
+      {user && !user.must_change_password && (
         <div className={`shell ${chatOpen ? "with-assistant" : ""}`}>
           <aside className="sidebar">
             <Brand />

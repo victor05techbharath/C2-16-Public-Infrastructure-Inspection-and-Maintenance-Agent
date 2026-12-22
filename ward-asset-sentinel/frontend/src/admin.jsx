@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { api, useData } from "./api";
 import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, formatOrderId, useAction, values } from "./common";
+import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { buildRiskPolicyPatchPayload } from "./policyContract";
 
@@ -106,9 +107,10 @@ export function AdminAnalytics({ openAsset }) {
   );
 }
 
-export function Orders() {
+export function Orders({ user }) {
   const state = useData("orders");
   const teamsState = useData("work-order-teams");
+  const [activeOrderId, setActiveOrderId] = useState(null);
   const [busy, run] = useAction();
   const teams = teamsState.data ?? [];
   return (
@@ -117,14 +119,14 @@ export function Orders() {
         <div className="panel scroll">
           <h2>Work Orders</h2>
           <table style={{ marginTop: 10 }}>
-            <thead><tr><th>Order</th><th>Asset</th><th>Task and reason</th><th>Due</th><th>Status</th><th>Team</th></tr></thead>
+            <thead><tr><th>Order</th><th>Asset</th><th>Task and reason</th><th>Due</th><th>Status</th><th>Team</th><th>Lifecycle</th></tr></thead>
             <tbody>{list.map((o) => (
               <tr key={o.id}>
                 <td><b>{formatOrderId(o.id)}</b>{o.escalated ? " ⚠" : ""}</td>
                 <td>{o.asset_name}</td>
                 <td className="wide"><b>{o.kind}</b><br /><span className="muted">{o.reason}</span></td>
                 <td>{o.due_on}</td>
-                <td><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
+                <td><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
                 <td>{o.status === "queued" || o.status === "assigned" || o.status === "in_progress" ? (
                   <select aria-label={`Team for ${formatOrderId(o.id)}`} value={o.team ?? ""} disabled={busy}
                     onChange={(e) => run(`orders/${o.id}/assign`, { team: e.target.value }, "Assigned.", () => { state.reload(); teamsState.reload(); })}>
@@ -132,6 +134,7 @@ export function Orders() {
                     {teams.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                   </select>
                 ) : o.team}</td>
+                <td><button type="button" className="btn-sm" onClick={() => setActiveOrderId(o.id)}>Details</button></td>
               </tr>
             ))}</tbody>
           </table>
@@ -147,14 +150,23 @@ export function Orders() {
           </div>
         ))}
       </div>
+      {activeOrderId && (
+        <WorkOrderDetailsModal
+          orderId={activeOrderId}
+          user={user || { role: "admin" }}
+          onClose={() => setActiveOrderId(null)}
+          onUpdated={() => { state.reload(); teamsState.reload(); }}
+        />
+      )}
     </div>
   );
 }
 
 export function Users({ currentUser }) {
   const state = useData("users");
-  const overview = useData("overview");
+  const teamsState = useData("work-order-teams");
   const [role, setRole] = useState("employee");
+  const [issuedTemp, setIssuedTemp] = useState(null);
   const [busy, run] = useAction();
   const roles = currentUser?.role === "super_admin"
     ? ["employee", "technician", "admin", "super_admin", "public"]
@@ -164,22 +176,104 @@ export function Users({ currentUser }) {
       <Loading state={state}>{(list) => (
         <div className="panel scroll">
           <h2>Registered Users</h2>
+          {issuedTemp && (
+            <div className="advice" style={{ marginTop: 10 }}>
+              <b>Temporary Password for {issuedTemp.username}:</b> <code>{issuedTemp.password}</code>
+              <span className="muted" style={{ marginLeft: 8 }}>(Copy now; it will not be shown again.)</span>
+            </div>
+          )}
           <table style={{ marginTop: 10 }}>
-            <thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Team</th></tr></thead>
-            <tbody>{list.map((u) => (
-              <tr key={u.id}>
-                <td><b>{u.username}</b></td><td>{u.name}</td><td><Pill tone="Info">{u.role}</Pill></td><td>{u.team || "—"}</td>
-              </tr>
-            ))}</tbody>
+            <thead><tr><th>User</th><th>Contact</th><th>Role / Team</th><th>Status</th><th>Actions</th></tr></thead>
+            <tbody>{list.map((u) => {
+              const active = u.is_active !== false && u.status !== "disabled";
+              const isSelf = currentUser && (u.username === currentUser.username);
+              return (
+                <tr key={u.id}>
+                  <td>
+                    <b>{u.username}</b><br />
+                    <span className="muted">{u.name}</span>
+                  </td>
+                  <td>
+                    <span className="muted">{u.email || "—"}</span>
+                    {u.phone && <><br /><span className="muted">{u.phone}</span></>}
+                  </td>
+                  <td>
+                    <Pill tone="Info">{u.role}</Pill>
+                    {u.team && <><br /><span className="muted">{u.team}</span></>}
+                  </td>
+                  <td>
+                    <Pill tone={active ? "Low" : "Critical"}>{active ? "Active" : "Disabled"}</Pill>
+                    {u.must_change_password && <><br /><span className="muted">Temp PW</span></>}
+                  </td>
+                  <td>
+                    <div className="row" style={{ gap: 6 }}>
+                      {!isSelf && u.role !== "super_admin" && (
+                        <button
+                          className="btn-sm"
+                          disabled={busy}
+                          onClick={() =>
+                            run(
+                              `users/${u.id}`,
+                              { is_active: !active },
+                              active ? "User deactivated." : "User reactivated.",
+                              state.reload,
+                              "PATCH",
+                            )
+                          }
+                        >
+                          {active ? "Deactivate" : "Activate"}
+                        </button>
+                      )}
+                      {!isSelf && (u.role !== "super_admin" || currentUser?.role === "super_admin") && (
+                        <button
+                          className="btn-sm"
+                          disabled={busy}
+                          onClick={() =>
+                            run(
+                              `users/${u.id}/reset-password`,
+                              {},
+                              "Temporary password issued.",
+                              (res) => {
+                                if (res?.temporary_password) {
+                                  setIssuedTemp({ username: u.username, password: res.temporary_password });
+                                }
+                                state.reload();
+                              },
+                            )
+                          }
+                        >
+                          Reset PW
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}</tbody>
           </table>
         </div>
       )}</Loading>
       <div className="panel">
         <h2>Add a user</h2>
-        <Form onSubmit={(d, form) => run("users", values(d), "User added.", () => { form.reset(); setRole("employee"); state.reload(); })}>
+        <Form
+          onSubmit={(d, form) =>
+            run("users", values(d), "User added.", (res) => {
+              if (res?.temporary_password) {
+                setIssuedTemp({ username: res?.user?.username || d.get("username"), password: res.temporary_password });
+              }
+              form.reset();
+              setRole("employee");
+              state.reload();
+            })
+          }
+        >
           <Field label="Name"><input name="name" required /></Field>
-          <Field label="Username"><input name="username" required /></Field>
-          <Field label="Password (8 or more characters)"><input name="password" type="password" minLength="8" required /></Field>
+          <Field label="Username (optional if email supplied)"><input name="username" /></Field>
+          <Field label="Email (optional)"><input name="email" type="email" /></Field>
+          <Field label="Phone (optional)"><input name="phone" type="tel" /></Field>
+          <Field label="Password (leave blank for temporary password)">
+            <input name="password" type="password" minLength="8" />
+          </Field>
           <Field label="Role">
             <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
               {roles.map((r) => <option key={r}>{r}</option>)}
@@ -187,7 +281,7 @@ export function Users({ currentUser }) {
           </Field>
           {role === "technician" && (
             <Field label="Team">
-              <select name="team">{overview.data?.teams?.map((t) => <option key={t.name}>{t.name}</option>)}</select>
+              <select name="team">{teamsState.data?.map((t) => <option key={t.name}>{t.name}</option>)}</select>
             </Field>
           )}
           <button className="primary" disabled={busy}>Add user</button>
@@ -197,52 +291,30 @@ export function Users({ currentUser }) {
   );
 }
 
-export function AgentLog({ ai, go }) {
+export function AgentLog({ ai, go, openChat }) {
   const state = useData("log");
   const [busy, run] = useAction();
-  const [chatBusy, setChatBusy] = useState(false);
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState([
-    {
-      role: "ai",
-      text: "Hello! I'm your WardSense AI Agent.\nYou can ask me to:\n• Check a complaint's risk\n• Find high-risk or recurring asset details\n• Suggest or run a maintenance plan",
-    },
-  ]);
-
-  const ask = async (q) => {
-    const text = (q ?? input).trim();
-    if (!text || chatBusy) return;
-    if (!q) setInput("");
-    const next = [...messages, { role: "user", text }];
-    setMessages(next);
-    setChatBusy(true);
-    try {
-      const res = await api("agent/chat", { message: text, history: next.slice(-6) });
-      setMessages([...next, { role: "ai", text: res.reply, actions: res.actions || [] }]);
-      if (res.actions?.length) window.dispatchEvent(new Event("ward-refresh"));
-      state.reload();
-    } catch (e) {
-      setMessages([...next, { role: "ai", text: `Error: ${e.message}` }]);
-    } finally {
-      setChatBusy(false);
-    }
-  };
+  const [lastSummary, setLastSummary] = useState("");
 
   return (
     <div className="stack">
       <div className="row between">
         <div className="row">
-          <h1>AI Agent</h1>
-          <Pill tone="Info">Beta</Pill>
+          <h1>AI Activity &amp; Batch Planning</h1>
+          <Pill tone={ai ? "Low" : "Pending"}>{ai ? "⚡ Powered by Gemini" : "Rule Engine Active"}</Pill>
         </div>
         <div className="row">
-          <Pill tone={ai ? "Low" : "Pending"}>{ai ? "⚡ Powered by Gemini" : "Rule Engine Active"}</Pill>
+          {openChat && (
+            <button type="button" className="btn-sm" onClick={openChat}>
+              <Icon name="ai" size={15} /> Open Unified Assistant
+            </button>
+          )}
           <button
             className="primary"
             disabled={busy}
             onClick={() =>
               run("agent/run", {}, "Planning run finished.", (r) => {
-                setMessages((m) => [...m, { role: "ai", text: `Planning Cycle Summary:\n${r.summary}` }]);
+                setLastSummary(r?.summary || "Planning cycle completed.");
                 state.reload();
               })
             }
@@ -252,67 +324,23 @@ export function AgentLog({ ai, go }) {
         </div>
       </div>
 
-      <div className="agent-grid">
-        <div className="panel chat-box">
-          <div className="chat-messages">
-            {messages.map((m, i) => (
-              <div key={i} className={`chat-bubble ${m.role}`}>
-                {m.text}
-                {m.actions?.length > 0 && (
-                  <div className="action-badges">
-                    {m.actions.map((act, idx) => <span key={idx} className="action-badge">✓ {act}</span>)}
-                  </div>
-                )}
-              </div>
-            ))}
-            {chatBusy && <div className="chat-bubble ai muted">Thinking…</div>}
-          </div>
-          <form
-            className="chat-input-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              ask();
-            }}
-          >
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask a question about complaints, assets, or risk…"
-              disabled={chatBusy}
-            />
-            <button className="primary" disabled={chatBusy || !input.trim()}>
-              <Icon name="send" size={16} /> Send
-            </button>
-          </form>
+      {lastSummary && (
+        <div className="advice">
+          <b>Latest Planning Cycle Summary:</b>
+          <div style={{ whiteSpace: "pre-wrap", marginTop: 4 }}>{lastSummary}</div>
         </div>
+      )}
 
-        <div className="stack">
-          <div className="panel stack">
-            <h2>Quick Actions</h2>
-            <button className="quick-btn" onClick={() => ask("Which assets are currently high risk or recurring failures?")}>
-              <Icon name="report" size={16} /> High Risk Assets
-            </button>
-            <button className="quick-btn" onClick={() => ask("Summarize all pending open complaints and their urgency.")}>
-              <Icon name="complaints" size={16} /> Pending Complaints
-            </button>
-            <button className="quick-btn" onClick={() => ask("Which assets have overdue inspections right now?")}>
-              <Icon name="clock" size={16} /> Maintenance Schedule
-            </button>
-            <button className="quick-btn" onClick={() => ask("Generate a concise ward status report with top 3 priorities.")}>
-              <Icon name="analytics" size={16} /> Generate Report
-            </button>
-            {go && <button className="btn-sm" onClick={() => go("orders")}>Open Work Orders →</button>}
-          </div>
-
-          <div className="panel" style={{ maxHeight: 230, overflowY: "auto" }}>
-            <h2>Activity Log</h2>
-            <Loading state={state} empty="No activity yet.">{(rows) => (
-              <ul className="clean">{rows.slice(0, 10).map((r, i) => (
-                <li key={i}><span className="muted" style={{ fontSize: 11 }}>{r.at.replace("T", " ")}</span><br />{r.message}</li>
-              ))}</ul>
-            )}</Loading>
-          </div>
+      <div className="panel">
+        <div className="row between" style={{ marginBottom: 10 }}>
+          <h2>System Activity Log</h2>
+          {go && <button type="button" className="btn-sm" onClick={() => go("orders")}>Open Work Orders →</button>}
         </div>
+        <Loading state={state} empty="No activity yet.">{(rows) => (
+          <ul className="clean">{rows.slice(0, 30).map((r, i) => (
+            <li key={i}><span className="muted" style={{ fontSize: 11 }}>{r.at.replace("T", " ")}</span><br />{r.message}</li>
+          ))}</ul>
+        )}</Loading>
       </div>
     </div>
   );
@@ -321,7 +349,21 @@ export function AgentLog({ ai, go }) {
 export function Settings({ ai, user, onSettingsSaved }) {
   const toast = useContext(Toast);
   const state = useData("settings");
-  const [act, actErr] = useAction();
+  const [busy, setBusy] = useState(false);
+  const [actErr, setActErr] = useState("");
+
+  async function act(fn) {
+    setBusy(true);
+    setActErr("");
+    try {
+      return await fn();
+    } catch (e) {
+      setActErr(e?.message || "Action failed.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const [aiForm, setAiForm] = useState({
     ai_model: "gemini-3.5-flash-lite",
@@ -374,7 +416,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
   async function saveAi(e) {
     e.preventDefault();
     const res = await act(() =>
-      api("POST", "/api/settings", {
+      api("settings", {
         ai_model: aiForm.ai_model,
         ai_sim_mode: aiForm.ai_sim_mode,
         ai_auto_triage: aiForm.ai_auto_triage ? "1" : "0",
@@ -390,7 +432,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
 
   async function saveMap(e) {
     e.preventDefault();
-    const res = await act(() => api("POST", "/api/settings", mapForm));
+    const res = await act(() => api("settings", mapForm));
     if (res?.settings) {
       onSettingsSaved?.(res.settings);
       toast("Ward & Map settings saved.");
@@ -400,7 +442,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
 
   async function saveTeamCapacity(name) {
     const res = await act(() =>
-      api("POST", "/api/settings/teams", {
+      api("settings/teams", {
         action: "update",
         name,
         capacity: Number(teamCaps[name]),
@@ -415,7 +457,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
   async function addCrew(e) {
     e.preventDefault();
     const res = await act(() =>
-      api("POST", "/api/settings/teams", {
+      api("settings/teams", {
         action: "create",
         name: newTeam.name,
         skill: newTeam.skill,
@@ -431,7 +473,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
 
   async function runMongoTest() {
     setMongoRes(null);
-    const res = await act(() => api("POST", "/api/settings/test-mongo", {}));
+    const res = await act(() => api("settings/test-mongo", {}));
     if (res) {
       setMongoRes(res);
       toast(res.ok ? "MongoDB connection healthy." : "MongoDB check reported not connected.");
@@ -439,7 +481,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
   }
 
   async function doResetDemo() {
-    const res = await act(() => api("POST", "/api/settings/reset-demo", {}));
+    const res = await act(() => api("settings/reset-demo", {}));
     setConfirmReset(false);
     if (res?.ok) {
       toast(res.message || "Demo ward data restored.");
@@ -454,7 +496,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
       return;
     }
     const res = await act(() =>
-      api("POST", "/api/account/password", {
+      api("account/password", {
         current_password: pwForm.current_password,
         new_password: pwForm.new_password,
       })

@@ -414,6 +414,10 @@ def build_collection_schemas() -> dict[str, dict[str, Any]]:
                 "username": {"bsonType": "string", "minLength": 1},
                 "full_name": {"bsonType": "string", "minLength": 1},
                 "password_hash": {"bsonType": "string", "minLength": 1},
+                "email": _string_or_null(),
+                "phone": _string_or_null(),
+                "must_change_password": {"bsonType": "bool"},
+                "session_version": {"bsonType": ["int", "long"], "minimum": 0},
                 "role": {"enum": ["super_admin", "admin", "employee", "technician", "citizen"]},
                 "source_role": {
                     "enum": ["citizen", "inspector", "supervisor", "technician", "employee", "admin", "super_admin", "public", None]
@@ -944,6 +948,12 @@ def build_collection_indexes() -> dict[str, list[IndexModel]]:
         "users": [
             IndexModel([("user_id", ASCENDING)], name="uidx_users_user_id", unique=True),
             IndexModel([("username", ASCENDING)], name="uidx_users_username", unique=True),
+            IndexModel(
+                [("email", ASCENDING)],
+                name="uidx_users_email",
+                unique=True,
+                partialFilterExpression={"email": {"$type": "string"}},
+            ),
             IndexModel([("role", ASCENDING), ("status", ASCENDING), ("assigned_area_ids", ASCENDING)], name="idx_users_role_status_areas"),
             IndexModel(
                 [("role", ASCENDING), ("skills", ASCENDING), ("availability_status", ASCENDING), ("active_order_count", ASCENDING)],
