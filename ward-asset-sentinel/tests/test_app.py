@@ -284,5 +284,5 @@ def test_top5_settings_and_password_sqlite(app, monkeypatch):
 
     # 5. Account password change for any signed-in role
     assert citizen.post("/api/account/password", json={"current_password": "wrong", "new_password": "newpass123"}, headers=H).status_code == 400
-    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "citizen-new-pass"}, headers=H).status_code == 200
-    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "citizen-new-pass"}, headers=H).status_code == 200
+    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "citizen-new-pass1"}, headers=H).status_code == 200
+    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "citizen-new-pass1"}, headers=H).status_code == 200

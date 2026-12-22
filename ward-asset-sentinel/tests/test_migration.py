@@ -372,7 +372,7 @@ def test_csv_source_is_blocked_from_operational_migration():
     assert mig.main(["--dry-run", "--source", "csv"]) == 2
 
 
-def test_env_loader_and_sync_schema_flag_and_schema_gate(tmp_path):
+def test_env_loader_and_sync_schema_flag_and_schema_gate(tmp_path, monkeypatch):
     env_file = tmp_path / ".env"
     env_file.write_text(
         "# sample\nMONGO_URI=\"mongodb+srv://u:p@example.mongodb.net/\"\nMONGO_DB_NAME=c2_16_wardsense\n",
@@ -384,6 +384,12 @@ def test_env_loader_and_sync_schema_flag_and_schema_gate(tmp_path):
     assert target_env["MONGO_DB_NAME"] == "keep_existing"
     assert target_env["MONGO_URI"] == "mongodb+srv://u:p@example.mongodb.net/"
 
+    # Isolate CLI dry-run from any developer local .env values (e.g., production DB name)
+    monkeypatch.setattr(mig, "load_env_file", lambda *a, **kw: [])
+    monkeypatch.delenv("MONGO_DB_NAME", raising=False)
+    monkeypatch.delenv("MONGO_URI", raising=False)
+    monkeypatch.delenv("WARD_ENV", raising=False)
+    monkeypatch.delenv("APP_ENV", raising=False)
     assert mig.main(["--sync-schema", "--dry-run"]) == 0
 
     # Schema readiness gate must refuse outdated validators or missing legacy_order_id index

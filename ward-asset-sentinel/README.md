@@ -1,70 +1,56 @@
-# Ward Asset Sentinel
+# WardSense (`ward-asset-sentinel`)
 
-Risk-based inspection and maintenance for public infrastructure.
-Asset > Inspection > Condition > Risk > Maintenance > Resolution > History.
+Risk-based inspection, citizen reporting, OpenStreetMap GIS mapping, and consolidated work-order lifecycle platform for public infrastructure (`Asset -> Inspection -> Condition -> Risk -> Maintenance -> Resolution -> History`).
 
-## Run it (needs Python 3.10 or newer)
+## Prerequisites & Setup (Python 3.10+, Node 18+ for frontend builds)
 
-    python -m venv .venv
-    .venv\Scripts\activate          # Windows
-    source .venv/bin/activate       # Mac or Linux
-    pip install -r requirements.txt
-    python run.py
+```bash
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # Mac or Linux
+pip install -r requirements.txt
+```
 
-Open http://localhost:5000. Sample data is created on the first run. Delete the `data` folder to start again.
-The website is already built, so Node.js is not needed to run it.
+Pre-built static assets (`static/app.js`, `static/app.css`) are already bundled, so Node.js is only needed when editing `frontend/src/`.
 
-## Demo accounts
+## Startup Modes
 
-| Role | Username | Password |
-|---|---|---|
-| Public | citizen | citizen123 |
-| Employee | officer | officer123 |
-| Admin | admin | admin123 |
-| Technicians | electric, civil, pump, sanitation, fire | tech12345 |
+1. **Local SQLite Development Mode:**
+   ```bash
+   python run.py --host 127.0.0.1 --port 5000
+   ```
+   Open `http://127.0.0.1:5000`. Existing SQLite records under `data/ward.db` and files in `data/uploads/` are preserved across restarts—do **not** delete `data/` blindly if existing local records must be kept.
 
-These passwords are public. Change the list in `seed.py` before putting the site on a network.
+2. **Shared Staging MongoDB Mode (`c2_16_wardsense_staging`):**
+   ```bash
+   cp .env.staging.local.example .env.staging.local
+   # Configure least-privilege wardsense_staging_app MONGO_URI + strong SECRET_KEY
+   python run.py --staging --host 127.0.0.1 --port 5000
+   ```
+   `--staging` enforces `resolve_staging_only_config()` so `run.py` refuses production (`c2_16_wardsense`) or system databases and leaves `.env` and `data/ward.db` untouched.
 
-## Turn on the AI agent
+## Authentication & Account Provisioning
 
-Create an API key at https://console.anthropic.com (API use is billed separately), then set it before starting:
+- Sign-in uses the unified username/email + password login endpoint (`POST /api/login`).
+- Citizens can self-register (`POST /api/register`). Staff (`employee`, `technician`, `admin`, `super_admin`) are provisioned via Admin User Management or `python -m ward.provision`, which issues temporary credentials requiring a forced password change (`must_change_password=True`) on first sign-in.
+- Do not rely on weak hardcoded passwords in networked or staging deployments.
 
-    set ANTHROPIC_API_KEY=your-key           # Windows Command Prompt
-    $env:ANTHROPIC_API_KEY="your-key"        # Windows PowerShell
-    export ANTHROPIC_API_KEY=your-key        # Mac or Linux
+## Optional AI Provider Configuration
 
-`AI_MODEL` changes the model. Without a key the fixed rules run and the Agent tab says so.
-With a key, complaint text, asset records and proof photos you ask it to check are sent to the AI service.
+Set `GEMINI_API_KEY` (and optionally `OPENROUTER_API_KEY` as fallback) in your gitignored env file. Authentication uses HTTP headers (`x-goog-api-key`, never query strings). When no external LLM key is active, WardSense runs the deterministic 100-point risk engine, rule-based planning cycle, and structured assistant wizards cleanly.
 
-## 2-minute demo script
+## Architecture Layout
 
-1. `citizen`: report "Light off again" on Streetlight, pole 14, with a photo.
-2. `officer`: open the streetlight. Show the risk breakdown and the recurring-asset recommendation.
-3. `electric`: add a note and a photo, mark the work done.
-4. `officer`: Verify work, tick "replaced" if it was, then Verify and close.
-5. `citizen`: My complaints shows Resolved.
-6. `admin`: Agent tab, run it. Show Work orders, Map and Schedule.
+- `ward/risk.py` — Deterministic 100-point scoring (`25/20/15/15/10/10/5`), Rule A/B, Safety Exception, Criticality Floor
+- `ward/service.py` — SQLite workflow & consolidated work-order service
+- `ward/workflow_mongo.py` & `ward/work_order_mongo.py` — Transactional MongoDB services, GridFS attachments, 8-stage lifecycle
+- `ward/agent.py` & `ward/agent_mongo.py` — Role-scoped unified AI assistant orchestrators
+- `ward/app.py` — Flask REST API, CSRF (`X-Ward`), RBAC, CSP headers
+- `frontend/src/` — React 19 + Leaflet OpenStreetMap SPA (`WorkOrderDetails.jsx`, `common.jsx`, `admin.jsx`, `staff.jsx`, `public.jsx`, `main.jsx`)
+- `tests/` — Pytest backend suites + `tests/frontend/` Node unit suites
 
-Use two different browsers (or private windows) to stay signed in as two people.
-
-## Layout
-
-    ward/risk.py      risk score and rules
-    ward/service.py   workflow
-    ward/agent.py     AI agent and its tools
-    ward/app.py       API, logins, permissions, uploads
-    ward/schema.sql   database tables
-    frontend/src/     React source
-    static/           built website
-    tests/            tests (run: python -m pytest)
-
-After editing `frontend/src`, rebuild with `npm install` and `npm run build`.
-
-## Not finished or simplified
-
-- The AI agent has been tested with a stand-in model only, never with the real service.
-- The map is a drawn schematic of a fictional ward, not real geography. Complaint GPS opens in OpenStreetMap.
-- SQLite instead of PostgreSQL/PostGIS, and Flask instead of FastAPI.
-- No notifications, password reset, translated screens, or editing/removing users and assets.
-- `python run.py` uses Flask's development server. A public deployment needs a production server, HTTPS
-  (set `HTTPS=1` for secure cookies), changed passwords, sign-up limits and backups.
+After editing `frontend/src/`, run:
+```bash
+npm test
+npm run build
+```

@@ -213,7 +213,8 @@ def test_mongo_complaint_submission_retrieval_gps_and_counters(phase3b2_env):
     assert stored_16["coordinate_provenance"] == "citizen_gps"
     assert stored_16["match_review_required"] is False
     assert stored_16["canonical_complaint_id"] == "CMP-000016"
-    assert stored_16["category"] is None and stored_16["ai_urgency"] is None
+    assert stored_16["category"] == "Lighting & electrical fault"
+    assert stored_16["ai_urgency"] in ("low", "medium", "high")
 
     # Valid complaint WITHOUT GPS from cit2 -> omits location completely cleanly, CMP-000017
     res_nogps = cit2.post(
@@ -492,9 +493,10 @@ def test_make_safe_coexistence_team_capacity_and_503_boundaries(phase3b2_env):
     assigned_elec = [w for w in db["work_orders"].docs if w.get("legacy_team_name") == "Electrical crew" and w["status"] == "assigned"]
     assert len(assigned_elec) <= 3  # never exceeds configured Electrical crew capacity
 
-    # Remaining unmigrated Phase 3B-4D..4E routes/tools still return HTTP 503 in MongoDB mode; 3B-4B/4C return 200
+    # Unsupported check-photo stays HTTP 503 in MongoDB mode; triage/planning/chat actions are active
     assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    triage_res = adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H)
+    assert triage_res.status_code in (200, 404)
     assert adm.post("/api/agent/run", json={}, headers=H).status_code == 200
     assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
     assert adm.post("/api/agent/chat", json={"message": "Hello"}, headers=H).status_code == 200
@@ -602,9 +604,9 @@ def test_structured_chat_actions_bridge_to_mongo_and_preserve_rbac(phase3b2_env,
     assert cit1.post("/api/agent/chat", json={"action": {"tool": "report_failure", "args": {"asset_id": "SL-022", "text": "x"}}}, headers=H).status_code == 400
     assert tech.post("/api/agent/chat", json={"action": {"tool": "report_failure", "args": {"asset_id": "SL-022", "text": "x"}}}, headers=H).status_code == 400
 
-    # 5. Phase 3B-4 deferred actions return HTTP 503 cleanly for permitted roles (400 for unpermitted roles)
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "register_asset", "args": {"type": "Streetlight", "name": "New", "place": "P", "criticality": 2, "exposed": False}}}, headers=H).status_code == 503
+    # 5. Operational triage and asset-registration actions now work cleanly in MongoDB mode with RBAC enforced
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 16, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 200
+    assert adm.post("/api/agent/chat", json={"action": {"tool": "register_asset", "args": {"type": "Streetlight", "name": "New", "place": "P", "criticality": 2, "exposed": False}}}, headers=H).status_code == 200
     assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
     assert emp.post("/api/agent/chat", json={"action": {"tool": "create_or_update_work_order", "args": {"asset_id": "SL-022", "kind": "Corrective repair", "days": 5, "reason": "x"}}}, headers=H).status_code == 200
     assert emp.post("/api/agent/chat", json={"action": {"tool": "assign_team", "args": {"order_id": 1, "team": "Electrical crew"}}}, headers=H).status_code == 400

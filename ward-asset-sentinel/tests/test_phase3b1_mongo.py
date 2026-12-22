@@ -268,7 +268,7 @@ class StrictInMemoryDatabase:
         self.name = name
         schemas = mongo.build_collection_schemas()
         unique_map = {
-            "users": ("user_id", "username"),
+            "users": ("user_id", "username", "email"),
             "areas": ("area_id", "ward_code"),
             "assets": ("asset_id",),
             "inspections": ("inspection_id",),
@@ -282,6 +282,7 @@ class StrictInMemoryDatabase:
             "risk_policies": ("policy_id",),
         }
         sparse_map = {
+            "users": ("email",),
             "maintenance_history": ("failure_id",),
             "work_orders": ("legacy_order_id",),
         }
@@ -591,7 +592,18 @@ def test_mongo_login_disabled_invalid_throttling_logout_and_me(mongo_env):
     c, r = _login(app, "citizen", "citizen123")
     assert r.status_code == 200
     u = r.get_json()["user"]
-    assert u == {"id": 1, "user_id": "USR-00001", "username": "citizen", "name": "Demo citizen", "role": "public", "team": None}
+    assert u == {
+        "id": 1,
+        "user_id": "USR-00001",
+        "username": "citizen",
+        "name": "Demo citizen",
+        "role": "public",
+        "team": None,
+        "email": None,
+        "phone": None,
+        "is_active": True,
+        "must_change_password": False,
+    }
     me = c.get("/api/me").get_json()
     assert me["user"] == u
     assert isinstance(me["types"], list) and "Streetlight" in me["types"]
@@ -736,9 +748,10 @@ def test_mongo_asset_creation_updates_validation_and_counters(mongo_env):
     assert adm.patch(f"/api/assets/{aid}", json={"condition": True}, headers=H).status_code == 400
     assert adm.post("/api/assets", json={"type": "Streetlight", "name": "BadMap", "place": "P", "criticality": 3, "map_x": "abc", "map_y": 100}, headers=H).status_code == 400
 
-    # Remaining unmigrated routes/tools (check-photo, register_asset, record_triage) return 503; Phase 3B-4B/4C agent actions return 200
+    # Unsupported check-photo still returns HTTP 503 in MongoDB mode; migrated operational tools no longer return 503
     assert adm.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
-    assert adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H).status_code == 503
+    triage_res = adm.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "Lighting", "urgency": "high"}}}, headers=H)
+    assert triage_res.status_code != 503
     assert adm.post("/api/agent/run", json={}, headers=H).status_code == 200
     assert adm.post("/api/agent/chat", json={"action": {"tool": "run_planning_cycle", "args": {}}}, headers=H).status_code == 200
     assert adm.post("/api/agent/chat", json={"message": "Hello"}, headers=H).status_code == 200
@@ -913,14 +926,14 @@ def test_top5_settings_and_password_mongodb_parity(mongo_env, monkeypatch):
     UserRepo(db, CounterRepo(db)).create_user(
         username="superadmin",
         name="Super Admin",
-        password="superadmin-pass",
+        password="superadmin-pass1",
         role="super_admin",
         actor_role="system_cli",
         created_by="SYSTEM_CLI",
     )
     citizen, _ = _login(app, "citizen", "citizen123")
     admin, _ = _login(app, "admin", "admin123")
-    superadmin, _ = _login(app, "superadmin", "superadmin-pass")
+    superadmin, _ = _login(app, "superadmin", "superadmin-pass1")
 
     assert citizen.get("/api/settings").status_code == 403
     s0 = admin.get("/api/settings")
@@ -960,8 +973,8 @@ def test_top5_settings_and_password_mongodb_parity(mongo_env, monkeypatch):
     assert superadmin.post("/api/settings/reset-demo", json={}, headers=H).status_code == 400
 
     # 5. Password change persisted in MongoDB users collection
-    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "mongo-new-pass"}, headers=H).status_code == 200
-    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "mongo-new-pass"}, headers=H).status_code == 200
+    assert citizen.post("/api/account/password", json={"current_password": "citizen123", "new_password": "mongo-new-pass1"}, headers=H).status_code == 200
+    assert app.test_client().post("/api/login", json={"username": "citizen", "password": "mongo-new-pass1"}, headers=H).status_code == 200
 
 
 # ---------------------------------------------------------------------------

@@ -290,7 +290,7 @@ def test_ai_chat_model_loop_isolation_and_provider_unavailable_circuit_fallback(
     assert mgr.transaction_count == 0
     assert not (tmp_path / "ward.db").exists()
 
-    # 2. Active provider with tool loop + rejection of mutating tool attempts + zero transactions
+    # 2. Active provider with tool loop + rejection of unauthorized tool attempts + zero transactions
     monkeypatch.setenv("GEMINI_API_KEY", "offline-test-key")
     calls_seen = []
 
@@ -300,10 +300,10 @@ def test_ai_chat_model_loop_isolation_and_provider_unavailable_circuit_fallback(
             return {
                 "content": [
                     {"type": "tool_use", "id": "c1", "name": "get_asset_history", "input": {"asset_id": "SL-014"}},
-                    {"type": "tool_use", "id": "c2", "name": "run_planning_cycle", "input": {}},
+                    {"type": "tool_use", "id": "c2", "name": "update_risk_policy", "input": {"complaint_criticality_threshold": 75, "confirm": True}},
                 ]
             }
-        # Inspect tool_result sent back to verify mutating tool was blocked
+        # Inspect tool_result sent back to verify unauthorized tool (admin -> update_risk_policy) was blocked
         last_results = messages[-1]["content"]
         blocked = next(x for x in last_results if x["tool_use_id"] == "c2")
         assert blocked["is_error"] is True
@@ -364,7 +364,8 @@ def test_empty_database_and_existing_structured_tools_remain_functional(tmp_path
         r2 = cit.post("/api/agent/chat", json={"message": "My complaints?"}, headers=H)
         assert r1.status_code == 200 and "No infrastructure assets" in r1.get_json()["reply"]
         assert r2.status_code == 200 and "0 submitted complaints" in r2.get_json()["reply"]
-        # Deferred Phase 3B-4C..4E tools still cleanly 503
-        assert emp.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "x", "urgency": "high"}}}, headers=H).status_code == 503
+        # record_triage is active (400 validation for nonexistent complaint, not 503); unsupported check-photo remains 503
+        assert emp.post("/api/agent/chat", json={"action": {"tool": "record_triage", "args": {"complaint_id": 1, "category": "x", "urgency": "high"}}}, headers=H).status_code == 400
+        assert emp.post("/api/orders/1/check-photo", json={}, headers=H).status_code == 503
     finally:
         close_app_storage(app)

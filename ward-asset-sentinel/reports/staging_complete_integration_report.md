@@ -1,14 +1,26 @@
 # Complete Staging Integration, Testing & Deployment-Readiness Report
 
-**Date:** 2026-12-17  
-**Branch:** `feature/staging-db-and-deployment` (`3a4eb56` + preserved uncommitted changes)  
+**Original Audit Date:** 2026-12-17 (`feature/staging-db-and-deployment` @ `3a4eb56`)
+**Release Candidate Reconciliation Date:** 2026-12-21 (`integration/staging-release-candidate`, branched from `02aa54b`)
 **Target Database:** `c2_16_wardsense_staging` (Protected `c2_16_wardsense` untouched)
 
 ---
 
-## 1. Overall Status
+## 0. Release Candidate Reconciliation Addendum (`integration/staging-release-candidate`, 2026-12-21)
 
-**`PASS WITH CONDITIONS`**
+- **Codebase Integration Completed:** `02aa54b` merged `feature/mongodb-migration` (`a16c8b6` + `b2359e9`) workflows, risk policy, Top-5 settings, and GridFS photos onto the staging infrastructure; `integration/staging-release-candidate` additionally resolves:
+  - Unified auth parity across SQLite and MongoDB (`identifier` email/username login, validated `/api/register`, password strength enforcement, mandatory `/api/change-password` on temporary passwords with `ForcePasswordChange` UI, `session_version` invalidation, Admin `Users` lifecycle, and `uidx_users_email` index bringing `ward/mongo.py` to `14` collections / `58` non-`_id` indexes).
+  - Multi-skill / assignee capacity accounting in `WorkOrderRepo` + `MongoWorkflowService` (`WO-00001`-style Visakhapatnam orders without `legacy_team_name`).
+  - Scheduled MongoDB planning runner (`scripts/run_planning_cycle.py` with `LOCK::planning_cycle` lease lock + `render.yaml` cron `wardsense-staging-planner`).
+  - MongoDB complaint triage outside transactions with deterministic fallback (`triage_complaint`), CSV formula sanitization (`sanitize_csv_cell`), `SECRET_KEY` staging/prod guard, and frontend Settings (`admin.jsx`) / Profile (`public.jsx`) `useAction`/`api()` fixes.
+- **Browser Smoke Verification (Isolated In-Memory MongoDB Mode):** Executed multi-role Chromium walkthroughs (`0` console errors, `0` HTTP `>=400` responses; zero `/api/null` requests) covering unified login, Citizen dashboard (`WardSense AI Assistant` single panel), Technician `WorkOrderDetailsModal` progress logging (`Bench-tested LED driver on site`) + `e2e_proof.png` proof upload, Officer `WorkOrderDetailsModal` inspection + verification (`Verify and close` -> `Resolved`), Admin `Orders` `Details` modal + duplicate chat box removal in `AI Agent`, and Super Admin unified assistant `Manage Risk Policy` wizard (`v1 -> v2`, `60 -> 75/100`) reflected immediately on the `Risk Policy` tab and audit log.
+- **Live Staging Atlas Gate Status:** Live Atlas `c2_16_wardsense_staging` verification, cross-computer Atlas synchronization, `--sync-schema` `collMod` (`uidx_users_email` + `users`/`risk_policies` validator updates), live Render deploy/cron checks, and live Gemini/OpenRouter API checks remain pending/blocked on this local workstation because `.env` targets protected `c2_16_wardsense` (left untouched) and `wardsense_staging_init` / `wardsense_staging_app` & Render credentials are unavailable locally.
+
+---
+
+## 1. Historical Pre-Merge Audit Snapshot (`3a4eb56`, 2026-12-17)
+
+**`PASS WITH CONDITIONS`** *(Historical snapshot prior to `02aa54b` and `integration/staging-release-candidate`; sections below preserve exact Dec 17 observations against `3a4eb56`.)*
 
 All staging isolation guards, live `c2_16_wardsense_staging` database connectivity (`4,820` documents, `14` collections, `57` non-`_id` indexes), implemented MongoDB routes (`health`, `login`, `register`, `users`, `areas`, `places`, `assets`, `asset_detail`), frontend bundle/tests, AI reliability/fallback tests (`12` mocked), and full SQLite 4-role end-to-end workflows passed cleanly. However, **this branch (`3a4eb56`) is 7 commits behind `origin/feature/mongodb-migration` (`b2359e9`)**, so operational routes beyond users/areas/assets return HTTP `503 NotImplementedError` when `STORAGE_BACKEND=mongodb` — leaving full end-to-end MongoDB workflow execution (`complaints`, `inspections`, `work_orders`, `analytics`, `agent/chat`, `photos`) **blocked on cross-branch integration** (`b2359e9` + PR #2 auth reconciliation).
 

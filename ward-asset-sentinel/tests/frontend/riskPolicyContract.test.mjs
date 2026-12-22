@@ -109,7 +109,17 @@ test("Super Admin routing, contract endpoints, and deferred SQLite-only UI guard
   assert.doesNotMatch(adminNavBlock, /"policy"/);
   const superNavBlock = mainJsx.slice(navSuperStart, mainJsx.indexOf("};", navSuperStart));
   assert.match(superNavBlock, /\["policy",\s*"Risk Policy",\s*"shield"\]/);
-  assert.match(commonJsx, /ROLE_CHAT_META\.super_admin\s*=\s*ROLE_CHAT_META\.admin/);
+  assert.match(commonJsx, /ROLE_CHAT_META\.super_admin\s*=\s*\{[\s\S]*Manage Risk Policy/);
+  assert.match(commonJsx, /api\("agent\/history"\)/);
+  assert.match(commonJsx, /api\("agent\/history",\s*null,\s*"DELETE"\)/);
+  assert.doesNotMatch(adminJsx, /Chat with AI Assistant|type="text"/);
+  assert.match(mainJsx, /agent:\s*<AgentLog\s+ai=\{me\.ai\}\s+go=\{setTab\}\s+openChat=\{\(\) => setChatOpen\(true\)\}\s*\/>/);
+  assert.match(commonJsx, /Create Work Order/);
+  const woDetailsJsx = readSrc("WorkOrderDetails.jsx");
+  assert.match(woDetailsJsx, /WorkOrderDetailsModal/);
+  assert.match(woDetailsJsx, /computeStageStates/);
+  assert.match(woDetailsJsx, /Rework Loop Active/);
+  assert.match(readSrc("api.js"), /if\s*\(\s*!path\s*\)/);
 
   // RiskPolicy contract alignment (no legacy /api/policy or 1-10 or {threshold, note})
   assert.match(adminJsx, /useData\("admin\/risk-policy"\)/);
@@ -125,13 +135,13 @@ test("Super Admin routing, contract endpoints, and deferred SQLite-only UI guard
     assert.doesNotMatch(src, /\/analyse/);
   }
   // Editable 5-panel Settings & Profile password controls exist for both backends
-  assert.match(adminJsx, /\/api\/settings/);
-  assert.match(adminJsx, /\/api\/settings\/teams/);
-  assert.match(adminJsx, /\/api\/settings\/test-mongo/);
+  assert.match(adminJsx, /api\("settings"/);
+  assert.match(adminJsx, /api\("settings\/teams"/);
+  assert.match(adminJsx, /api\("settings\/test-mongo"/);
   assert.match(adminJsx, /\/api\/settings\/export\/complaints/);
-  assert.match(adminJsx, /\/api\/settings\/reset-demo/);
-  assert.match(adminJsx, /\/api\/account\/password/);
-  assert.match(publicJsx, /\/api\/account\/password/);
+  assert.match(adminJsx, /api\("settings\/reset-demo"/);
+  assert.match(adminJsx, /api\("account\/password"/);
+  assert.match(publicJsx, /api\("account\/password"/);
   assert.doesNotMatch(staffJsx, /\ba\.policy\b|\ba\.complaints_list\b|\ba\.failures\b|\bc\.severity\b/);
 });
 

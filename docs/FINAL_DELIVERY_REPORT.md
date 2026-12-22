@@ -1,6 +1,25 @@
-# Final Delivery Report — C2-16 WardSense (`feature/staging-db-and-deployment`)
+# Final Delivery Report — C2-16 WardSense (`integration/staging-release-candidate`)
 
-## 1. Branch & Git Isolation State
+## 0. Release Candidate Integration Status (2026-12-21)
+
+This release candidate (`integration/staging-release-candidate`, branched from `origin/feature/staging-db-and-deployment` @ `02aa54b`) reconciles Victor's staging/deployment infrastructure, Vincent's Phase 3B MongoDB workflows & policy backend, Shanmukh's frontend/Settings/Risk Policy UI, and unified authentication (`dd170cd` concepts).
+
+### Additions Reconciled Beyond `02aa54b`
+- **Unified Auth & User Lifecycle (`ward/mongo.py`, `ward/schema.sql`, `ward/db.py`, `ward/repositories.py`, `ward/app.py`, `frontend/src/main.jsx`, `frontend/src/admin.jsx`):** `email`/`phone`/`must_change_password`/`session_version` support, sparse `uidx_users_email` index (`14` collections, `58` non-`_id` indexes), `identifier` login, strong password enforcement, forced password change on temp credentials (`PASSWORD_CHANGE_REQUIRED` + `ForcePasswordChange`), session invalidation on password/status/reset changes, and Admin `Users` lifecycle actions.
+- **Visakhapatnam Work-Order Capacity Accounting (`ward/work_order_mongo.py`, `ward/workflow_mongo.py`):** Skill/assignee-derived active team resolution avoiding multi-skill technician double-counting on imported staging work orders with `legacy_team_name=None`.
+- **Scheduled MongoDB Preventive Planning (`ward-asset-sentinel/scripts/run_planning_cycle.py`, `render.yaml`):** Lease-locked (`LOCK::planning_cycle`) standalone runner + `wardsense-staging-planner` Render Cron Job (`ENABLE_SCHEDULER=0` on web processes).
+- **MongoDB Complaint Triage (`ward/workflow_mongo.py`, `ward/app.py`):** Out-of-transaction model triage with bounded deterministic fallback synced to criticality scoring and risk calculation.
+- **Security & UI Bug Fixes:** Formula-injection CSV neutralization (`sanitize_csv_cell`), strict non-placeholder `SECRET_KEY` (`>=16` chars) in `staging`/`production`, Settings (`admin.jsx`) & Profile (`public.jsx`) `api()`/`useAction` call fixes verified live in Chromium (`0` console errors, `0` unexpected HTTP `>=400` responses against isolated in-memory MongoDB backend).
+- **Mentor Feedback Implementation (Milestones 1–4, 2026-12-21):**
+  - **Shared Staging Launcher (`ward-asset-sentinel/run.py`, `.env.staging.local.example`, `.gitignore`):** Added `--staging` / `WARD_ENV_FILE` env loader enforcing `resolve_staging_only_config()` for `c2_16_wardsense_staging` without altering local `.env` or `data/ward.db`.
+  - **Unified Single Role-Aware AI Assistant (`frontend/src/common.jsx`, `frontend/src/admin.jsx`, `frontend/src/main.jsx`, `ward/schema.sql`, `ward/app.py`, `ward/workflow_mongo.py`):** Removed the duplicate `AgentLog` inline chat form so every account uses `<AssistantPanel />` with per-user conversation persistence (`GET/DELETE /api/agent/history`, isolated from operational `agent_logs`).
+  - **Full Role-Authorized Assistant Tools (`ward/agent.py`, `ward/agent_mongo.py`, `ward/workflow_mongo.py`):** Exposed role-scoped read/write operations (`record_triage`, `register_asset`, `update_asset`, `update_work_order_progress`, `get_work_order_detail`, `list_users`/`create_user`/`update_user_status`/`reset_user_password`, `list_teams`/`update_team_capacity`, `get_settings`/`update_settings`, `get_analytics`/`get_audit_log`, and Super Admin `get_risk_policy`/`list_policy_audit`/`update_risk_policy`) with server-side RBAC and `confirm: true` confirmation gates on sensitive mutations.
+  - **Consolidated 8-Stage Work Order Lifecycle (`frontend/src/WorkOrderDetails.jsx`, `frontend/src/staff.jsx`, `frontend/src/admin.jsx`, `ward/service.py`, `ward/work_order_mongo.py`, `ward/workflow_mongo.py`, `ward/app.py`):** Added `GET /api/orders/<order_id>` and `POST /api/orders/<order_id>/progress` plus `<WorkOrderDetailsModal />` across `Orders`, `Verify`, and Technician `Jobs`. Fixed `useData(null)` `/api/null` `404` polling in `frontend/src/api.js`.
+- **Pending Live External Gates:** Live shared Atlas `c2_16_wardsense_staging` execution (including `migrate_to_mongodb.py --sync-schema` with `wardsense_staging_init` and cross-computer sync using `wardsense_staging_app`), live Render deployment/cron checks, and live Gemini/OpenRouter API checks are blocked/pending because staging DB & Render credentials are not stored on this local workstation. Local `.env` targets `c2_16_wardsense` and was not modified or used for runtime testing.
+
+---
+
+## 1. Historical Branch & Git Isolation Baseline (`feature/staging-db-and-deployment`)
 
 - **Active Branch:** `feature/staging-db-and-deployment` (branched from `3a4eb56`)
 - **Remote Comparison:** `behind 7` relative to `origin/feature/mongodb-migration` (`b2359e9`); zero teammate branches merged, rebased, or cherry-picked. PR #2 and PR #3 untouched.

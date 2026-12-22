@@ -1,8 +1,21 @@
 # C2-16 WardSense — Team Branch Audit, Staging Preflight & Compatibility Report
 
-**Audit Date:** 2026-12-17  
-**Working Branch (Preserved Uncommitted):** `feature/staging-db-and-deployment` (`3a4eb56`)  
-**Scope:** Independent verification of `main`, `feature/staging-db-and-deployment`, `origin/feature/mongodb-migration`, and `origin/feature/unified-authentication`, plus read-only MongoDB Atlas staging preflight on `c2_16_wardsense_staging`. No merges, rebases, commits, pushes, live DB initializations, or live imports were performed.
+**Original Audit Date:** 2026-12-17
+**Reconciliation Update:** 2026-12-21 (`integration/staging-release-candidate`, branched from `origin/feature/staging-db-and-deployment` @ `02aa54b`)
+**Scope:** Historical Dec 17 multi-branch audit (`main`, `feature/staging-db-and-deployment`, `origin/feature/mongodb-migration`, `origin/feature/unified-authentication`) plus reconciliation status of `integration/staging-release-candidate`. Zero merges into `main`, history rewrites, or live `c2_16_wardsense` mutations were performed.
+
+---
+
+## 0. Release Candidate Reconciliation Addendum (`integration/staging-release-candidate`, 2026-12-21)
+
+Since the initial Dec 17 audit:
+- `origin/feature/staging-db-and-deployment` (`02aa54b`) integrated `origin/feature/mongodb-migration` (`a16c8b6` + Shanmukh's `b2359e9` frontend/Settings/Top-5 work) alongside Victor's Visakhapatnam compatibility, deployment, and AI reliability work.
+- `integration/staging-release-candidate` closes the remaining pre-release gaps without discarding any contributor workstream:
+  1. **Unified Authentication Reconciled Across SQLite & MongoDB:** Ported `email`/`phone`/`must_change_password`/`session_version` columns/fields (`users`), sparse unique email index (`uidx_users_email`, bringing total non-`_id` indexes to `58` across `14` collections), `identifier` (username or email) login, validated citizen registration, strong password rules (min 8 chars + letter + digit), `POST /api/change-password` enforcement (`403 PASSWORD_CHANGE_REQUIRED`), admin `PATCH /api/users/<id>` & `POST /api/users/<id>/reset-password`, session invalidation via `session_version`, `ForcePasswordChange` screen, and Admin `Users` management table.
+  2. **Visakhapatnam Work-Order Capacity & Multi-Skill Fix:** `WorkOrderRepo` (`list_work_order_teams`, `ensure_capacity_counter_synced`, `assign_work_order`, `_dispatch_queued_orders`, `verify_work_order`, `_prune_provably_dead_slots`) resolves active imported orders lacking `legacy_team_name` via `assignee_id` + asset required skill (`_SKILL_SYNONYMS`), preventing multi-skill technician double-counting and ensuring capacity parity.
+  3. **Scheduled MongoDB Planning Runner:** Added `scripts/run_planning_cycle.py` with lease lock `LOCK::planning_cycle` in `counters` and Render cron `wardsense-staging-planner` in `render.yaml` (`ENABLE_SCHEDULER=0` preserved on web workers).
+  4. **MongoDB Complaint Triage & Security Hardening:** Added `MongoWorkflowService.triage_complaint` (Gemini/OpenRouter call outside MongoDB transactions with safe deterministic fallback) wired into `POST /api/complaints` and chat `submit_complaint`; neutralized CSV formula injection (`sanitize_csv_cell`); enforced explicit `SECRET_KEY` (non-placeholder, `>=16` chars) in `staging`/`production`; fixed Settings & Profile `useAction`/`api()` runtime bug in `frontend/src/admin.jsx` and `frontend/src/public.jsx`; replaced cluster-like test literals with RFC `.example.mongodb.net` names.
+- **Unresolved Live Gates:** No GitHub Actions CI workflows exist in `.github/workflows/`; live Atlas `c2_16_wardsense_staging` `collMod` for the `58`th index/updated schemas (`users`, `risk_policies`) and live hosted Render/provider checks remain unexecuted on this workstation (local `.env` points to `c2_16_wardsense` and was left untouched). See Section 16 of the final release-readiness summary and `docs/DEPLOYMENT.md`.
 
 ---
 

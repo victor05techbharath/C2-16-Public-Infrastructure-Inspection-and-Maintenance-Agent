@@ -5,7 +5,7 @@
 | Database | Purpose | Protected Status |
 |---|---|---|
 | `c2_16_wardsense` | Existing cluster database | **PROTECTED — READ/WRITE FORBIDDEN** by all staging scripts and `WARD_ENV=staging` |
-| `c2_16_wardsense_staging` | Isolated staging database (`14` collections, `57` indexes, `4,820` Visakhapatnam test records) | **TARGET STAGING DB ONLY** |
+| `c2_16_wardsense_staging` | Isolated staging database (`14` collections, `58` non-`_id` indexes, `4,820` Visakhapatnam test records) | **TARGET STAGING DB ONLY** |
 
 ### Hardcoded Code Guards (`ward/mongo.py`)
 - `MongoConfig.from_env()` and `resolve_staging_only_mongo_config()` fail before constructing a `MongoClient` if:
@@ -51,7 +51,9 @@ python scripts/migrate_to_mongodb.py --sync-schema --dry-run
 # Temporarily set $env:MONGO_URI for wardsense_staging_init only, then execute:
 python scripts/migrate_to_mongodb.py --sync-schema
 ```
-Expected outcome: **14 collections**, **14 strict `$jsonSchema` validators**, **57 non-`_id` indexes**.
+Expected outcome: **14 collections**, **14 strict `$jsonSchema` validators**, **58 non-`_id` indexes** (including sparse `uidx_users_email` plus unified auth fields on `users` and policy fields on `risk_policies`).
+
+> **Pending Live `collMod` Note:** Existing `c2_16_wardsense_staging` collections created with `57` indexes require an explicit `wardsense_staging_init` run of `python scripts/migrate_to_mongodb.py --sync-schema` to apply `uidx_users_email` (`58`th index) and updated `users`/`risk_policies` validators before enabling unified email registration/login against Atlas staging.
 
 ### Step 3: Execute Normalized Dataset Import (Using `c2_16_wardsense_staging` only)
 ```powershell
@@ -67,4 +69,13 @@ python scripts/import_staging_normalized.py --apply
 Remove-Item Env:MONGO_URI -ErrorAction SilentlyContinue
 python scripts/audit_mongo_staging.py --live
 ```
-Confirm runtime `wardsense_staging_app` sees `14` collections, `57` indexes, and `4,820` total records, and create an initial snapshot with `scripts/backup_staging_mongo.py backup`.
+Confirm runtime `wardsense_staging_app` sees `14` collections, `58` non-`_id` indexes, and `4,820` total records, and create an initial snapshot with `scripts/backup_staging_mongo.py backup`.
+
+### Step 5: Scheduled Preventive-Maintenance Planning Runner (Optional / Staging Cron)
+```powershell
+# Safe default dry-run (reads staging DB cleanly via lease-locked runner)
+python scripts/run_planning_cycle.py --dry-run
+
+# Live scheduled write mode (invoked by Render cron `wardsense-staging-planner`)
+python scripts/run_planning_cycle.py --apply
+```

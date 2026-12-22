@@ -318,6 +318,7 @@ def test_security_sanitized_test_mongo_reset_demo_guard_and_health(tmp_path, mon
     # 1. SQLite staging blocks reset-demo and handles invalid string order_id safely
     monkeypatch.setenv("WARD_ENV", "staging")
     monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("SECRET_KEY", "test-staging-secret-key-0123456789abcdef")
     app = create_app(data_dir=tmp_path, storage_backend="sqlite", ai_in_background=False)
     try:
         from seed import seed as seed_sqlite
@@ -338,8 +339,8 @@ def test_security_sanitized_test_mongo_reset_demo_guard_and_health(tmp_path, mon
         assert tech.post("/api/orders/WO-00001/submit", data={"note": "bad", "photo": (io.BytesIO(_png_bytes()), "p.png")}, headers=H).status_code == 400
 
         # 2. Sanitized test-mongo never leaks URI/hostname/exception strings
-        monkeypatch.setenv("MONGO_URI", "mongodb+srv://secret_user:secret_pass@secret-cluster.mongodb.net/c2_16_wardsense_staging")
-        monkeypatch.setattr(mongo, "create_client", lambda _cfg: (_ for _ in ()).throw(RuntimeError("secret_pass@secret-cluster.mongodb.net auth failed")))
+        monkeypatch.setenv("MONGO_URI", "mongodb+srv://secret_user:secret_pass@secret-cluster.example.mongodb.net/c2_16_wardsense_staging")
+        monkeypatch.setattr(mongo, "create_client", lambda _cfg: (_ for _ in ()).throw(RuntimeError("secret_pass@secret-cluster.example.mongodb.net auth failed")))
         tm = sup.post("/api/settings/test-mongo", json={}, headers=H)
         assert tm.status_code == 200
         body = tm.get_json()

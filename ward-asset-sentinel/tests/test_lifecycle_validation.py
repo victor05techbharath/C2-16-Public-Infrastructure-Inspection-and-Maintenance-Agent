@@ -330,7 +330,7 @@ def test_mongo_schema_and_partial_unique_index_contract():
     schemas = mongo.build_collection_schemas()
     indexes = mongo.build_collection_indexes()
     assert len(mongo.ALL_COLLECTIONS) == 14
-    assert sum(len(v) for v in indexes.values()) == 57
+    assert sum(len(v) for v in indexes.values()) == 58
     active_wo_idx = next(idx for idx in indexes["work_orders"] if idx.document["name"] == "uidx_work_orders_active_standard_per_asset")
     assert active_wo_idx.document["unique"] is True
     assert active_wo_idx.document["partialFilterExpression"] == {"is_active_standard_order": True}

@@ -33,7 +33,7 @@ Set secrets only via gitignored `ward-asset-sentinel/.env` locally or your host 
 | `MONGO_SERVER_SELECTION_TIMEOUT_MS` | `5000` | `5000` | `5000` | Positive integer timeout in ms |
 | `MONGO_MAX_POOL_SIZE` | `20` | `20` | `20` | Bounded PyMongo connection pool size |
 | `DATA_DIR` | `./data` | `/tmp/ward-data` | Persistent volume path | Holds temporary uploads and local fallback `secret.key` when `SECRET_KEY` is unset |
-| `SECRET_KEY` | *(auto `secret.key`)* | Generated / secret env | Generated / secret env | Explicit shared Flask session key across workers and restarts (falls back to `DATA_DIR/secret.key` in local dev) |
+| `SECRET_KEY` | *(auto `secret.key` in dev)* | **Required** secret env (`>=16` chars, non-placeholder) | **Required** secret env (`>=16` chars, non-placeholder) | Shared Flask session key across workers and restarts (`RuntimeError` if missing/weak in `staging` or `production`) |
 | `HTTPS` | `0` | `1` | `1` | Enables `Secure` flag on session cookies |
 | `GEMINI_API_KEY` | *(optional)* | *(secret)* | *(secret)* | Deterministic rule fallbacks remain active when unset |
 | `GOOGLE_MAPS_API_KEY` | *(optional)* | *(optional)* | *(optional)* | Empty falls back cleanly to built-in SVG/OSM widget |
@@ -59,11 +59,17 @@ npm test
 
 > **Note on Ephemeral Storage (`/tmp/ward-data`):** On Render and stateless container deployments without a persistent disk mount, `DATA_DIR=/tmp/ward-data` is **ephemeral** — uploaded files under `DATA_DIR/uploads` are not guaranteed to persist across deployments or container restarts. Always configure an explicit `SECRET_KEY` environment variable in staging/production so session cookies remain consistent across restarts and workers.
 
-### Local Development Startup
+### Local Development & Shared Staging Startup
 ```bash
+# Local SQLite prototype (.env / default development)
 cd ward-asset-sentinel
 python run.py --host 127.0.0.1 --port 5000
+
+# Shared Team Staging (loads gitignored .env.staging.local via template .env.staging.local.example)
+cp .env.staging.local.example .env.staging.local   # fill in wardsense_staging_app & SECRET_KEY
+python run.py --staging --host 127.0.0.1 --port 5000
 ```
+`--staging` enforces `resolve_staging_only_config()` so `run.py` refuses any database other than `c2_16_wardsense_staging` while keeping local `.env` and `data/ward.db` untouched.
 
 ### Production / Staging WSGI Startup (Linux / Render / Container)
 ```bash
@@ -109,21 +115,25 @@ When deploying to GCP (e.g., Cloud Run, GKE, App Engine Flexible, or Compute Eng
 
 ## 6. MongoDB Integration, Auth & Visakhapatnam Data Compatibility
 
-- **Unified Authentication (`ward/app.py`, `ward/repositories.py`):**
-  - Single unified login page (`POST /api/login`) supports `public` (citizen/customer), `employee`, `technician`, `admin`, and `super_admin` (`POST /api/account/password` supported for signed-in accounts).
-  - Public self-registration (`POST /api/register`) is locked to `public` (`citizen` in MongoDB). Staff (`employee`, `technician`, `admin`) require `@need(*ADMINS)`; `super_admin` creation requires `super_admin` or `system_cli`.
+- **Unified Authentication (`ward/app.py`, `ward/repositories.py`, `ward/schema.sql`, `ward/db.py`):**
+  - Single unified login page (`POST /api/login`) accepts `identifier` (`username` or normalized lowercase `email`) across `public` (citizen), `employee`, `technician`, `admin`, and `super_admin`.
+  - Public self-registration (`POST /api/register`) accepts `name`, `email`, optional `username` & `phone`, enforces password strength (`>=8` chars with letter + number), and locks roles to `public` (`citizen` in MongoDB).
+  - Admin staff provisioning (`POST /api/users`) issues temporary passwords (`must_change_password=True`) enforced server-side (`403 PASSWORD_CHANGE_REQUIRED`) until completed via `POST /api/change-password`; `PATCH /api/users/<id>` & `POST /api/users/<id>/reset-password` bump `session_version` to invalidate existing sessions immediately.
   - All `53` imported Visakhapatnam CSV user records in `c2_16_wardsense_staging` remain `status: "disabled"` for safety and cannot authenticate unless active operator accounts are explicitly provisioned.
-- **String Work-Order IDs (`WO-00001`) & Skill-Based Technicians:**
+- **String Work-Order IDs (`WO-00001`), Skill Teams & Capacity Accounting:**
   - Order workflow routes accept both integer legacy IDs and canonical string business IDs (`<order_id>` on `/api/orders/<order_id>/submit`, `/verify`, `/assign`, `/check-photo`) as well as chatbot structured actions (`run_structured_chat_action` & `MongoAgentCoordinator`).
   - When `POLICY-DEFAULT.legacy_teams` and `areas.legacy_teams` are absent (Visakhapatnam staging dataset), `resolve_legacy_or_skill_teams()` synthesizes team capacity catalogs from `risk.TYPES` and technician `skills`.
+  - `WorkOrderRepo` resolves active imported orders without `legacy_team_name` via `assignee_id` + asset skill (`_SKILL_SYNONYMS`) so capacity counters avoid double-counting multi-skill technicians.
   - Technician filtering, submission ownership, and verification rejection preserve `assignee_id == actor["user_id"]` ownership alongside `legacy_team_name`, while excluding `status: "disabled"` accounts from automatic assignment.
-- **API & Security Hardening:**
-  - Integrated MongoDB routes: `/api/complaints`, `/api/assets/<id>/inspections`, `/api/assets/<id>/failures`, `/api/orders`, `/api/orders/<order_id>/{submit,verify,assign}`, `/api/photos/<name>` (GridFS), `/api/overview`, `/api/analytics`, `/api/work-order-teams`, `/api/agent/chat`, `/api/agent/run`, `/api/log`, `/api/admin/risk-policy*`, `/api/account/password`, `/api/settings*`.
+- **API, AI Triage & Security Hardening:**
+  - Integrated MongoDB routes: `/api/complaints` (with out-of-transaction Gemini/OpenRouter triage + deterministic fallback), `/api/assets/<id>/inspections`, `/api/assets/<id>/failures`, `/api/orders`, `/api/orders/<order_id>/{submit,verify,assign}`, `/api/photos/<name>` (GridFS), `/api/overview`, `/api/analytics`, `/api/work-order-teams`, `/api/agent/chat`, `/api/agent/run`, `/api/log`, `/api/admin/risk-policy*`, `/api/account/password`, `/api/change-password`, `/api/users*`, `/api/settings*`.
+  - `POST /api/settings/export/<kind>` (`complaints`, `orders`, `audit`) applies `sanitize_csv_cell()` to neutralize spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`, `\n`).
   - `POST /api/settings/test-mongo` sanitizes exceptions and never exposes `str(exc)`, URIs, or hostnames.
   - `POST /api/settings/reset-demo` refuses execution in MongoDB mode as well as in `staging` and `production` environments.
-- **Known Limitations:**
-  - `POST /api/orders/<order_id>/check-photo` remains `503 NotImplementedError` in MongoDB mode (`me.photo_check_supported == false`), enforcing RBAC without silent SQLite fallback.
-  - Background periodic scheduling (`start_scheduler()`) remains SQLite-only; keep `ENABLE_SCHEDULER=0` in MongoDB staging/production and trigger planning runs explicitly via `POST /api/agent/run`.
+  - `ward/mongo.py` enforces `14` collection validators and `58` non-`_id` indexes (including `uidx_users_email`).
+- **Scheduled Preventive Maintenance & Known Limitations:**
+  - Background thread `start_scheduler()` stays disabled (`ENABLE_SCHEDULER=0`) in MongoDB web workers; periodic preventive-maintenance planning runs via Render Cron Job `wardsense-staging-planner` (`scripts/run_planning_cycle.py --apply`, lease-locked by `LOCK::planning_cycle` in `counters`) or on-demand `POST /api/agent/run`.
+  - `POST /api/orders/<order_id>/check-photo` remains `503 NotImplementedError` in MongoDB mode (`me.photo_check_supported == false`), with the corresponding UI button hidden when `photo_check_supported` is false.
 
 ---
 

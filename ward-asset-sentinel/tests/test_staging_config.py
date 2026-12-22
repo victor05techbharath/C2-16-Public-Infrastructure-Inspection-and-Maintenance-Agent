@@ -274,6 +274,11 @@ def test_create_app_in_staging_uses_staging_db_and_rejects_production_db(tmp_pat
     monkeypatch.setenv("STORAGE_BACKEND", "mongodb")
     monkeypatch.setenv("MONGO_URI", "mongodb+srv://stg_user:Pass123@c2-16-cluster.example.mongodb.net/c2_16_wardsense_staging")
     monkeypatch.delenv("MONGO_DB_NAME", raising=False)
+    monkeypatch.delenv("SECRET_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        ward_app.create_app(tmp_path / "stg_no_secret", mongo_client_factory=lambda u, **kw: _StagingFakeClient(u))
+
+    monkeypatch.setenv("SECRET_KEY", "test-staging-secret-key-0123456789abcdef")
 
     app = ward_app.create_app(
         tmp_path / "stg_ok",
@@ -449,6 +454,7 @@ def test_permission_failures_missing_collections_and_shutdown_lifecycle(tmp_path
 
     monkeypatch.setenv("WARD_ENV", "staging")
     monkeypatch.setenv("STORAGE_BACKEND", "mongodb")
+    monkeypatch.setenv("SECRET_KEY", "test-staging-secret-key-0123456789abcdef")
     monkeypatch.setenv("MONGO_URI", "mongodb+srv://stg_user:SuperSecret@c2-16-cluster.example.mongodb.net/c2_16_wardsense_staging")
     monkeypatch.setenv("MONGO_DB_NAME", "c2_16_wardsense_staging")
 
@@ -508,13 +514,14 @@ def test_runtime_permission_failure_returns_503_without_leaking_secrets(tmp_path
 
     monkeypatch.setenv("WARD_ENV", "staging")
     monkeypatch.setenv("STORAGE_BACKEND", "mongodb")
+    monkeypatch.setenv("SECRET_KEY", "test-staging-secret-key-0123456789abcdef")
     monkeypatch.setenv("MONGO_URI", "mongodb+srv://stg_user:SuperSecret@c2-16-cluster.example.mongodb.net/c2_16_wardsense_staging")
 
     app = ward_app.create_app(
         tmp_path / "rt_perm",
         mongo_client_factory=lambda u, **kw: _StagingFakeClient(u, db_factory=lambda n: _RuntimePermDB(n)),
         user_repo=type("StubUserRepo", (), {
-            "get_active_session_user": staticmethod(lambda uid: {"id": uid, "user_id": uid, "role": "employee", "name": "Officer", "username": "officer"}),
+            "get_active_session_user": staticmethod(lambda uid, **_kw: {"id": uid, "user_id": uid, "role": "employee", "name": "Officer", "username": "officer"}),
         })(),
     )
     try:
@@ -676,7 +683,7 @@ def test_audit_recognizes_native_mongodb_text_index_and_catches_weight_mismatche
     assert readiness["missing_indexes"] == {}
     assert readiness["index_conflicts"] == []
     assert readiness["init_database_safe_to_run"] is True
-    assert readiness["expected_non_id_indexes_total"] == 57
+    assert readiness["expected_non_id_indexes_total"] == 58
 
     # Mismatched weights (e.g., missing 'location_name') or wrong unique/partial filter must still flag a conflict
     bad_idx_map = {

@@ -170,7 +170,7 @@ def test_mongodb_client_is_process_scoped_reused_and_never_mutates_startup(tmp_p
             storage_backend="mongodb",
             mongo_config=cfg,
             mongo_client_factory=client_factory,
-            user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid: {"id": 1, "user_id": "USR-00001", "role": "admin", "name": "Admin", "username": "admin", "team": None})})(),
+            user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid, **_kw: {"id": 1, "user_id": "USR-00001", "role": "admin", "name": "Admin", "username": "admin", "team": None, "session_version": 0, "must_change_password": False})})(),
         )
         try:
             c2 = fake_auth_app.test_client()
@@ -249,7 +249,7 @@ def test_mongodb_me_gates_photo_check_and_startup_banner_is_accurate(tmp_path, m
         storage_backend="mongodb",
         mongo_config=cfg,
         mongo_client_factory=lambda u, **kw: _TrackingMongoClient(u, admin=live_admin, **kw),
-        user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid: {"id": 1, "user_id": "USR-00001", "role": "citizen", "name": "Cit", "username": "cit", "team": None})})(),
+        user_repo=type("U", (), {"get_active_session_user": staticmethod(lambda uid, **_kw: {"id": 1, "user_id": "USR-00001", "role": "citizen", "name": "Cit", "username": "cit", "team": None, "session_version": 0, "must_change_password": False})})(),
     )
     try:
         client = app.test_client()
