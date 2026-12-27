@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useData } from "./api";
-import { AssistantPanel, Field, Form, Icon, Toast, useAction, values } from "./common";
+import { AssistantPanel, Field, Form, Icon, PasswordInput, Toast, useAction, values } from "./common";
 import { CitizenDashboard, ComplaintMapView, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
 import { AdminAnalytics, AgentLog, Orders, RiskPolicy, Settings, Users } from "./admin";
@@ -76,12 +76,15 @@ function Login({ signedIn }) {
   const [register, setRegister] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
   const [infoTab, setInfoTab] = useState("home");
-  const [busy, run] = useAction();
+  const [busy, run, formError, clearError, setFormError] = useAction();
 
   const toggleMode = () => {
     setRegister(!register);
     setPassword("");
+    setConfirmPw("");
+    clearError();
   };
 
   return (
@@ -98,7 +101,7 @@ function Login({ signedIn }) {
         </nav>
       </header>
 
-      <main className="landing-main">
+      <main className={`landing-main ${register ? "is-register" : ""} ${infoTab !== "home" ? "is-info-active" : ""}`}>
         <div className="hero-column">
           <div className="hero-eyebrow">
             <span className="eyebrow-dot" aria-hidden="true" />
@@ -108,7 +111,11 @@ function Login({ signedIn }) {
           <h1 className="hero-title">
             Risk-Based Inspection and Maintenance for <span className="hero-accent">Public Infrastructure</span>
           </h1>
-          <p className="hero-sub">Monitor · Assess · Maintain · Serve</p>
+          <p className="hero-sub">
+            <span className="hero-sub-pair">Monitor · Assess</span>
+            <span className="hero-sub-sep" aria-hidden="true">·</span>
+            <span className="hero-sub-pair">Maintain · Serve</span>
+          </p>
 
           {infoTab === "home" && (
             <>
@@ -164,66 +171,102 @@ function Login({ signedIn }) {
           )}
         </div>
 
-        <section className="login-card" aria-label="Sign in panel">
-          <div style={{ marginBottom: 18 }}>
+        <section className="login-card" aria-label={register ? "Citizen registration panel" : "Sign in panel"}>
+          <div style={{ marginBottom: 14 }}>
             <h2>{register ? "Create Citizen Account" : "Welcome back to WardSense"}</h2>
-            <p className="muted" style={{ marginTop: 6 }}>
+            <p className="muted" style={{ marginTop: 4 }}>
               {register ? "Register to report and track ward issues." : "Sign in with your account credentials to access your workspace."}
             </p>
           </div>
 
+          {formError && <div role="alert" className="form-error">{formError}</div>}
+
           <Form
             className="stack login-form"
-            onSubmit={(d) =>
-              run(register ? "register" : "login", values(d), "Signed in.", (r) => signedIn(r.user))
-            }
+            onValidationError={(msg) => setFormError(msg)}
+            onSubmit={(d) => {
+              const payload = values(d);
+              if (register && payload.password !== payload.confirm_password) {
+                setFormError("Passwords do not match.");
+                return;
+              }
+              run(register ? "register" : "login", payload, "Signed in.", (r) => signedIn(r.user));
+            }}
           >
-            {register && (
+            {register ? (
               <>
-                <Field label="Your name">
-                  <input name="name" required placeholder="Full name" />
+                <div className="reg-grid-2">
+                  <Field label="Your name">
+                    <input name="name" autoComplete="name" required placeholder="Full name" onChange={clearError} />
+                  </Field>
+                  <Field label="Phone (optional)">
+                    <input name="phone" type="tel" autoComplete="tel" placeholder="+91 9876543210" onChange={clearError} />
+                  </Field>
+                </div>
+                <div className="reg-grid-2">
+                  <Field label="Email (optional)">
+                    <input name="email" type="email" autoComplete="email" placeholder="name@example.com" onChange={clearError} />
+                  </Field>
+                  <Field label="Username (optional if email provided)">
+                    <input
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      onChange={(e) => { setUsername(e.target.value); clearError(); }}
+                      placeholder="Choose username"
+                    />
+                  </Field>
+                </div>
+                <div className="reg-grid-2">
+                  <Field label="Password">
+                    <PasswordInput
+                      name="password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={password}
+                      onChange={(e) => { setPassword(e.target.value); clearError(); }}
+                      placeholder="8+ chars (A-z & 0-9)"
+                    />
+                  </Field>
+                  <Field label="Confirm password">
+                    <PasswordInput
+                      name="confirm_password"
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      value={confirmPw}
+                      onChange={(e) => { setConfirmPw(e.target.value); clearError(); }}
+                      placeholder="Re-enter password"
+                    />
+                  </Field>
+                </div>
+              </>
+            ) : (
+              <>
+                <Field label="Username or Email">
+                  <input
+                    name="username"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => { setUsername(e.target.value); clearError(); }}
+                    placeholder="Enter username or email"
+                  />
                 </Field>
-                <Field label="Email (optional)">
-                  <input name="email" type="email" placeholder="name@example.com" />
-                </Field>
-                <Field label="Phone (optional)">
-                  <input name="phone" type="tel" placeholder="+91 9876543210" />
+                <Field label="Password">
+                  <PasswordInput
+                    name="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => { setPassword(e.target.value); clearError(); }}
+                    placeholder="Enter password"
+                  />
                 </Field>
               </>
             )}
-            <Field label={register ? "Username (optional if email provided)" : "Username or Email"}>
-              <input
-                name="username"
-                autoComplete="username"
-                required={!register}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder={register ? "Choose username" : "Enter username or email"}
-              />
-            </Field>
-            <Field label="Password">
-              <input
-                name="password"
-                type="password"
-                autoComplete={register ? "new-password" : "current-password"}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-              />
-            </Field>
-            {register && (
-              <Field label="Confirm password">
-                <input
-                  name="confirm_password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  placeholder="Re-enter password"
-                />
-              </Field>
-            )}
-            <button className="primary login-submit" disabled={busy}>
+            <button type="submit" className="primary login-submit" disabled={busy}>
               {register ? "Create account" : "Sign In"}
             </button>
           </Form>
@@ -278,37 +321,44 @@ function NotificationBell({ user }) {
 }
 
 function ForcePasswordChange({ user, onCompleted, onLogout }) {
-  const [busy, run] = useAction();
+  const [busy, run, formError, clearError, setFormError] = useAction();
   return (
     <div className="login-page" style={{ alignItems: "center", justifyContent: "center" }}>
-      <section className="login-card" style={{ maxWidth: 440, width: "100%" }}>
+      <section className="login-card" aria-label="Password update required" style={{ maxWidth: 440, width: "100%" }}>
         <h2>Password Update Required</h2>
         <p className="muted" style={{ marginTop: 6 }}>
           Welcome {user.name}. Your account uses a temporary password and must be updated before continuing.
         </p>
+        {formError && <div role="alert" className="form-error">{formError}</div>}
         <Form
           className="stack login-form"
-          onSubmit={(d) =>
+          onValidationError={(msg) => setFormError(msg)}
+          onSubmit={(d) => {
+            const payload = values(d);
+            if (payload.new_password !== payload.confirm_password) {
+              setFormError("New passwords do not match.");
+              return;
+            }
             run(
               "change-password",
-              values(d),
+              payload,
               "Password updated.",
               (res) => onCompleted(res?.user || { ...user, must_change_password: false }),
-            )
-          }
+            );
+          }}
         >
           <Field label="Current / temporary password">
-            <input name="current_password" type="password" required />
+            <PasswordInput name="current_password" autoComplete="current-password" required onChange={clearError} />
           </Field>
           <Field label="New password (8+ chars, letters & numbers)">
-            <input name="new_password" type="password" minLength={8} required />
+            <PasswordInput name="new_password" autoComplete="new-password" minLength={8} required onChange={clearError} />
           </Field>
           <Field label="Confirm new password">
-            <input name="confirm_password" type="password" minLength={8} required />
+            <PasswordInput name="confirm_password" autoComplete="new-password" minLength={8} required onChange={clearError} />
           </Field>
           <div className="row between">
             <button type="button" onClick={onLogout} disabled={busy}>Logout</button>
-            <button className="primary" disabled={busy}>Update Password</button>
+            <button type="submit" className="primary" disabled={busy}>Update Password</button>
           </div>
         </Form>
       </section>
@@ -344,7 +394,7 @@ function App() {
   const [selectedComplaintId, selectComplaint] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
-  const [message, setMessage] = useState("");
+  const [toastState, setToastState] = useState({ text: "", tone: "info" });
   const isMobileNav = useMediaQuery("(max-width: 1023px)");
   const isOverlayChat = useMediaQuery("(max-width: 1080px)");
   const timer = useRef();
@@ -354,10 +404,10 @@ function App() {
   const chatBtnRef = useRef(null);
   const prevChatOpenRef = useRef(false);
   const prevNavOpenRef = useRef(false);
-  const toast = (text) => {
-    setMessage(text);
+  const toast = (text, tone = "info") => {
+    setToastState({ text: String(text || ""), tone: tone === "error" ? "error" : "info" });
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMessage(""), 4000);
+    timer.current = setTimeout(() => setToastState({ text: "", tone: "info" }), 4000);
   };
 
   const signedIn = (user) => {
@@ -623,7 +673,16 @@ function App() {
           />
         </div>
       )}
-      {message && <div id="toast" role="status">{message}</div>}
+      {toastState.text && (
+        <div
+          id="toast"
+          className={toastState.tone === "error" ? "toast-error" : ""}
+          role={toastState.tone === "error" ? "alert" : "status"}
+          aria-live={toastState.tone === "error" ? "assertive" : "polite"}
+        >
+          {toastState.text}
+        </div>
+      )}
     </Toast.Provider>
   );
 }

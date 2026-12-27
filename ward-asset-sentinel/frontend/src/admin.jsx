@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import { api, useData } from "./api";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, formatOrderId, useAction, values } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, Photo, Pill, Toast, formatOrderId, useAction, values } from "./common";
 import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { buildRiskPolicyPatchPayload } from "./policyContract";
@@ -167,7 +167,7 @@ export function Users({ currentUser }) {
   const teamsState = useData("work-order-teams");
   const [role, setRole] = useState("employee");
   const [issuedTemp, setIssuedTemp] = useState(null);
-  const [busy, run] = useAction();
+  const [busy, run, addUserErr, clearAddUserErr, setAddUserErr] = useAction();
   const roles = currentUser?.role === "super_admin"
     ? ["employee", "technician", "admin", "super_admin", "public"]
     : ["employee", "technician", "admin", "public"];
@@ -255,7 +255,9 @@ export function Users({ currentUser }) {
       )}</Loading>
       <div className="panel">
         <h2>Add a user</h2>
+        {addUserErr && <div role="alert" className="form-error">{addUserErr}</div>}
         <Form
+          onValidationError={(msg) => setAddUserErr(msg)}
           onSubmit={(d, form) =>
             run("users", values(d), "User added.", (res) => {
               if (res?.temporary_password) {
@@ -267,12 +269,12 @@ export function Users({ currentUser }) {
             })
           }
         >
-          <Field label="Name"><input name="name" required /></Field>
-          <Field label="Username (optional if email supplied)"><input name="username" /></Field>
-          <Field label="Email (optional)"><input name="email" type="email" /></Field>
-          <Field label="Phone (optional)"><input name="phone" type="tel" /></Field>
+          <Field label="Name"><input name="name" autoComplete="name" required onChange={clearAddUserErr} /></Field>
+          <Field label="Username (optional if email supplied)"><input name="username" autoComplete="username" onChange={clearAddUserErr} /></Field>
+          <Field label="Email (optional)"><input name="email" type="email" autoComplete="email" onChange={clearAddUserErr} /></Field>
+          <Field label="Phone (optional)"><input name="phone" type="tel" autoComplete="tel" onChange={clearAddUserErr} /></Field>
           <Field label="Password (leave blank for temporary password)">
-            <input name="password" type="password" minLength="8" />
+            <PasswordInput name="password" autoComplete="new-password" minLength={8} onChange={clearAddUserErr} />
           </Field>
           <Field label="Role">
             <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
@@ -284,7 +286,7 @@ export function Users({ currentUser }) {
               <select name="team">{teamsState.data?.map((t) => <option key={t.name}>{t.name}</option>)}</select>
             </Field>
           )}
-          <button className="primary" disabled={busy}>Add user</button>
+          <button type="submit" className="primary" disabled={busy}>Add user</button>
         </Form>
       </div>
     </div>
@@ -746,23 +748,31 @@ export function Settings({ ai, user, onSettingsSaved }) {
           <form className="stack" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }} onSubmit={updatePassword}>
             <b>Change My Password ({user?.username})</b>
             <Field label="Current Password">
-              <input
-                type="password"
+              <PasswordInput
+                name="current_password"
+                autoComplete="current-password"
+                required
                 value={pwForm.current_password}
                 onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
               />
             </Field>
             <div className="grid-2">
               <Field label="New Password (min 8 chars)">
-                <input
-                  type="password"
+                <PasswordInput
+                  name="new_password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
                   value={pwForm.new_password}
                   onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
                 />
               </Field>
               <Field label="Confirm New Password">
-                <input
-                  type="password"
+                <PasswordInput
+                  name="confirm_password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
                   value={pwForm.confirm_password}
                   onChange={(e) => setPwForm({ ...pwForm, confirm_password: e.target.value })}
                 />

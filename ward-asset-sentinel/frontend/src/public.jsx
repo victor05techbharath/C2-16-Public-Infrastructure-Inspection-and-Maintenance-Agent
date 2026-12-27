@@ -1,7 +1,7 @@
 import React, { useContext, useState } from "react";
 import { api, useData } from "./api";
 import { buildComplaintFormData } from "./complaintPayload";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, useAction } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, Photo, Pill, Toast, useAction } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
 import { getComplaintCriticalityMeta } from "./policyContract";
 
@@ -42,7 +42,7 @@ export function CitizenDashboard({ user, go, openChat }) {
               <div className="row between" style={{ alignItems: "flex-start" }}>
                 <div>
                   <h2>Report a New Issue</h2>
-                  <p className="muted" style={{ marginTop: 6 }}>All complaints are filed through the AI Chatbot with photo &amp; GPS.</p>
+                  <p className="muted" style={{ marginTop: 6 }}>Submit via the guided AI Assistant or the direct Report Issue form with photo &amp; GPS.</p>
                 </div>
                 <div className="feature-icon"><Icon name="ai" size={22} /></div>
               </div>
@@ -106,7 +106,7 @@ export function Report({ go, openChat }) {
   const places = useData("places");
   const [where, setWhere] = useState(null);
   const [note, setNote] = useState("");
-  const [busy, run] = useAction();
+  const [busy, run, formError, clearError, setFormError] = useAction();
 
   const locate = () => {
     if (!navigator.geolocation) return setNote("This browser cannot share a location.");
@@ -135,24 +135,27 @@ export function Report({ go, openChat }) {
       <div className="panel">
         <h2>Report Infrastructure Issue</h2>
         <p className="muted" style={{ marginBottom: 10 }}>Submit a complaint directly with optional photo evidence and GPS location.</p>
+        {formError && <div role="alert" className="form-error">{formError}</div>}
         <Loading state={places}>{(list) => (
           <Form
+            onValidationError={(msg) => setFormError(msg)}
             onSubmit={(data, form) => {
               const fd = buildComplaintFormData(data, where);
               run("complaints", fd, (r) => `Complaint C-${r.id} submitted.`, () => {
                 form.reset();
                 setWhere(null);
                 setNote("");
+                clearError();
                 window.dispatchEvent(new Event("ward-refresh"));
                 go("track");
               });
             }}
           >
             <Field label="What is broken">
-              <select name="asset_id">{list.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.place}</option>)}</select>
+              <select name="asset_id" onChange={clearError}>{list.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.place}</option>)}</select>
             </Field>
             <Field label="What is wrong (any language)">
-              <textarea name="text" rows="3" required maxLength="500" placeholder="Describe the issue..." />
+              <textarea name="text" rows="3" required maxLength="500" placeholder="Describe the issue..." onChange={clearError} />
             </Field>
             <Field label="Photo (optional)">
               <input type="file" name="photo" accept="image/*" />
@@ -161,7 +164,7 @@ export function Report({ go, openChat }) {
               <button type="button" onClick={locate}>Add my GPS location</button>
               <span className="muted">{note || (where ? `${where.lat.toFixed(4)}, ${where.lng.toFixed(4)}` : "Or click on the map")}</span>
             </div>
-            <button className="primary" disabled={busy}>Submit Complaint →</button>
+            <button type="submit" className="primary" disabled={busy}>Submit Complaint →</button>
           </Form>
         )}</Loading>
       </div>
@@ -617,24 +620,32 @@ export function Profile({ user }) {
       </div>
       <form className="stack" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }} onSubmit={submitPw}>
         <b>Change Password</b>
-        {actErr && <div style={{ color: "#fca5a5", fontSize: 13 }}>{actErr}</div>}
+        {actErr && <div role="alert" className="form-error">{actErr}</div>}
         <Field label="Current Password">
-          <input
-            type="password"
+          <PasswordInput
+            name="current_password"
+            autoComplete="current-password"
+            required
             value={pw.current_password}
             onChange={(e) => setPw({ ...pw, current_password: e.target.value })}
           />
         </Field>
         <Field label="New Password (min 8 chars)">
-          <input
-            type="password"
+          <PasswordInput
+            name="new_password"
+            autoComplete="new-password"
+            minLength={8}
+            required
             value={pw.new_password}
             onChange={(e) => setPw({ ...pw, new_password: e.target.value })}
           />
         </Field>
         <Field label="Confirm New Password">
-          <input
-            type="password"
+          <PasswordInput
+            name="confirm_password"
+            autoComplete="new-password"
+            minLength={8}
+            required
             value={pw.confirm_password}
             onChange={(e) => setPw({ ...pw, confirm_password: e.target.value })}
           />
