@@ -1,5 +1,6 @@
 import io
 from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -119,7 +120,8 @@ def test_ai_failure_does_not_block_a_complaint(app, monkeypatch):
 def test_analytics_chat_and_geo_fields(app, monkeypatch):
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "test-map-key")
     me = app.test_client().get("/api/me").get_json()
-    assert me["maps_key"] == "test-map-key"
+    assert "maps_key" not in me
+    assert "settings" not in me
     assert login(app, "citizen").get("/api/analytics").status_code == 403
     admin = login(app, "admin")
     analytics = admin.get("/api/analytics").get_json()
@@ -184,20 +186,65 @@ def test_chatbot_actions_and_complaints_for_all_roles(app, monkeypatch):
     assert contents[2]["parts"][0]["functionResponse"]["name"] == "get_asset_history"
 
 
-def test_csp_permits_osm_tiles_and_keeps_maps_key_compat(app, monkeypatch):
+def test_csp_permits_osm_tiles_and_security_headers(app, monkeypatch):
     monkeypatch.setenv("GOOGLE_MAPS_API_KEY", "compat-key")
     client = app.test_client()
-    home = client.get("/")
+    home = client.get("/", base_url="https://wardsense.example.test")
     assert home.status_code == 200
+    assert home.headers["Cache-Control"] == "no-store"
+    assert home.headers["X-Content-Type-Options"] == "nosniff"
+    assert home.headers["X-Frame-Options"] == "DENY"
+    assert home.headers["Referrer-Policy"] == "strict-origin-when-cross-origin"
+    assert "geolocation=(self)" in home.headers["Permissions-Policy"]
+    assert "max-age=31536000" in home.headers["Strict-Transport-Security"]
+
     csp = home.headers.get("Content-Security-Policy", "")
     assert "https://tile.openstreetmap.org" in csp
     assert "maps.googleapis.com" not in csp
+    ro_csp = home.headers.get("Content-Security-Policy-Report-Only", "")
+    assert "script-src 'self';" in ro_csp
+    assert "frame-ancestors 'none'" in ro_csp
+    assert "object-src 'none'" in ro_csp
+    assert "report-uri /api/csp-report" in ro_csp
     ref_policy = home.headers.get("Referrer-Policy", "").lower()
     assert "no-referrer" not in ref_policy
+
+    report_res = client.post(
+        "/api/csp-report",
+        json={"csp-report": {"violated-directive": "script-src", "blocked-uri": "https://evil.test/x.js?tok=secret"}},
+    )
+    assert report_res.status_code == 204
+    assert app.extensions["csp_violations"][-1]["blocked_uri"] == "https://evil.test/x.js"
+
     me = client.get("/api/me").get_json()
-    assert me["maps_key"] == "compat-key"
+    assert "maps_key" not in me
+    assert "settings" not in me
     assert me["storage_backend"] == "sqlite"
     assert me["photo_check_supported"] is False
+
+
+def test_hashed_static_manifest_and_cache_control(app):
+    client = app.test_client()
+    root_dir = Path(__file__).resolve().parent.parent / "static"
+    manifest_file = root_dir / "manifest.json"
+    html = client.get("/").get_data(as_text=True)
+
+    if manifest_file.is_file():
+        import json as _json
+        manifest = _json.loads(manifest_file.read_text(encoding="utf-8"))
+        for logical in ("app.css", "style.css", "app.js"):
+            hashed_url = manifest[logical]
+            assert hashed_url.startswith("/static/dist/")
+            assert hashed_url in html
+            res = client.get(hashed_url)
+            assert res.status_code == 200
+            assert "immutable" in res.headers.get("Cache-Control", "")
+            assert "max-age=31536000" in res.headers.get("Cache-Control", "")
+
+    unhashed = client.get("/static/style.css")
+    assert unhashed.status_code == 200
+    assert unhashed.headers.get("Cache-Control") == "no-cache"
+    assert "stale-while-revalidate" not in unhashed.headers.get("Cache-Control", "")
 
 
 def test_sqlite_photo_check_preserved_when_ai_key_enabled(app, monkeypatch):

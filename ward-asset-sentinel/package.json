@@ -2,7 +2,7 @@
   "name": "ward-asset-sentinel",
   "private": true,
   "scripts": {
-    "build": "esbuild frontend/src/main.jsx --bundle --minify --jsx=automatic --loader:.png=dataurl --define:process.env.NODE_ENV=\\\"production\\\" --outfile=static/app.js",
+    "build": "node scripts/build_assets.mjs",
     "test": "node --test tests/frontend/geo.test.mjs tests/frontend/complaintPayload.test.mjs tests/frontend/riskPolicyContract.test.mjs tests/frontend/workOrderTeams.test.mjs"
   },
   "dependencies": {

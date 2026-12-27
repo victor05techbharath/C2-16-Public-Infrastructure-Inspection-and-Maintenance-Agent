@@ -700,8 +700,8 @@ export function Settings({ ai, user, onSettingsSaved }) {
           <h2>4. Database, MongoDB Health & Exports</h2>
           <div className="stack" style={{ marginTop: 12 }}>
             <div className="row between"><span className="muted">Database Target</span><b>{storage.db_file || "ward.db"}</b></div>
-            <div className="row between"><span className="muted">Database Size</span><b>{storage.db_size_kb ?? 0} KB</b></div>
-            <div className="row between"><span className="muted">Uploaded Photos</span><b>{storage.uploads_count ?? 0} files ({storage.uploads_kb ?? 0} KB)</b></div>
+            <div className="row between"><span className="muted">Database Size</span><b>{storage.db_size_kb != null ? `${storage.db_size_kb} KB` : "Unavailable (Atlas managed)"}</b></div>
+            <div className="row between"><span className="muted">Uploaded Photos</span><b>{storage.uploads_count ?? 0} files ({storage.uploads_kb != null ? `${storage.uploads_kb} KB` : "size unavailable"})</b></div>
             <div className="row between">
               <span className="muted">Records</span>
               <b>{counts.assets ?? 0} assets · {counts.complaints ?? 0} complaints · {counts.orders ?? 0} orders · {counts.users ?? 0} users</b>

@@ -334,6 +334,7 @@ function App() {
     select(null);
     setMe((m) => ({ ...m, user }));
     setTab(user && NAV[user.role][0][0]);
+    api("me").then((m) => setMe(m)).catch(() => {});
   };
 
   useEffect(() => {
