@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "node scripts/build_assets.mjs",
-    "test": "node --test tests/frontend/geo.test.mjs tests/frontend/complaintPayload.test.mjs tests/frontend/riskPolicyContract.test.mjs tests/frontend/workOrderTeams.test.mjs"
+    "test": "node --test tests/frontend/geo.test.mjs tests/frontend/complaintPayload.test.mjs tests/frontend/riskPolicyContract.test.mjs tests/frontend/workOrderTeams.test.mjs tests/frontend/navigationAssistant.test.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

@@ -316,14 +316,44 @@ function ForcePasswordChange({ user, onCompleted, onLogout }) {
   );
 }
 
+function useMediaQuery(query) {
+  const getMatch = () => (typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false);
+  const [matches, setMatches] = useState(getMatch);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mql = window.matchMedia(query);
+    setMatches(mql.matches);
+    const onChange = (e) => setMatches(e.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
+
+function getFocusable(container) {
+  if (!container) return [];
+  return Array.from(
+    container.querySelectorAll('a[href], button:not([disabled]), select:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+  ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
+}
+
 function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState(null);
   const [selected, select] = useState(null);
   const [selectedComplaintId, selectComplaint] = useState(null);
-  const [chatOpen, setChatOpen] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const [message, setMessage] = useState("");
+  const isMobileNav = useMediaQuery("(max-width: 1023px)");
+  const isOverlayChat = useMediaQuery("(max-width: 1080px)");
   const timer = useRef();
+  const sidebarRef = useRef(null);
+  const menuBtnRef = useRef(null);
+  const navCloseRef = useRef(null);
+  const chatBtnRef = useRef(null);
+  const prevChatOpenRef = useRef(false);
+  const prevNavOpenRef = useRef(false);
   const toast = (text) => {
     setMessage(text);
     clearTimeout(timer.current);
@@ -332,6 +362,8 @@ function App() {
 
   const signedIn = (user) => {
     select(null);
+    setChatOpen(false);
+    setNavOpen(false);
     setMe((m) => ({ ...m, user }));
     setTab(user && NAV[user.role][0][0]);
     api("me").then((m) => setMe(m)).catch(() => {});
@@ -392,6 +424,85 @@ function App() {
     signedIn(null);
   };
 
+  useEffect(() => {
+    if (!isMobileNav && navOpen) setNavOpen(false);
+  }, [isMobileNav, navOpen]);
+
+  useEffect(() => {
+    const el = sidebarRef.current;
+    if (el) {
+      el.inert = Boolean(isMobileNav && !navOpen);
+    }
+  }, [isMobileNav, navOpen, user, tab]);
+
+  useEffect(() => {
+    const shouldLockScroll = Boolean((isMobileNav && navOpen) || (isOverlayChat && chatOpen));
+    if (!shouldLockScroll) return;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevBodyPosition = document.body.style.position;
+    const prevBodyTop = document.body.style.top;
+    const prevBodyWidth = document.body.style.width;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    document.body.style.position = "fixed";
+    document.body.style.top = `-${scrollY}px`;
+    document.body.style.width = "100%";
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.position = prevBodyPosition;
+      document.body.style.top = prevBodyTop;
+      document.body.style.width = prevBodyWidth;
+      if (scrollY) window.scrollTo(0, scrollY);
+    };
+  }, [isMobileNav, navOpen, isOverlayChat, chatOpen]);
+
+  useEffect(() => {
+    const wasNavOpen = prevNavOpenRef.current;
+    prevNavOpenRef.current = navOpen;
+    if (!isMobileNav) return;
+    if (!navOpen) {
+      if (wasNavOpen) menuBtnRef.current?.focus();
+      return;
+    }
+    const focusTimer = setTimeout(() => navCloseRef.current?.focus(), 30);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setNavOpen(false);
+        return;
+      }
+      if (e.key === "Tab" && sidebarRef.current) {
+        const items = getFocusable(sidebarRef.current);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !sidebarRef.current.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [navOpen, isMobileNav]);
+
+  useEffect(() => {
+    const wasChatOpen = prevChatOpenRef.current;
+    prevChatOpenRef.current = chatOpen;
+    if (wasChatOpen && !chatOpen) {
+      chatBtnRef.current?.focus();
+    }
+  }, [chatOpen]);
+
   return (
     <Toast.Provider value={toast}>
       {me && !user && <Login signedIn={signedIn} />}
@@ -404,15 +515,47 @@ function App() {
       )}
       {user && !user.must_change_password && (
         <div className={`shell ${chatOpen ? "with-assistant" : ""}`}>
-          <aside className="sidebar">
-            <Brand />
-            <nav className="side-nav">
+          {isMobileNav && navOpen && (
+            <div
+              className="drawer-backdrop"
+              aria-hidden="true"
+              onClick={() => setNavOpen(false)}
+            />
+          )}
+          <aside
+            id="ward-sidebar"
+            ref={sidebarRef}
+            className={`sidebar ${isMobileNav && navOpen ? "is-open" : ""}`}
+            role={isMobileNav && navOpen ? "dialog" : undefined}
+            aria-modal={isMobileNav && navOpen ? "true" : undefined}
+            aria-label={isMobileNav ? "Navigation menu" : undefined}
+            aria-hidden={isMobileNav && !navOpen ? "true" : undefined}
+          >
+            <div className="sidebar-head">
+              <Brand />
+              {isMobileNav && (
+                <button
+                  ref={navCloseRef}
+                  type="button"
+                  className="icon-btn drawer-close"
+                  aria-label="Close navigation menu"
+                  onClick={() => setNavOpen(false)}
+                >
+                  <Icon name="close" size={18} />
+                </button>
+              )}
+            </div>
+            <nav className="side-nav" aria-label="Main navigation">
               {NAV[user.role].map(([key, label, icon]) => (
                 <button
                   key={key}
+                  type="button"
                   className="side-btn"
                   aria-current={tab === key ? "page" : undefined}
-                  onClick={() => setTab(key)}
+                  onClick={() => {
+                    setTab(key);
+                    if (isMobileNav) setNavOpen(false);
+                  }}
                 >
                   <Icon name={icon} size={17} />
                   <span>{label}</span>
@@ -420,7 +563,7 @@ function App() {
               ))}
             </nav>
             <div className="side-footer">
-              <button className="side-btn" onClick={doLogout}>
+              <button type="button" className="side-btn" onClick={doLogout}>
                 <Icon name="logout" size={17} />
                 <span>Logout</span>
               </button>
@@ -429,26 +572,55 @@ function App() {
 
           <div className="workspace">
             <header className="topbar">
-              <div className="muted" style={{ textTransform: "capitalize" }}>
-                {me.settings?.ward_label || "WardSense"} · {user.role === "public" ? "Citizen Portal" : `${user.role.replace("_", " ")} Workspace`}
+              <div className="topbar-left">
+                {isMobileNav && (
+                  <button
+                    ref={menuBtnRef}
+                    type="button"
+                    className="icon-btn mobile-nav-toggle"
+                    aria-label="Open navigation menu"
+                    aria-expanded={navOpen}
+                    aria-controls="ward-sidebar"
+                    onClick={() => setNavOpen(true)}
+                  >
+                    <Icon name="menu" size={18} />
+                  </button>
+                )}
+                <div className="muted topbar-title" style={{ textTransform: "capitalize" }}>
+                  {me.settings?.ward_label || "WardSense"}
+                  <span className="topbar-role"> · {user.role === "public" ? "Citizen Portal" : `${user.role.replace("_", " ")} Workspace`}</span>
+                </div>
               </div>
-              <div className="row">
+              <div className="row topbar-actions" style={{ flexWrap: "nowrap" }}>
                 {!chatOpen && (
-                  <button className="btn-sm primary" onClick={() => setChatOpen(true)}>
-                    <Icon name="ai" size={15} /> AI Assistant
+                  <button
+                    ref={chatBtnRef}
+                    type="button"
+                    className="btn-sm primary assistant-trigger"
+                    aria-label="Open AI Assistant"
+                    onClick={() => setChatOpen(true)}
+                  >
+                    <Icon name="ai" size={15} /> <span className="assistant-trigger-label">AI Assistant</span>
                   </button>
                 )}
                 <NotificationBell user={user} />
                 <div className="user-chip">
                   <div className="avatar">{user.username[0]}</div>
-                  <span>{user.username}</span>
+                  <span className="user-chip-name">{user.username}</span>
                 </div>
               </div>
             </header>
             {views[tab]}
           </div>
 
-          <AssistantPanel user={user} ai={me.ai} open={chatOpen} onClose={() => setChatOpen(false)} />
+          <AssistantPanel
+            user={user}
+            ai={me.ai}
+            open={chatOpen}
+            isOverlay={isOverlayChat}
+            onOpen={() => setChatOpen(true)}
+            onClose={() => setChatOpen(false)}
+          />
         </div>
       )}
       {message && <div id="toast" role="status">{message}</div>}

@@ -104,6 +104,8 @@ export function Icon({ name, size = 18 }) {
     upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></>,
     trash: <><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></>,
     chevronRight: <><polyline points="9 18 15 12 9 6" /></>,
+    menu: <><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></>,
+    close: <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>,
     paperclip: <><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></>,
     pin: <><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>,
   };
@@ -544,7 +546,7 @@ function nowLabel() {
 }
 
 /** Docked right-hand AI Assistant chatbot panel with step-by-step guided workflows for all roles. */
-export function AssistantPanel({ user, ai, open, onClose }) {
+export function AssistantPanel({ user, ai, open, onClose, onOpen, isOverlay = false }) {
   const toast = useContext(Toast);
   const meta = ROLE_CHAT_META[user.role] || ROLE_CHAT_META.public;
   const makeWelcome = () => [{
@@ -566,6 +568,11 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const endRef = useRef(null);
   const fileRef = useRef(null);
   const inputRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const panelRef = useRef(null);
+  const pendingPromptRef = useRef(null);
+  const wizardActiveRef = useRef(false);
+  wizardActiveRef.current = Boolean(wizard);
 
   useEffect(() => {
     let cancelled = false;
@@ -583,7 +590,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
           actions: Array.isArray(h.actions) ? h.actions : [],
           time: h.time || nowLabel(),
         }));
-        setMessages([...restored, ...makeWelcome()]);
+        setMessages((prev) => (wizardActiveRef.current ? [...restored, ...prev] : [...restored, ...makeWelcome()]));
       })
       .catch(() => {});
     return () => {
@@ -592,24 +599,55 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   }, [user.id, user.role]);
 
   useEffect(() => {
+    if (!open) return;
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy, open]);
 
   useEffect(() => {
     const onPrompt = (e) => {
-      const { text, startWizard } = e.detail || {};
-      if (startWizard === "complaint") {
+      const detail = e.detail || {};
+      if (!detail.startWizard && !detail.text) return;
+      onOpen?.();
+      if (detail.startWizard === "complaint") {
+        pendingPromptRef.current = { startWizard: "complaint" };
         startComplaintWizard();
-      } else if (text) {
-        setInput(text);
-        setTimeout(() => inputRef.current?.focus(), 60);
+      } else if (detail.text) {
+        pendingPromptRef.current = { text: detail.text };
+        setInput(detail.text);
       }
+      setTimeout(() => inputRef.current?.focus(), 60);
     };
     window.addEventListener("ward-chat-prompt", onPrompt);
     return () => window.removeEventListener("ward-chat-prompt", onPrompt);
   });
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const queued = pendingPromptRef.current;
+    pendingPromptRef.current = null;
+    if (queued?.text) {
+      setInput(queued.text);
+    }
+    const focusTimer = setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+      } else {
+        closeBtnRef.current?.focus();
+      }
+      endRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
 
   const pushAi = (msg) => setMessages((prev) => [...prev, { role: "ai", time: nowLabel(), actions: [], ...msg }]);
   const pushUser = (text) => setMessages((prev) => [...prev, { role: "user", text, time: nowLabel() }]);
@@ -1451,44 +1489,61 @@ export function AssistantPanel({ user, ai, open, onClose }) {
     }
   };
 
+  if (!open) return null;
+
   return (
-    <aside className="assistant-dock" aria-label="WardSense AI Assistant">
-      <div className="assistant-head">
-        <div className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
-          <div className="assistant-avatar"><Icon name="ai" size={18} /></div>
-          <div style={{ minWidth: 0 }}>
-            <div className="assistant-title">{meta.title}</div>
-            <div className="assistant-status">
-              <span className={`status-dot ${ai ? "live" : "rule"}`} />
-              <span>{ai ? "Gemini AI Live" : "Rule Assistant"}</span>
+    <>
+      {isOverlay && (
+        <div
+          className="assistant-backdrop"
+          aria-hidden="true"
+          onClick={onClose}
+        />
+      )}
+      <aside
+        ref={panelRef}
+        className={`assistant-dock ${isOverlay ? "is-overlay" : ""}`}
+        aria-label="WardSense AI Assistant"
+        role={isOverlay ? "dialog" : undefined}
+        aria-modal={isOverlay ? "true" : undefined}
+      >
+        <div className="assistant-head">
+          <div className="row" style={{ gap: 10, flexWrap: "nowrap", minWidth: 0 }}>
+            <div className="assistant-avatar"><Icon name="ai" size={18} /></div>
+            <div style={{ minWidth: 0 }}>
+              <div className="assistant-title">{meta.title}</div>
+              <div className="assistant-status">
+                <span className={`status-dot ${ai ? "live" : "rule"}`} />
+                <span>{ai ? "Gemini AI Live" : "Rule Assistant"}</span>
+              </div>
             </div>
           </div>
+          <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+            <button
+              type="button"
+              className="icon-btn-sm"
+              title="Clear conversation"
+              aria-label="Clear conversation"
+              onClick={() => {
+                setWizard(null);
+                setMessages(makeWelcome());
+                api("agent/history", null, "DELETE").catch(() => {});
+              }}
+            >
+              <Icon name="trash" size={15} />
+            </button>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="icon-btn-sm"
+              title="Collapse assistant"
+              aria-label="Collapse assistant"
+              onClick={onClose}
+            >
+              <Icon name={isOverlay ? "close" : "chevronRight"} size={16} />
+            </button>
+          </div>
         </div>
-        <div className="row" style={{ gap: 4 }}>
-          <button
-            type="button"
-            className="icon-btn-sm"
-            title="Clear conversation"
-            aria-label="Clear conversation"
-            onClick={() => {
-              setWizard(null);
-              setMessages(makeWelcome());
-              api("agent/history", null, "DELETE").catch(() => {});
-            }}
-          >
-            <Icon name="trash" size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn-sm"
-            title="Collapse assistant"
-            aria-label="Collapse assistant"
-            onClick={onClose}
-          >
-            <Icon name="chevronRight" size={16} />
-          </button>
-        </div>
-      </div>
 
       <div className="assistant-body">
         {messages.map((m, i) => {
@@ -1616,6 +1671,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
           </button>
         </form>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }
