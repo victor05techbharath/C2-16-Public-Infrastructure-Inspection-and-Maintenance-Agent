@@ -51,3 +51,10 @@ CREATE TABLE IF NOT EXISTS chat_history(
   text TEXT NOT NULL,
   actions_json TEXT,
   created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS geo_reverse_cache(
+  coord_key TEXT PRIMARY KEY,
+  payload_json TEXT NOT NULL,
+  expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS geo_rate_limits(
+  name TEXT PRIMARY KEY,
+  next_allowed_ms INTEGER NOT NULL);

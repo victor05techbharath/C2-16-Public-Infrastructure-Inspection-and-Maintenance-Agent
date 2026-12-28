@@ -16,21 +16,21 @@ export function formatDistanceMeters(distanceM) {
   return `${(n / 1000).toFixed(2)} km away`;
 }
 
-export function makeLocationCacheKey(lat, lng, radiusM = 500) {
-  return `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)},${Math.round(Number(radiusM) || 500)}`;
+export function makeLocationCacheKey(lat, lng, radiusM = 500, skipGeocode = false) {
+  return `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)},${Math.round(Number(radiusM) || 500)},${skipGeocode ? "skip" : "geo"}`;
 }
 
 /**
  * Resolves real address components + nearby registered DB assets from backend `/api/location/resolve`.
  * Uses spatial caching and passes `signal` for latest-request-wins race cancellation.
  */
-export async function resolveLocationContext(lat, lng, { radiusM = 500, signal, fetcher } = {}) {
+export async function resolveLocationContext(lat, lng, { radiusM = 500, skipGeocode = false, signal, fetcher } = {}) {
   if (!isValidCoordPair(lat, lng)) {
     throw new Error("Invalid GPS coordinates.");
   }
   const numLat = Number(lat);
   const numLng = Number(lng);
-  const key = makeLocationCacheKey(numLat, numLng, radiusM);
+  const key = makeLocationCacheKey(numLat, numLng, radiusM, Boolean(skipGeocode));
   if (_cache.has(key)) {
     return { ..._cache.get(key), clientCached: true };
   }
@@ -40,6 +40,9 @@ export async function resolveLocationContext(lat, lng, { radiusM = 500, signal, 
     lng: numLng.toFixed(6),
     radius_m: String(Math.round(Number(radiusM) || 500)),
   });
+  if (skipGeocode) {
+    params.set("skip_geocode", "1");
+  }
   const doFetch = fetcher || ((url, opts) => fetch(url, opts));
   const res = await doFetch(`/api/location/resolve?${params.toString()}`, {
     method: "GET",

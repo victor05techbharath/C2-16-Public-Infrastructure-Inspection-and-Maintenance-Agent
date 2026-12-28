@@ -118,9 +118,23 @@ test("Light theme is default and Dark/System preferences resolve and persist cle
     globalThis.document = prevDoc;
   }
 
+  const mainJsx = readSrc("main.jsx");
+  const publicJsx = readSrc("public.jsx");
+  const adminJsx = readSrc("admin.jsx");
   const css = readCss();
   assert.match(css, /:root\s*\{[\s\S]*color-scheme:\s*light;/);
   assert.match(css, /:root\[data-theme="dark"\]\s*\{[\s\S]*color-scheme:\s*dark;/);
+
+  // Theme control must NEVER appear on public Landing page or global sidebar footer; ONLY in Profile & Settings
+  assert.doesNotMatch(mainJsx, /ThemeControl/);
+  assert.match(publicJsx, /<ThemeControl\s*\/>/);
+  assert.match(adminJsx, /<ThemeControl\s*\/>/);
+  for (const roleWithProfile of ["public", "employee", "technician"]) {
+    assert.ok(NAV[roleWithProfile].some(([k]) => k === "profile"), `Expected Profile route for ${roleWithProfile}`);
+  }
+  for (const roleWithSettings of ["admin", "super_admin"]) {
+    assert.ok(NAV[roleWithSettings].some(([k]) => k === "settings"), `Expected Settings route for ${roleWithSettings}`);
+  }
 });
 
 test("Location resolution caches coordinates, formats distances, and buildComplaintFormData handles unmatched issues", async () => {

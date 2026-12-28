@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useData } from "./api";
-import { AssistantPanel, Field, Form, Icon, PasswordInput, ThemeControl, Toast, useAction, values } from "./common";
+import { AssistantPanel, Field, Form, Icon, PasswordInput, Toast, useAction, values } from "./common";
 import { CitizenDashboard, ComplaintMapView, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
 import { AdminAnalytics, AgentLog, Orders, RiskPolicy, Settings, Users } from "./admin";
@@ -48,14 +48,11 @@ function Login({ signedIn }) {
 
       <header className="landing-header">
         <Brand badge="C2-16" />
-        <div className="landing-header-right">
-          <nav className="landing-nav" aria-label="Landing navigation">
-            {[["home", "Home"], ["about", "About"], ["services", "Services"], ["contact", "Contact"]].map(([k, label]) => (
-              <button key={k} type="button" className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
-            ))}
-          </nav>
-          <ThemeControl compact />
-        </div>
+        <nav className="landing-nav" aria-label="Landing navigation">
+          {[["home", "Home"], ["about", "About"], ["services", "Services"], ["contact", "Contact"]].map(([k, label]) => (
+            <button key={k} type="button" className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
+          ))}
+        </nav>
       </header>
 
       <main className={`landing-main ${register ? "is-register" : ""} ${infoTab !== "home" ? "is-info-active" : ""}`}>
@@ -717,8 +714,7 @@ function App() {
                 </button>
               ))}
             </nav>
-            <div className="side-footer stack" style={{ gap: 10 }}>
-              <ThemeControl compact />
+            <div className="side-footer">
               <button type="button" className="side-btn" onClick={doLogout}>
                 <Icon name="logout" size={17} />
                 <span>Logout</span>

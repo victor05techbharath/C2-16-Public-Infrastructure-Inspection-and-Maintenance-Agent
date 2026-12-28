@@ -122,6 +122,7 @@ export function Report({ go, openChat }) {
   const [geoStatus, setGeoStatus] = useState("idle"); // idle | locating | loading | resolved | denied | error
   const [radiusM, setRadiusM] = useState(500);
   const [locInfo, setLocInfo] = useState(null);
+  const [skipGeocode, setSkipGeocode] = useState(false);
   const [reportedAddress, setReportedAddress] = useState("");
   const [selectedAssetId, setSelectedAssetId] = useState("");
   const [assetMode, setAssetMode] = useState("manual"); // manual | nearby | unmatched
@@ -135,7 +136,7 @@ export function Report({ go, openChat }) {
     abortRef.current?.abort();
   }, []);
 
-  const resolveCoords = async (coords, nextRadius = radiusM) => {
+  const resolveCoords = async (coords, nextRadius = radiusM, nextSkip = skipGeocode) => {
     if (!coords || !isValidCoordPair(coords.lat, coords.lng)) return;
     const seq = ++resolveSeqRef.current;
     abortRef.current?.abort();
@@ -146,6 +147,7 @@ export function Report({ go, openChat }) {
     try {
       const res = await resolveLocationContext(coords.lat, coords.lng, {
         radiusM: nextRadius,
+        skipGeocode: nextSkip,
         signal: controller.signal,
       });
       if (seq !== resolveSeqRef.current) return;
@@ -301,6 +303,24 @@ export function Report({ go, openChat }) {
                   </div>
                 )}
 
+                <label className="row setting-toggle" style={{ gap: 8, cursor: "pointer", fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={skipGeocode}
+                    onChange={(e) => {
+                      const nextSkip = e.target.checked;
+                      setSkipGeocode(nextSkip);
+                      if (hasPin) resolveCoords(where, radiusM, nextSkip);
+                    }}
+                  />
+                  <span className="muted">
+                    Skip external address lookup (keep GPS coordinates &amp; local registered-asset scan only)
+                  </span>
+                </label>
+                <p className="muted" style={{ fontSize: 11.5, margin: 0 }}>
+                  When enabled, selected coordinates may be transmitted to an external geocoding provider (© OpenStreetMap Nominatim) to suggest a street address; complaint text, photos, and personal details are never sent.
+                </p>
+
                 {(geoStatus === "denied" || geoStatus === "error") && (
                   <div className="setting-note" role="status" aria-live="polite">
                     <span style={{ fontSize: 12.5 }}>{note}</span>
@@ -314,7 +334,7 @@ export function Report({ go, openChat }) {
                         Detected Location
                       </span>
                       <span className="muted" style={{ fontSize: 11 }}>
-                        {locInfo.address_available ? locInfo.attribution || "OpenStreetMap Nominatim" : "Offline / Fallback"}
+                        {locInfo.attribution || (locInfo.address_available ? "© OpenStreetMap contributors (Nominatim)" : "Local fallback")}
                       </span>
                     </div>
                     {locInfo.address_available ? (

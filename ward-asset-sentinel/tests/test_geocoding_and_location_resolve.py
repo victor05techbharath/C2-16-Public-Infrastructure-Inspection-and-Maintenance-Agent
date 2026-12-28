@@ -101,6 +101,70 @@ def test_dynamic_reverse_geocoding_three_visakhapatnam_coords_and_privacy_hygien
     assert fallback["formatted_address"] is None
     assert fallback["fallback_text"] == geocoding.FALLBACK_ADDRESS_TEXT
 
+    # Opt-out privacy mode never invokes external fetcher
+    opted_out = geocoding.reverse_geocode(
+        17.7555,
+        83.3111,
+        fetcher=lambda *a, **k: (_ for _ in ()).throw(AssertionError("External fetcher called during opt-out")),
+        skip_geocode=True,
+    )
+    assert opted_out["opted_out"] is True
+    assert opted_out["source"] == "opted_out"
+    assert opted_out["fallback_text"] == geocoding.OPTED_OUT_TEXT
+
+
+def test_global_rate_limit_shared_cache_and_provider_switch(tmp_path, monkeypatch):
+    from tests.test_phase3b1_mongo import StrictInMemoryDatabase
+
+    geocoding.clear_reverse_geocode_cache()
+    db_path = tmp_path / "geo.db"
+    db.init(str(db_path))
+    con = db.connect(str(db_path))
+    store = geocoding.SqliteGeoStore(con)
+
+    calls = 0
+    slept = []
+
+    def fake_fetcher(lat, lng, *, url, user_agent, timeout, api_key=""):
+        nonlocal calls
+        calls += 1
+        return {
+            "display_name": "Beach Road, Visakhapatnam, Andhra Pradesh",
+            "address": {"road": "Beach Road", "city": "Visakhapatnam", "state": "Andhra Pradesh"},
+        }
+
+    # Two distinct instances/calls without shared L1 cache hit shared SqliteGeoStore L2 cache
+    res1 = geocoding.reverse_geocode(
+        17.7143, 83.3237, fetcher=fake_fetcher, shared_store=store, sleep_fn=slept.append, now_ms_fn=lambda: 10000
+    )
+    assert res1["address_available"] is True
+    assert calls == 1
+
+    geocoding.clear_reverse_geocode_cache()  # Wipe L1 process-local cache to simulate second worker/instance
+    res2 = geocoding.reverse_geocode(17.7143, 83.3237, fetcher=fake_fetcher, shared_store=store)
+    assert res2["address_available"] is True
+    assert res2["shared_cache"] is True
+    assert calls == 1  # Zero second outbound request!
+
+    # Shared MongoDB global rate-limiter slot reservation passes StrictInMemoryDatabase validation & enforces pacing
+    strict_db = StrictInMemoryDatabase("geo_rate_test")
+    m_store = geocoding.MongoGeoStore(strict_db)
+    slot1 = m_store.acquire_rate_slot(now_ms=10000)
+    slot2 = m_store.acquire_rate_slot(now_ms=10100)
+    slot3 = m_store.acquire_rate_slot(now_ms=10200)
+    slot4 = m_store.acquire_rate_slot(now_ms=10250)  # > max_wait_ms (2200) -> sheds burst cleanly
+    assert slot1 == 0
+    assert slot2 >= 900
+    assert slot3 >= 1900
+    assert slot4 is None
+
+    # Provider switch to disabled
+    monkeypatch.setenv("GEO_PROVIDER", "disabled")
+    disabled_res = geocoding.reverse_geocode(17.7385, 83.3340)
+    assert disabled_res["source"] == "disabled"
+    assert disabled_res["address_available"] is False
+    con.close()
+
 
 def test_location_resolve_endpoint_and_unmatched_complaint_sqlite(sqlite_app, monkeypatch):
     def fake_reverse(lat, lng, **kwargs):
@@ -210,12 +274,23 @@ def test_location_resolve_and_unmatched_complaint_strict_mongodb(tmp_path, monke
     try:
         citizen, _ = _mongo_login(app, "citizen", "citizen123")
         officer, _ = _mongo_login(app, "officer", "officer123")
+        admin, _ = _mongo_login(app, "admin", "admin123")
 
         res = citizen.get("/api/location/resolve?lat=17.7385&lng=83.3340&radius_m=500")
         assert res.status_code == 200
         data = res.get_json()
         assert data["nearby_assets"] == []
         assert "MVP Colony" in data["formatted_address"]
+
+        # Privacy opt-out skips external geocoding cleanly while still checking local assets
+        monkeypatch.undo()
+        opt_out_res = citizen.get("/api/location/resolve?lat=17.7385&lng=83.3340&radius_m=500&skip_geocode=1")
+        assert opt_out_res.status_code == 200
+        opt_out_data = opt_out_res.get_json()
+        assert opt_out_data["opted_out"] is True
+        assert opt_out_data["address_available"] is False
+        assert opt_out_data["source"] == "opted_out"
+        assert opt_out_data["nearby_assets"] == []
 
         post_res = citizen.post(
             "/api/complaints",
@@ -232,13 +307,67 @@ def test_location_resolve_and_unmatched_complaint_strict_mongodb(tmp_path, monke
         assert post_res.status_code == 201
         cid = post_res.get_json()["id"]
 
-        officer_items = officer.get("/api/complaints").get_json()
-        rec = next((c for c in officer_items if c["id"] == cid), None)
-        assert rec is not None
-        assert rec["asset_id"] is None
-        assert rec["match_review_required"] is True
-        assert "MVP Colony" in rec["reported_address"]
-        assert abs(rec["lat"] - 17.7385) < 1e-4
-        assert abs(rec["lng"] - 83.3340) < 1e-4
+        for client in (citizen, officer, admin):
+            items = client.get("/api/complaints").get_json()
+            rec = next((c for c in items if c["id"] == cid), None)
+            assert rec is not None
+            assert rec["asset_id"] is None
+            assert rec["match_review_required"] is True
+            assert "MVP Colony" in rec["reported_address"]
+            assert abs(rec["lat"] - 17.7385) < 1e-4
+            assert abs(rec["lng"] - 83.3340) < 1e-4
+
+        csv_res = admin.get("/api/settings/export/complaints")
+        assert csv_res.status_code == 200
+        assert "MVP Colony" in csv_res.get_data(as_text=True)
     finally:
         close_app_storage(app)
+
+
+@pytest.mark.skipif(
+    not (
+        os.environ.get("MONGO_TEST_URI")
+        and os.environ.get("MONGO_TEST_DB_NAME")
+        and os.environ.get("MONGO_TEST_DB_NAME") != "c2_16_wardsense"
+    ),
+    reason="MONGO_TEST_URI and isolated non-production MONGO_TEST_DB_NAME required for live MongoDB unmatched-complaint write test.",
+)
+def test_live_isolated_mongodb_unmatched_complaint_write_path(tmp_path):
+    from ward import mongo as ward_mongo
+
+    cfg = ward_mongo.MongoConfig(
+        uri=os.environ["MONGO_TEST_URI"],
+        db_name=os.environ["MONGO_TEST_DB_NAME"],
+    )
+    mgr = ward_mongo.MongoManager(cfg)
+    try:
+        mgr.init_database(update_validators=True, create_indexes=True)
+        doc = {
+            "complaint_id": f"CMP-TEST-{os.getpid()}",
+            "citizen_id": "USR-TEST",
+            "asset_id": None,
+            "area_id": None,
+            "location_name": "Beach Road, Visakhapatnam",
+            "ward": None,
+            "location": {"type": "Point", "coordinates": [83.3237, 17.7143]},
+            "description": "Isolated schema write verification",
+            "category": "Streetlight",
+            "ai_urgency": None,
+            "matching_confidence": None,
+            "match_review_required": True,
+            "safety_hazard": False,
+            "duplicate_of_complaint_id": None,
+            "canonical_complaint_id": f"CMP-TEST-{os.getpid()}",
+            "linked_work_order_id": None,
+            "photo_attachment_ids": [],
+            "status": "pending_asset_match",
+            "migration_warnings": [],
+            "reported_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+            "resolved_at": None,
+        }
+        mgr.db["complaints"].insert_one(doc)
+        loaded = mgr.db["complaints"].find_one({"complaint_id": doc["complaint_id"]})
+        assert loaded is not None and loaded["match_review_required"] is True
+        mgr.db["complaints"].delete_one({"complaint_id": doc["complaint_id"]})
+    finally:
+        mgr.close()

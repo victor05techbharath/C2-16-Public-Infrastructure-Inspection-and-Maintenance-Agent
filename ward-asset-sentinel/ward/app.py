@@ -784,7 +784,13 @@ def create_app(
         except ValueError as exc:
             raise service.Refused(str(exc)) from exc
         radius_m = geocoding.parse_radius_meters(request.args.get("radius_m"))
-        geo_res = geocoding.reverse_geocode(lat, lng)
+        skip_geocode = str(request.args.get("skip_geocode") or "").strip().lower() in ("1", "true", "yes")
+        shared_store = (
+            geocoding.MongoGeoStore(get_mongo_db(app))
+            if is_mongo()
+            else geocoding.SqliteGeoStore(con())
+        )
+        geo_res = geocoding.reverse_geocode(lat, lng, skip_geocode=skip_geocode, shared_store=shared_store)
         if is_mongo():
             candidates = get_asset_repo().list_geo_assets(area_id=request.args.get("area_id") or None)
         else:
@@ -806,12 +812,14 @@ def create_app(
         return jsonify(
             coordinates={"lat": round(lat, 6), "lng": round(lng, 6)},
             address_available=bool(geo_res.get("address_available")),
+            opted_out=bool(geo_res.get("opted_out")),
             formatted_address=geo_res.get("formatted_address"),
             display_name=geo_res.get("display_name"),
             fallback_text=geo_res.get("fallback_text"),
             components=geo_res.get("components") or {},
             source=geo_res.get("source") or "fallback",
-            attribution="OpenStreetMap Nominatim",
+            provider=geo_res.get("provider") or "fallback",
+            attribution=geo_res.get("attribution") or geocoding.OSM_ATTRIBUTION_TEXT,
             radius_m=int(round(radius_m)),
             nearby_assets=nearby,
             total_registered_checked=len(candidates),
