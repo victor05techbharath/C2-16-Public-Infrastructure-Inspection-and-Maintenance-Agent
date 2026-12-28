@@ -21,13 +21,13 @@ function RiskDonut({ high = 0, medium = 0, low = 0 }) {
     <div className="donut-wrap">
       <svg width="132" height="132" viewBox="0 0 132 132">
         <g transform="rotate(-90 66 66)">
-          <circle cx="66" cy="66" r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="16" />
+          <circle cx="66" cy="66" r={r} fill="none" stroke="var(--chart-track)" strokeWidth="16" />
           <circle cx="66" cy="66" r={r} fill="none" stroke="#ef4444" strokeWidth="16" strokeDasharray={`${hLen} ${c}`} strokeDashoffset="0" />
           <circle cx="66" cy="66" r={r} fill="none" stroke="#f59e0b" strokeWidth="16" strokeDasharray={`${mLen} ${c}`} strokeDashoffset={-hLen} />
           <circle cx="66" cy="66" r={r} fill="none" stroke="#22c55e" strokeWidth="16" strokeDasharray={`${lLen} ${c}`} strokeDashoffset={-(hLen + mLen)} />
         </g>
-        <text x="66" y="64" textAnchor="middle" fill="#fff" fontSize="20" fontWeight="700">{highPct}%</text>
-        <text x="66" y="80" textAnchor="middle" fill="#8ea4cc" fontSize="10">High Risk</text>
+        <text x="66" y="64" textAnchor="middle" fill="var(--ink-strong)" fontSize="20" fontWeight="700">{highPct}%</text>
+        <text x="66" y="80" textAnchor="middle" fill="var(--muted)" fontSize="10">High Risk</text>
       </svg>
       <div className="legend-list">
         <div className="legend-row"><span><span className="dot" style={{ background: "#ef4444" }} />High Risk</span><b>{highPct}%</b></div>
@@ -347,7 +347,7 @@ export function Assets({ user, types, selected, select }) {
                       <b>{a.name}</b><br />
                       <span className="muted">{a.id} · {a.place}</span>
                       {critCount !== null && critCount > 0 && (
-                        <span className="muted" style={{ color: "#fca5a5", marginLeft: 6 }}>
+                        <span className="muted" style={{ color: "var(--crit-ink)", marginLeft: 6 }}>
                           · {critCount} critical complaint{critCount > 1 ? "s" : ""}
                         </span>
                       )}

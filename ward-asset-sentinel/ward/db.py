@@ -49,11 +49,40 @@ def _upgrade_users_auth_columns(con):
     con.execute("CREATE UNIQUE INDEX IF NOT EXISTS uidx_users_email_sqlite ON users(LOWER(email)) WHERE email IS NOT NULL")
 
 
+def _upgrade_complaints_location_columns(con):
+    row = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='complaints'").fetchone()
+    if row and "asset_id TEXT NOT NULL" in (row["sql"] or ""):
+        con.execute("PRAGMA foreign_keys = OFF")
+        con.executescript(
+            """
+            BEGIN;
+            CREATE TABLE complaints_new(
+              id INTEGER PRIMARY KEY, asset_id TEXT REFERENCES assets(id), user_id INTEGER REFERENCES users(id),
+              text TEXT NOT NULL, photo TEXT, lat REAL, lng REAL, created_on TEXT NOT NULL, resolved_on TEXT,
+              ai_category TEXT, ai_urgency TEXT, reported_address TEXT, issue_category TEXT);
+            INSERT INTO complaints_new(id, asset_id, user_id, text, photo, lat, lng, created_on, resolved_on, ai_category, ai_urgency)
+              SELECT id, asset_id, user_id, text, photo, lat, lng, created_on, resolved_on, ai_category, ai_urgency FROM complaints;
+            DROP TABLE complaints;
+            ALTER TABLE complaints_new RENAME TO complaints;
+            COMMIT;
+            """
+        )
+        con.execute("PRAGMA foreign_keys = ON")
+    cols = {r[1] for r in con.execute("PRAGMA table_info(complaints)")}
+    for col_name, ddl in (
+        ("reported_address", "ALTER TABLE complaints ADD COLUMN reported_address TEXT"),
+        ("issue_category", "ALTER TABLE complaints ADD COLUMN issue_category TEXT"),
+    ):
+        if col_name not in cols:
+            con.execute(ddl)
+
+
 def init(path):
     con = connect(path)
     con.executescript(SCHEMA)
     _upgrade_users_role_constraint(con)
     _upgrade_users_auth_columns(con)
+    _upgrade_complaints_location_columns(con)
     now_iso = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     con.execute(
         "INSERT OR IGNORE INTO risk_policies(policy_id, version, complaint_criticality_threshold, updated_by, updated_by_role, updated_at, reason) "

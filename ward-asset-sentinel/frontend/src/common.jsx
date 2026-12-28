@@ -14,6 +14,7 @@ import {
   reduceTileState,
 } from "./geo";
 import { formatChatTime } from "./phaseEUtils";
+import { getThemePreference, resolveEffectiveTheme, setThemePreference } from "./theme";
 
 export const Toast = createContext(() => {});
 
@@ -151,11 +152,71 @@ export function Icon({ name, size = 18 }) {
     eyeOff: <><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></>,
     paperclip: <><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></>,
     pin: <><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>,
+    sun: <><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></>,
+    moon: <><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></>,
+    monitor: <><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></>,
   };
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {paths[name] || paths.assets}
     </svg>
+  );
+}
+
+export function ThemeControl({ compact = false }) {
+  const [pref, setPref] = useState(() => getThemePreference());
+  const [effective, setEffective] = useState(() => resolveEffectiveTheme(getThemePreference()));
+
+  useEffect(() => {
+    const onThemeChange = (e) => {
+      setPref(e.detail?.preference || getThemePreference());
+      setEffective(e.detail?.effective || resolveEffectiveTheme(getThemePreference()));
+    };
+    window.addEventListener("ward-theme-change", onThemeChange);
+    return () => window.removeEventListener("ward-theme-change", onThemeChange);
+  }, []);
+
+  const choose = (next) => {
+    const out = setThemePreference(next);
+    setPref(out.preference);
+    setEffective(out.effective);
+  };
+
+  const options = [
+    { key: "light", label: "Light", icon: "sun" },
+    { key: "dark", label: "Dark", icon: "moon" },
+    { key: "system", label: "System", icon: "monitor" },
+  ];
+
+  return (
+    <div className={`theme-control ${compact ? "is-compact" : ""}`}>
+      {!compact && (
+        <div className="row between" style={{ marginBottom: 6 }}>
+          <span className="muted" style={{ fontSize: 12 }}>
+            Active appearance: <b>{effective === "dark" ? "Dark" : "Light"}</b>
+            {pref === "system" ? " (following system setting)" : ""}
+          </span>
+        </div>
+      )}
+      <div className="theme-segmented" role="radiogroup" aria-label="Appearance">
+        {options.map((opt) => {
+          const active = pref === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={`theme-seg-btn ${active ? "active" : ""}`}
+              onClick={() => choose(opt.key)}
+            >
+              <Icon name={opt.icon} size={compact ? 13 : 14} />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

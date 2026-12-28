@@ -880,12 +880,14 @@ def run_chat_tool(con, user, name, args, context):
     if name == "list_complaints":
         if role == "public":
             return [dict(r) for r in con.execute(
-                "SELECT c.id, c.asset_id, a.name AS asset_name, c.text, c.created_on, c.resolved_on "
-                "FROM complaints c JOIN assets a ON a.id=c.asset_id WHERE c.user_id=? ORDER BY c.id DESC LIMIT 20",
+                "SELECT c.id, c.asset_id, COALESCE(a.name, c.issue_category, 'Unlisted Location Issue') AS asset_name, "
+                "c.text, c.created_on, c.resolved_on "
+                "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id WHERE c.user_id=? ORDER BY c.id DESC LIMIT 20",
                 (user["id"],))]
         return [dict(r) for r in con.execute(
-            "SELECT c.id, c.asset_id, a.name AS asset_name, c.text, c.created_on, c.resolved_on "
-            "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC LIMIT 25")]
+            "SELECT c.id, c.asset_id, COALESCE(a.name, c.issue_category, 'Unlisted Location Issue') AS asset_name, "
+            "c.text, c.created_on, c.resolved_on "
+            "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC LIMIT 25")]
 
     if name in ("list_my_work_orders", "list_work_orders"):
         if role == "technician":
@@ -1141,7 +1143,16 @@ def run(con, prompt, rounds=8):
 
 
 def triage(con, complaint_id):
-    c = con.execute("SELECT id,asset_id,text FROM complaints WHERE id=?", (complaint_id,)).fetchone()
+    c = con.execute("SELECT id,asset_id,text,reported_address,issue_category FROM complaints WHERE id=?", (complaint_id,)).fetchone()
+    if not c:
+        return
+    if not c["asset_id"]:
+        row = dict(c)
+        urgency = "high" if any(k in (row.get("text") or "").lower() for k in ("spark", "fire", "shock", "live", "collapse", "flood", "gas")) else "medium"
+        cat = str(row.get("issue_category") or "Infrastructure issue")[:60]
+        con.execute("UPDATE complaints SET ai_category=?, ai_urgency=? WHERE id=?", (cat, urgency, complaint_id))
+        service.log(con, f"Rule triage C-{complaint_id}: {cat} ({urgency} urgency, unmatched location).")
+        return
     summary = run(con, "A new complaint arrived. Check the asset history including past maintenance, record the triage, "
                        "and create or update the work order if needed.\n<data>" + json.dumps(dict(c), ensure_ascii=False) + "</data>")
     service.log(con, f"AI triage C-{complaint_id}: {summary[:400]}")
@@ -1197,9 +1208,10 @@ def chat_for_user(con, user, question, history=None, photo=None, lat=None, lng=N
 
     if role == "public":
         my_complaints = [dict(r) for r in con.execute(
-            "SELECT c.id, c.asset_id, a.name AS asset_name, a.place, c.text, c.created_on, c.resolved_on, "
+            "SELECT c.id, c.asset_id, COALESCE(a.name, c.issue_category, 'Unlisted Location Issue') AS asset_name, "
+            "COALESCE(c.reported_address, a.place, '') AS place, c.text, c.created_on, c.resolved_on, "
             "(SELECT status FROM orders o WHERE o.asset_id=c.asset_id AND o.status<>'closed') AS order_status "
-            "FROM complaints c JOIN assets a ON a.id=c.asset_id WHERE c.user_id=? ORDER BY c.id DESC LIMIT 20",
+            "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id WHERE c.user_id=? ORDER BY c.id DESC LIMIT 20",
             (user["id"],))]
         snapshot = {"citizen": user["name"], "my_complaints": my_complaints, "ward_assets": assets_brief}
         prompt = (
@@ -1224,8 +1236,9 @@ def chat_for_user(con, user, question, history=None, photo=None, lat=None, lng=N
     else:
         assets = service.all_assets(con)
         complaints = [dict(r) for r in con.execute(
-            "SELECT c.id,c.asset_id,a.name AS asset_name,c.text,c.created_on,c.resolved_on,c.ai_category,c.ai_urgency "
-            "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC LIMIT 25")]
+            "SELECT c.id,c.asset_id,COALESCE(a.name, c.issue_category, 'Unlisted Location Issue') AS asset_name,"
+            "c.text,c.created_on,c.resolved_on,c.ai_category,c.ai_urgency "
+            "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC LIMIT 25")]
         orders = [dict(r) for r in con.execute(
             "SELECT id,asset_id,kind,status,team,due_on,escalated,reason FROM orders ORDER BY id DESC LIMIT 25")]
         snapshot = {

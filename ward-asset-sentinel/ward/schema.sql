@@ -13,9 +13,9 @@ CREATE TABLE IF NOT EXISTS events(
   id INTEGER PRIMARY KEY, asset_id TEXT NOT NULL REFERENCES assets(id), on_date TEXT NOT NULL,
   kind TEXT NOT NULL, text TEXT NOT NULL, actor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS complaints(
-  id INTEGER PRIMARY KEY, asset_id TEXT NOT NULL REFERENCES assets(id), user_id INTEGER REFERENCES users(id),
+  id INTEGER PRIMARY KEY, asset_id TEXT REFERENCES assets(id), user_id INTEGER REFERENCES users(id),
   text TEXT NOT NULL, photo TEXT, lat REAL, lng REAL, created_on TEXT NOT NULL, resolved_on TEXT,
-  ai_category TEXT, ai_urgency TEXT);
+  ai_category TEXT, ai_urgency TEXT, reported_address TEXT, issue_category TEXT);
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY, asset_id TEXT NOT NULL REFERENCES assets(id), kind TEXT NOT NULL, reason TEXT NOT NULL,
   source TEXT NOT NULL, due_on TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('queued','assigned','review','closed')),

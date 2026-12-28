@@ -21,7 +21,7 @@ from pymongo.errors import PyMongoError
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import agent, db, mongo, policy, risk, service
+from . import agent, db, geocoding, mongo, policy, risk, service
 from .agent_mongo import MongoAgentCoordinator, ProviderCircuitState, reject_spoofed_keys
 from .policy import RiskPolicyRepo
 from .repositories import (
@@ -774,9 +774,56 @@ def create_app(
             return jsonify(get_asset_repo().list_places(area_id=request.args.get("area_id") or None))
         return jsonify([dict(r) for r in con().execute("SELECT id,type,name,place FROM assets ORDER BY name")])
 
+    @app.get("/api/location/resolve")
+    @need()
+    def resolve_location():
+        raw_lat = request.args.get("lat")
+        raw_lng = request.args.get("lng")
+        try:
+            lat, lng = geocoding.validate_lat_lng(raw_lat, raw_lng)
+        except ValueError as exc:
+            raise service.Refused(str(exc)) from exc
+        radius_m = geocoding.parse_radius_meters(request.args.get("radius_m"))
+        geo_res = geocoding.reverse_geocode(lat, lng)
+        if is_mongo():
+            candidates = get_asset_repo().list_geo_assets(area_id=request.args.get("area_id") or None)
+        else:
+            candidates = []
+            for r in con().execute("SELECT id,type,name,place,map_x,map_y FROM assets ORDER BY name"):
+                a_lat, a_lng = service.to_geo(r["map_x"], r["map_y"])
+                candidates.append(
+                    {
+                        "id": r["id"],
+                        "type": r["type"],
+                        "name": r["name"],
+                        "place": r["place"],
+                        "lat": a_lat,
+                        "lng": a_lng,
+                        "provenance": "synthetic_asset",
+                    }
+                )
+        nearby = geocoding.find_nearby_assets(candidates, lat, lng, radius_m=radius_m)
+        return jsonify(
+            coordinates={"lat": round(lat, 6), "lng": round(lng, 6)},
+            address_available=bool(geo_res.get("address_available")),
+            formatted_address=geo_res.get("formatted_address"),
+            display_name=geo_res.get("display_name"),
+            fallback_text=geo_res.get("fallback_text"),
+            components=geo_res.get("components") or {},
+            source=geo_res.get("source") or "fallback",
+            attribution="OpenStreetMap Nominatim",
+            radius_m=int(round(radius_m)),
+            nearby_assets=nearby,
+            total_registered_checked=len(candidates),
+        )
+
     @app.post("/api/complaints")
     @need("public", *STAFF)
     def complain():
+        raw_aid = str(body().get("asset_id") or "").strip()
+        clean_aid = "" if raw_aid in ("", "__UNMATCHED__") else raw_aid
+        reported_address = str(body().get("reported_address") or "").strip()[:240] or None
+        issue_category = str(body().get("issue_category") or "").strip()[:60] or None
         if is_mongo():
             raw = body()
             raw_haz = raw.get("safety_hazard")
@@ -787,18 +834,33 @@ def create_app(
             else:
                 raise service.Refused("safety_hazard must be a boolean.")
             out = get_workflow_service().submit_complaint(
-                asset_id=text("asset_id"),
+                asset_id=clean_aid or None,
                 description=text("text"),
                 actor=g.user,
                 photo_upload=request.files.get("photo"),
                 raw_lat=raw.get("lat"),
                 raw_lng=raw.get("lng"),
                 safety_hazard=haz,
+                reported_address=reported_address,
+                issue_category=issue_category,
             )
             _run_mongo_triage(out["complaint_id"], dict(g.user))
             return jsonify(id=out["id"], complaint_id=out["complaint_id"]), 201
-        cid = service.add_complaint(con(), text("asset_id"), g.user, text("text"), save_photo(),
-                                    coordinate("lat", 90), coordinate("lng", 180))
+        lat_val = coordinate("lat", 90)
+        lng_val = coordinate("lng", 180)
+        if not clean_aid and (lat_val is None or lng_val is None):
+            raise service.Refused("Please fill in: asset id.")
+        cid = service.add_complaint(
+            con(),
+            clean_aid or None,
+            g.user,
+            text("text"),
+            save_photo(),
+            lat_val,
+            lng_val,
+            reported_address=reported_address,
+            issue_category=issue_category,
+        )
         if agent.available() and current_settings().get("ai_auto_triage", "1") == "1":
             run_ai(agent.triage, cid)
         return jsonify(id=cid), 201
@@ -810,18 +872,24 @@ def create_app(
             return jsonify(get_workflow_service().list_complaints(actor=g.user))
         mine = g.user["role"] == "public"
         rows = con().execute(
-            "SELECT c.*, a.name AS asset_name, a.place, a.type AS asset_type, a.criticality AS asset_criticality, a.exposed AS asset_exposed, "
+            "SELECT c.*, COALESCE(a.name, c.issue_category, 'Unlisted Infrastructure Issue') AS asset_name, "
+            "COALESCE(c.reported_address, a.place, '') AS resolved_place, "
+            "a.type AS asset_type, a.criticality AS asset_criticality, a.exposed AS asset_exposed, "
             "(SELECT status FROM orders o WHERE o.asset_id=c.asset_id AND o.status<>'closed') AS order_status "
-            "FROM complaints c JOIN assets a ON a.id=c.asset_id " + ("WHERE c.user_id=? " if mine else "") + "ORDER BY c.id DESC",
+            "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id " + ("WHERE c.user_id=? " if mine else "") + "ORDER BY c.id DESC",
             (g.user["id"],) if mine else ()).fetchall()
         pol = policy.get_sqlite_policy(con())
         labels = {None: "Received", "queued": "Received", "assigned": "Team assigned", "review": "Work done, being checked"}
         out = []
         for r in rows:
-            item = {k: r[k] for k in ("id", "asset_id", "asset_name", "place", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency")}
+            item = {k: r[k] for k in ("id", "asset_id", "asset_name", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency")}
+            item["place"] = r["resolved_place"] or (f"{r['lat']:.5f}, {r['lng']:.5f}" if r["lat"] is not None and r["lng"] is not None else "")
+            item["reported_address"] = r["reported_address"]
+            item["issue_category"] = r["issue_category"]
+            item["match_review_required"] = bool(r["asset_id"] is None)
             crit_eval = risk.score_complaint(
                 dict(r),
-                {"type": r["asset_type"], "criticality": r["asset_criticality"], "exposed": r["asset_exposed"]},
+                {"type": r["asset_type"], "criticality": r["asset_criticality"], "exposed": r["asset_exposed"]} if r["asset_id"] else {},
                 threshold=pol["complaint_criticality_threshold"],
             )
             item.update(
@@ -1792,9 +1860,10 @@ def create_app(
                     ])
             else:
                 rows = con().execute(
-                    "SELECT c.id, c.asset_id, a.name AS asset_name, a.place, c.text, c.created_on, "
+                    "SELECT c.id, c.asset_id, COALESCE(a.name, c.issue_category, 'Unlisted Infrastructure Issue') AS asset_name, "
+                    "COALESCE(c.reported_address, a.place, '') AS place, c.text, c.created_on, "
                     "CASE WHEN c.resolved_on IS NOT NULL THEN 'Resolved' ELSE 'Open' END AS status, c.ai_category, c.ai_urgency "
-                    "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC"
+                    "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC"
                 ).fetchall()
                 for r in rows:
                     writer.writerow([

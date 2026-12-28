@@ -1,6 +1,6 @@
 import React, { useContext, useEffect, useState } from "react";
 import { api, useData } from "./api";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, Photo, Pill, Toast, formatOrderId, useAction, values } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, Photo, Pill, ThemeControl, Toast, formatOrderId, useAction, values } from "./common";
 import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { buildRiskPolicyPatchPayload } from "./policyContract";
@@ -26,8 +26,8 @@ function TrendChart({ trend = [] }) {
         const y = h - pad - t * (h - pad * 2);
         return (
           <g key={t}>
-            <line x1={pad} y1={y} x2={w - pad} y2={y} stroke="rgba(107,148,255,0.14)" />
-            <text x={4} y={y + 4} fill="#8ea4cc" fontSize="10">{Math.round(t * maxY)}</text>
+            <line x1={pad} y1={y} x2={w - pad} y2={y} stroke="var(--chart-grid)" />
+            <text x={4} y={y + 4} fill="var(--muted)" fontSize="10">{Math.round(t * maxY)}</text>
           </g>
         );
       })}
@@ -45,7 +45,7 @@ function TrendChart({ trend = [] }) {
           <g key={d.label + i}>
             <circle cx={x} cy={yi} r="3.5" fill="#3b82f6" />
             <circle cx={x} cy={yc} r="3.5" fill="#8b5cf6" />
-            <text x={x} y={h - 8} fill="#8ea4cc" fontSize="11" textAnchor="middle">{d.label}</text>
+            <text x={x} y={h - 8} fill="var(--muted)" fontSize="11" textAnchor="middle">{d.label}</text>
           </g>
         );
       })}
@@ -662,7 +662,17 @@ export function Settings({ ai, user, onSettingsSaved }) {
 
   return (
     <div className="stack" style={{ gap: 18 }}>
-      {actErr && <div className="panel" style={{ borderColor: "var(--danger)", color: "var(--danger)" }}>{actErr}</div>}
+      {actErr && <div className="panel form-error">{actErr}</div>}
+
+      <div className="panel">
+        <div className="row between" style={{ marginBottom: 10 }}>
+          <div>
+            <h2>Appearance &amp; Display Theme</h2>
+            <p className="muted">Choose Light (default), Dark, or System appearance across dashboards, maps, tables, and charts.</p>
+          </div>
+        </div>
+        <ThemeControl />
+      </div>
 
       <div className="grid-2">
         <div className="panel">
@@ -872,7 +882,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
               <a className="btn-sm" href="/api/settings/export/audit">Export Audit CSV</a>
             </div>
             {mongoRes && (
-              <div className="muted" style={{ fontSize: 12, padding: 8, borderRadius: 8, background: "rgba(255,255,255,0.04)" }}>
+              <div className="muted setting-status-box">
                 MongoDB Health: <b>{mongoRes.ok ? "Connected" : "Not Connected"}</b>
                 {mongoRes.db_name ? ` · DB: ${mongoRes.db_name}` : ""}
                 {mongoRes.error ? ` · ${mongoRes.error}` : ""}
@@ -890,7 +900,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
                   <button className="btn-sm" type="button" onClick={() => setConfirmReset(true)}>Reset Demo Ward</button>
                 ) : (
                   <div className="row" style={{ gap: 6 }}>
-                    <button className="btn-sm" style={{ background: "rgba(239,68,68,0.18)", borderColor: "#ef4444", color: "#fca5a5" }} type="button" onClick={doResetDemo}>Confirm Reset</button>
+                    <button className="btn-sm btn-danger" type="button" onClick={doResetDemo}>Confirm Reset</button>
                     <button className="btn-sm" type="button" onClick={() => setConfirmReset(false)}>Cancel</button>
                   </div>
                 )}

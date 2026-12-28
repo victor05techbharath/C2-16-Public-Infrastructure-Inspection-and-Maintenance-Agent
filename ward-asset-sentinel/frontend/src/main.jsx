@@ -1,61 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useData } from "./api";
-import { AssistantPanel, Field, Form, Icon, PasswordInput, Toast, useAction, values } from "./common";
+import { AssistantPanel, Field, Form, Icon, PasswordInput, ThemeControl, Toast, useAction, values } from "./common";
 import { CitizenDashboard, ComplaintMapView, Complaints, Profile, Report } from "./public";
 import { Assets, Jobs, MapView, OfficerDashboard, Schedule, Verify } from "./staff";
 import { AdminAnalytics, AgentLog, Orders, RiskPolicy, Settings, Users } from "./admin";
+import { getNavForRole, getOpsTabsForRole, nextTabIndex, resolveRouteForRole } from "./navigation";
 import { isPhotoCheckSupported } from "./policyContract";
+import { initTheme } from "./theme";
 
-const NAV = {
-  public: [
-    ["dashboard", "Dashboard", "dashboard"],
-    ["track", "My Complaints", "complaints"],
-    ["complaint_map", "Complaint Map", "pin"],
-    ["report", "Report Issue", "report"],
-    ["profile", "Profile", "profile"],
-  ],
-  employee: [
-    ["dashboard", "Dashboard", "dashboard"],
-    ["track", "Complaints", "complaints"],
-    ["complaint_map", "Complaint Map", "pin"],
-    ["assets", "Assets", "assets"],
-    ["map", "Risk Map", "map"],
-    ["verify", "Verify Work", "orders"],
-    ["schedule", "Reports", "analytics"],
-    ["report", "Log Complaint", "report"],
-  ],
-  technician: [
-    ["jobs", "Work Orders", "orders"],
-    ["map", "Assets Map", "map"],
-    ["profile", "Profile", "profile"],
-  ],
-  admin: [
-    ["dashboard", "Dashboard", "dashboard"],
-    ["users", "Users", "users"],
-    ["assets", "Assets", "assets"],
-    ["complaint_map", "Complaint Map", "pin"],
-    ["orders", "Work Orders", "orders"],
-    ["verify", "Verify Work", "check"],
-    ["schedule", "Schedule", "clock"],
-    ["map", "Risk Map", "map"],
-    ["agent", "AI Agent", "ai"],
-    ["settings", "Settings", "settings"],
-  ],
-  super_admin: [
-    ["dashboard", "Dashboard", "dashboard"],
-    ["policy", "Risk Policy", "shield"],
-    ["users", "Users", "users"],
-    ["assets", "Assets", "assets"],
-    ["complaint_map", "Complaint Map", "pin"],
-    ["orders", "Work Orders", "orders"],
-    ["verify", "Verify Work", "check"],
-    ["schedule", "Schedule", "clock"],
-    ["map", "Risk Map", "map"],
-    ["agent", "AI Agent", "ai"],
-    ["settings", "Settings", "settings"],
-  ],
-};
+initTheme();
 
 function Brand({ badge }) {
   return (
@@ -94,11 +48,14 @@ function Login({ signedIn }) {
 
       <header className="landing-header">
         <Brand badge="C2-16" />
-        <nav className="landing-nav" aria-label="Landing navigation">
-          {[["home", "Home"], ["about", "About"], ["services", "Services"], ["contact", "Contact"]].map(([k, label]) => (
-            <button key={k} type="button" className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
-          ))}
-        </nav>
+        <div className="landing-header-right">
+          <nav className="landing-nav" aria-label="Landing navigation">
+            {[["home", "Home"], ["about", "About"], ["services", "Services"], ["contact", "Contact"]].map(([k, label]) => (
+              <button key={k} type="button" className={infoTab === k ? "active" : ""} onClick={() => setInfoTab(k)}>{label}</button>
+            ))}
+          </nav>
+          <ThemeControl compact />
+        </div>
       </header>
 
       <main className={`landing-main ${register ? "is-register" : ""} ${infoTab !== "home" ? "is-info-active" : ""}`}>
@@ -387,9 +344,126 @@ function getFocusable(container) {
   ).filter((el) => el.offsetParent !== null || el.getClientRects().length > 0);
 }
 
+function OperationsHub({ user, activeOpsTab, onSelectOpsTab, subViews }) {
+  const opsTabs = getOpsTabsForRole(user.role);
+  const effectiveKey = opsTabs.some(([k]) => k === activeOpsTab) ? activeOpsTab : (opsTabs[0]?.[0] || null);
+  const tabRefs = useRef([]);
+
+  const needsComplaintsCount = user.role === "public" || user.role === "employee";
+  const needsOrdersCount = user.role === "technician" || user.role === "employee" || user.role === "admin" || user.role === "super_admin";
+  const complaintsState = useData(needsComplaintsCount ? "complaints" : null);
+  const ordersState = useData(needsOrdersCount ? (user.role === "employee" ? "orders" : "orders?include_closed=1") : null);
+
+  const badgeCount = (key) => {
+    if (key === "track" && Array.isArray(complaintsState.data)) {
+      return complaintsState.data.length;
+    }
+    if (key === "verify" && Array.isArray(ordersState.data)) {
+      return ordersState.data.filter((o) => o.status === "review").length;
+    }
+    if (key === "orders" && Array.isArray(ordersState.data)) {
+      return ordersState.data.filter((o) => o.status !== "closed").length;
+    }
+    if (key === "jobs" && Array.isArray(ordersState.data)) {
+      return ordersState.data.filter((o) => o.status === "assigned" || o.status === "in_progress").length;
+    }
+    return null;
+  };
+
+  const handleKeyDown = (idx, e) => {
+    const nextIdx = nextTabIndex(idx, opsTabs.length, e.key);
+    if (nextIdx === -1) return;
+    e.preventDefault();
+    const [nextKey] = opsTabs[nextIdx];
+    onSelectOpsTab(nextKey);
+    tabRefs.current[nextIdx]?.focus();
+  };
+
+  const subtitle =
+    user.role === "public"
+      ? "Track your submitted complaints or report a new street-level infrastructure issue."
+      : user.role === "technician"
+        ? "Review assigned maintenance tasks, record progress updates, and upload completion proof."
+        : "Unified operational queues, field verifications, inspection schedule, and activity logs.";
+
+  return (
+    <div className="stack ops-hub">
+      <div className="ops-header">
+        <div>
+          <h1>Operations</h1>
+          <p className="muted">{subtitle}</p>
+        </div>
+      </div>
+
+      <div className="ops-subtabs-wrap">
+        <div className="ops-subtabs" role="tablist" aria-label="Operations sections">
+          {opsTabs.map(([k, label, icon], idx) => {
+            const active = effectiveKey === k;
+            const count = badgeCount(k);
+            return (
+              <button
+                key={k}
+                ref={(el) => { tabRefs.current[idx] = el; }}
+                id={`ops-tab-${k}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls="ops-tabpanel"
+                tabIndex={active ? 0 : -1}
+                className={`ops-subtab ${active ? "active" : ""}`}
+                onClick={() => onSelectOpsTab(k)}
+                onKeyDown={(e) => handleKeyDown(idx, e)}
+              >
+                <Icon name={icon} size={15} />
+                <span>{label}</span>
+                {count !== null && <span className="ops-count">{count}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div
+        id="ops-tabpanel"
+        role="tabpanel"
+        aria-labelledby={effectiveKey ? `ops-tab-${effectiveKey}` : undefined}
+      >
+        {effectiveKey ? subViews[effectiveKey] : null}
+      </div>
+    </div>
+  );
+}
+
+const NAV_STORAGE_KEY_PREFIX = "wardsense_nav_v1_";
+
+function readStoredNav(user) {
+  try {
+    if (!user || typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(`${NAV_STORAGE_KEY_PREFIX}${user.username}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") {
+      return resolveRouteForRole(user.role, parsed.opsTab && parsed.tab === "ops" ? parsed.opsTab : parsed.tab, parsed.opsTab);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function writeStoredNav(user, tab, opsTab) {
+  try {
+    if (!user || typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(`${NAV_STORAGE_KEY_PREFIX}${user.username}`, JSON.stringify({ tab, opsTab }));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 function App() {
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState(null);
+  const [opsTab, setOpsTab] = useState(null);
   const [selected, select] = useState(null);
   const [selectedComplaintId, selectComplaint] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -410,12 +484,28 @@ function App() {
     timer.current = setTimeout(() => setToastState({ text: "", tone: "info" }), 4000);
   };
 
+  const navigate = (targetKey) => {
+    if (!me?.user) return;
+    const resolved = resolveRouteForRole(me.user.role, targetKey, opsTab);
+    setTab(resolved.tab);
+    setOpsTab(resolved.opsTab);
+    writeStoredNav(me.user, resolved.tab, resolved.opsTab);
+  };
+
   const signedIn = (user) => {
     select(null);
     setChatOpen(false);
     setNavOpen(false);
     setMe((m) => ({ ...m, user }));
-    setTab(user && NAV[user.role][0][0]);
+    if (user) {
+      const def = resolveRouteForRole(user.role, getNavForRole(user.role)[0][0], null);
+      setTab(def.tab);
+      setOpsTab(def.opsTab);
+      writeStoredNav(user, def.tab, def.opsTab);
+    } else {
+      setTab(null);
+      setOpsTab(null);
+    }
     api("me").then((m) => setMe(m)).catch(() => {});
   };
 
@@ -423,7 +513,11 @@ function App() {
     api("me")
       .then((m) => {
         setMe(m);
-        if (m.user) setTab(NAV[m.user.role][0][0]);
+        if (m.user) {
+          const restored = readStoredNav(m.user) || resolveRouteForRole(m.user.role, getNavForRole(m.user.role)[0][0], null);
+          setTab(restored.tab);
+          setOpsTab(restored.opsTab);
+        }
       })
       .catch((e) => toast(e.message));
   }, []);
@@ -431,41 +525,52 @@ function App() {
   const user = me?.user;
   const openAsset = (id) => {
     select(id);
-    setTab("assets");
+    navigate("assets");
   };
   const openComplaintOnMap = (id) => {
     selectComplaint(id);
-    setTab("complaint_map");
+    navigate("complaint_map");
+  };
+
+  const subViews = user && {
+    report: <Report go={navigate} openChat={() => setChatOpen(true)} />,
+    track: <Complaints go={navigate} openOnMap={openComplaintOnMap} />,
+    jobs: <Jobs user={user} />,
+    verify: <Verify ai={me.ai} storageBackend={me.storage_backend} photoCheckSupported={isPhotoCheckSupported(me)} user={user} />,
+    schedule: <Schedule />,
+    orders: <Orders user={user} />,
+    agent: <AgentLog ai={me.ai} go={navigate} openChat={() => setChatOpen(true)} />,
   };
 
   const views = user && {
     dashboard:
       user.role === "public" ? (
-        <CitizenDashboard user={user} go={setTab} openChat={() => setChatOpen(true)} />
+        <CitizenDashboard user={user} go={navigate} openChat={() => setChatOpen(true)} />
       ) : user.role === "admin" || user.role === "super_admin" ? (
         <AdminAnalytics openAsset={openAsset} />
       ) : (
-        <OfficerDashboard go={setTab} openAsset={openAsset} />
+        <OfficerDashboard go={navigate} openAsset={openAsset} />
       ),
-    report: <Report go={setTab} openChat={() => setChatOpen(true)} />,
-    track: <Complaints go={setTab} openOnMap={openComplaintOnMap} />,
+    ops: (
+      <OperationsHub
+        user={user}
+        activeOpsTab={opsTab}
+        onSelectOpsTab={(nextKey) => navigate(nextKey)}
+        subViews={subViews}
+      />
+    ),
     complaint_map: (
       <ComplaintMapView
-        go={setTab}
+        go={navigate}
         selectedComplaintId={selectedComplaintId}
         selectComplaint={selectComplaint}
       />
     ),
     profile: <Profile user={user} />,
-    jobs: <Jobs user={user} />,
-    verify: <Verify ai={me.ai} storageBackend={me.storage_backend} photoCheckSupported={isPhotoCheckSupported(me)} user={user} />,
     assets: <Assets user={user} types={me.types} selected={selected} select={select} />,
     map: <MapView user={user} open={openAsset} />,
-    schedule: <Schedule />,
-    orders: <Orders user={user} />,
     users: <Users currentUser={user} />,
     policy: user.role === "super_admin" ? <RiskPolicy user={user} /> : null,
-    agent: <AgentLog ai={me.ai} go={setTab} openChat={() => setChatOpen(true)} />,
     settings: <Settings ai={me.ai} user={user} onSettingsSaved={(settings) => setMe((m) => ({ ...m, settings }))} />,
   };
 
@@ -596,14 +701,14 @@ function App() {
               )}
             </div>
             <nav className="side-nav" aria-label="Main navigation">
-              {NAV[user.role].map(([key, label, icon]) => (
+              {getNavForRole(user.role).map(([key, label, icon]) => (
                 <button
                   key={key}
                   type="button"
                   className="side-btn"
                   aria-current={tab === key ? "page" : undefined}
                   onClick={() => {
-                    setTab(key);
+                    navigate(key);
                     if (isMobileNav) setNavOpen(false);
                   }}
                 >
@@ -612,7 +717,8 @@ function App() {
                 </button>
               ))}
             </nav>
-            <div className="side-footer">
+            <div className="side-footer stack" style={{ gap: 10 }}>
+              <ThemeControl compact />
               <button type="button" className="side-btn" onClick={doLogout}>
                 <Icon name="logout" size={17} />
                 <span>Logout</span>
