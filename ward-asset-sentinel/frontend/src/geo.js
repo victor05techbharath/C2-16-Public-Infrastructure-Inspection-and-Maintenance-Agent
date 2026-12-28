@@ -240,3 +240,84 @@ export function buildSafePopupNode(point, doc = typeof document !== "undefined" 
 
   return wrap;
 }
+
+/**
+ * Checks whether a Leaflet map instance and its host DOM element remain mounted and renderable.
+ */
+export function isLeafletMapReady(map, hostEl) {
+  if (!map || map._wardRemoved) return false;
+  if (!map._loaded || !map._mapPane || !map._container) return false;
+  if (!hostEl || hostEl.isConnected === false) return false;
+  return true;
+}
+
+/**
+ * Safely calls `invalidateSize` only when the map pane is intact and the host has non-zero layout bounds.
+ */
+export function safeInvalidateMapSize(map, hostEl) {
+  if (!isLeafletMapReady(map, hostEl)) return false;
+  const w = Number(hostEl.clientWidth ?? hostEl.offsetWidth ?? 0);
+  const h = Number(hostEl.clientHeight ?? hostEl.offsetHeight ?? 0);
+  if (!(w > 0 && h > 0)) return false;
+  map.invalidateSize({ animate: false });
+  return true;
+}
+
+/**
+ * Idempotently halts pending Leaflet animations, cancels animation frames, disconnects observers,
+ * clears layers/listeners, and removes the map so late callbacks cannot touch `_mapPane._leaflet_pos`.
+ */
+export function safeTeardownLeafletMap({
+  map,
+  tileLayer = null,
+  markersLayer = null,
+  resizeObserver = null,
+  rafIds = [],
+  cancelFrame = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : () => {},
+} = {}) {
+  for (const id of rafIds || []) {
+    if (id != null) {
+      try {
+        cancelFrame(id);
+      } catch {
+        // Ignore already-cancelled frame handles
+      }
+    }
+  }
+  try {
+    resizeObserver?.disconnect?.();
+  } catch {
+    // Ignore observer teardown errors
+  }
+
+  if (!map || map._wardRemoved) return false;
+  map._wardRemoved = true;
+
+  if (map._resizeRequest != null) {
+    try {
+      cancelFrame(map._resizeRequest);
+    } catch {
+      // Ignore
+    }
+    map._resizeRequest = null;
+  }
+
+  try {
+    map._animatingZoom = false;
+    map._panAnim?.stop?.();
+    map.stop?.();
+    map.closePopup?.();
+  } catch {
+    // Ignore partial animation state during rapid unmount
+  }
+
+  try {
+    tileLayer?.off?.();
+    markersLayer?.clearLayers?.();
+    map.off?.();
+    map.remove?.();
+  } catch {
+    // Swallow idempotent cleanup edge errors if container already detached
+  }
+  return true;
+}

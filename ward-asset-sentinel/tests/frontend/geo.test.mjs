@@ -8,10 +8,13 @@ import {
   chooseInitialViewport,
   computeAllBounds,
   getCoordinateProvenance,
+  isLeafletMapReady,
   isValidCoordPair,
   normalizeCoordPair,
   parseValidCoord,
   reduceTileState,
+  safeInvalidateMapSize,
+  safeTeardownLeafletMap,
 } from "../../frontend/src/geo.js";
 
 test("strict coordinate validation rejects null, empty, sentinel (0,0), and out-of-range values", () => {
@@ -144,4 +147,80 @@ test("buildSafePopupNode uses textContent and never injects raw HTML tags", () =
   assert.equal(node.children[0].textContent, malicious);
   assert.equal(node.children[0].children.length, 0);
   assert.equal(node.children[4].textContent, "Source: Complaint GPS");
+});
+
+test("safeInvalidateMapSize and safeTeardownLeafletMap prevent post-unmount _leaflet_pos crashes across rapid tab switches", () => {
+  const mkMap = (width = 640, height = 360) => {
+    const map = {
+      _loaded: true,
+      _mapPane: { _leaflet_pos: { x: 0, y: 0 } },
+      _container: { isConnected: true, clientWidth: width, clientHeight: height },
+      _animatingZoom: true,
+      _resizeRequest: 42,
+      stopCalls: 0,
+      panStopCalls: 0,
+      removeCalls: 0,
+      invalidateCalls: 0,
+      _panAnim: { stop() { map.panStopCalls += 1; } },
+      stop() { map.stopCalls += 1; },
+      closePopup() {},
+      off() {},
+      invalidateSize() {
+        if (!map._mapPane) throw new TypeError("Cannot read properties of undefined (reading '_leaflet_pos')");
+        map.invalidateCalls += 1;
+      },
+      remove() {
+        delete map._mapPane;
+        map.removeCalls += 1;
+      },
+    };
+    return map;
+  };
+
+  // Rapid 5x mount -> animate -> resize -> unmount -> late rAF cycles
+  for (let i = 0; i < 5; i += 1) {
+    const map = mkMap(640, 360);
+    const host = map._container;
+    const cancelled = [];
+    let disconnected = false;
+    const ro = { disconnect() { disconnected = true; } };
+    const tileLayer = { offCalls: 0, off() { this.offCalls += 1; } };
+    const markersLayer = { cleared: false, clearLayers() { this.cleared = true; } };
+
+    assert.equal(isLeafletMapReady(map, host), true);
+    assert.equal(safeInvalidateMapSize(map, host), true);
+    assert.equal(map.invalidateCalls, 1);
+
+    // Simulate zero-dimension collapse during CSS layout transition
+    host.clientWidth = 0;
+    assert.equal(safeInvalidateMapSize(map, host), false);
+    host.clientWidth = 640;
+
+    const didTearDown = safeTeardownLeafletMap({
+      map,
+      tileLayer,
+      markersLayer,
+      resizeObserver: ro,
+      rafIds: [77, 88],
+      cancelFrame: (id) => cancelled.push(id),
+    });
+    assert.equal(didTearDown, true);
+    assert.equal(map._animatingZoom, false);
+    assert.equal(map.stopCalls, 1);
+    assert.equal(map.panStopCalls, 1);
+    assert.equal(map.removeCalls, 1);
+    assert.equal(tileLayer.offCalls, 1);
+    assert.equal(markersLayer.cleared, true);
+    assert.equal(disconnected, true);
+    assert.deepEqual(cancelled, [77, 88, 42]);
+
+    // Late ResizeObserver / rAF callback after map.remove() must NOT throw on _mapPane._leaflet_pos
+    host.isConnected = false;
+    assert.equal(isLeafletMapReady(map, host), false);
+    assert.equal(safeInvalidateMapSize(map, host), false);
+
+    // Idempotent second teardown call is a safe no-op
+    assert.equal(safeTeardownLeafletMap({ map }), false);
+    assert.equal(map.removeCalls, 1);
+  }
 });

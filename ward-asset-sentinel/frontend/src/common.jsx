@@ -10,8 +10,11 @@ import {
   chooseInitialViewport,
   computeAllBounds,
   getCoordinateProvenance,
+  isLeafletMapReady,
   normalizeCoordPair,
   reduceTileState,
+  safeInvalidateMapSize,
+  safeTeardownLeafletMap,
 } from "./geo";
 import { formatChatTime } from "./phaseEUtils";
 import { getThemePreference, resolveEffectiveTheme, setThemePreference } from "./theme";
@@ -298,6 +301,7 @@ export function LeafletMapWidget({
   const onMapClickRef = useRef(onMapClick);
   const didInitViewportRef = useRef(false);
   const lastSelectedIdRef = useRef(null);
+  const fullscreenRafRef = useRef(null);
 
   const [expanded, setExpanded] = useState(false);
   const [tileState, setTileState] = useState({ loading: true, errors: 0, hasError: false });
@@ -332,9 +336,11 @@ export function LeafletMapWidget({
 
   // Initialize Leaflet map instance once on mount and clean up completely on unmount
   useEffect(() => {
-    if (!hostRef.current) return undefined;
+    const hostEl = hostRef.current;
+    if (!hostEl) return undefined;
 
-    const map = L.map(hostRef.current, {
+    let disposed = false;
+    const map = L.map(hostEl, {
       center,
       zoom,
       zoomControl: true,
@@ -351,10 +357,18 @@ export function LeafletMapWidget({
       maxZoom: 19,
       attribution: tileAttribution,
     });
-    tileLayer.on("loading", () => setTileState((s) => reduceTileState(s, "loading")));
-    tileLayer.on("tileload", () => setTileState((s) => reduceTileState(s, "tileload")));
-    tileLayer.on("load", () => setTileState((s) => reduceTileState(s, "load")));
-    tileLayer.on("tileerror", () => setTileState((s) => reduceTileState(s, "tileerror")));
+    tileLayer.on("loading", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "loading"));
+    });
+    tileLayer.on("tileload", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "tileload"));
+    });
+    tileLayer.on("load", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "load"));
+    });
+    tileLayer.on("tileerror", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "tileerror"));
+    });
     tileLayer.addTo(map);
     tileLayerRef.current = tileLayer;
 
@@ -362,7 +376,7 @@ export function LeafletMapWidget({
     markersLayerRef.current = layerGroup;
 
     const handleClick = (e) => {
-      if (onMapClickRef.current) {
+      if (!disposed && !map._wardRemoved && onMapClickRef.current) {
         onMapClickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
       }
     };
@@ -371,21 +385,29 @@ export function LeafletMapWidget({
     let resizeRaf = null;
     const ro = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => {
+          if (disposed || map._wardRemoved) return;
           if (resizeRaf) cancelAnimationFrame(resizeRaf);
           resizeRaf = requestAnimationFrame(() => {
-            mapRef.current?.invalidateSize({ animate: false });
+            resizeRaf = null;
+            if (!disposed) {
+              safeInvalidateMapSize(mapRef.current, hostRef.current);
+            }
           });
         })
       : null;
     if (ro && wrapRef.current) ro.observe(wrapRef.current);
 
     return () => {
-      if (resizeRaf) cancelAnimationFrame(resizeRaf);
-      if (ro) ro.disconnect();
-      map.off("click", handleClick);
-      tileLayer.off();
-      layerGroup.clearLayers();
-      map.remove();
+      disposed = true;
+      safeTeardownLeafletMap({
+        map,
+        tileLayer,
+        markersLayer: layerGroup,
+        resizeObserver: ro,
+        rafIds: [resizeRaf, fullscreenRafRef.current],
+      });
+      resizeRaf = null;
+      fullscreenRafRef.current = null;
       mapRef.current = null;
       tileLayerRef.current = null;
       markersLayerRef.current = null;
@@ -397,7 +419,7 @@ export function LeafletMapWidget({
   useEffect(() => {
     const map = mapRef.current;
     const group = markersLayerRef.current;
-    if (!map || !group) return;
+    if (!isLeafletMapReady(map, hostRef.current) || !group) return;
 
     group.clearLayers();
     let selectedEntry = null;
@@ -465,7 +487,7 @@ export function LeafletMapWidget({
   // Allow Reset / Fit All / Fullscreen / Retry actions cleanly
   const fitAll = () => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!isLeafletMapReady(map, hostRef.current)) return;
     const allBounds = computeAllBounds(validPoints);
     if (!allBounds) {
       map.setView(center, zoom);
@@ -480,7 +502,7 @@ export function LeafletMapWidget({
 
   const resetView = () => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!isLeafletMapReady(map, hostRef.current)) return;
     if (viewportInfo.mode === "bounds" && viewportInfo.bounds) {
       map.fitBounds(viewportInfo.bounds, { padding: [44, 44], maxZoom: 16 });
     } else {
@@ -491,7 +513,11 @@ export function LeafletMapWidget({
   const toggleFullscreen = () => {
     setExpanded((prev) => {
       const next = !prev;
-      requestAnimationFrame(() => mapRef.current?.invalidateSize({ animate: false }));
+      if (fullscreenRafRef.current) cancelAnimationFrame(fullscreenRafRef.current);
+      fullscreenRafRef.current = requestAnimationFrame(() => {
+        fullscreenRafRef.current = null;
+        safeInvalidateMapSize(mapRef.current, hostRef.current);
+      });
       return next;
     });
   };
