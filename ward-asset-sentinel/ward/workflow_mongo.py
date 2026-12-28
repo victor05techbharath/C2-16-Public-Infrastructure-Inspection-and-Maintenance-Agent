@@ -500,7 +500,7 @@ class ComplaintRepo:
         self,
         *,
         cmp_seq: int,
-        asset_doc: Mapping[str, Any],
+        asset_doc: Mapping[str, Any] | None,
         citizen_id: str,
         description: str,
         reported_at: datetime,
@@ -508,29 +508,36 @@ class ComplaintRepo:
         safety_hazard: bool,
         attachment_id: str | None = None,
         storage_key: str | None = None,
+        reported_address: str | None = None,
+        issue_category: str | None = None,
     ) -> dict[str, Any]:
         cmp_id = f"CMP-{cmp_seq:06d}"
+        clean_addr = str(reported_address or "").strip()[:240] or None
+        clean_cat = str(issue_category or "").strip()[:60] or None
+        is_matched = asset_doc is not None
+        fallback_loc = (asset_doc.get("location_name") or asset_doc.get("ward") or "") if asset_doc else ""
         doc: dict[str, Any] = {
             "complaint_id": cmp_id,
             "legacy_complaint_id": cmp_seq,
             "legacy_complaint_code": f"C-{cmp_seq}",
             "citizen_id": citizen_id,
-            "asset_id": asset_doc["asset_id"],
-            "area_id": asset_doc["area_id"],
-            "location_name": asset_doc.get("location_name") or asset_doc.get("ward") or "",
-            "ward": asset_doc["ward"],
+            "asset_id": asset_doc["asset_id"] if asset_doc else None,
+            "area_id": asset_doc["area_id"] if asset_doc else None,
+            "location_name": clean_addr or fallback_loc or None,
+            "reported_address": clean_addr,
+            "ward": asset_doc["ward"] if asset_doc else None,
             "description": description,
-            "category": None,
+            "category": clean_cat,
             "ai_urgency": None,
-            "matching_confidence": 1.0,
-            "match_review_required": False,
+            "matching_confidence": 1.0 if is_matched else None,
+            "match_review_required": not is_matched,
             "safety_hazard": bool(safety_hazard),
             "duplicate_of_complaint_id": None,
             "canonical_complaint_id": cmp_id,
             "linked_work_order_id": None,
             "photo_attachment_ids": [attachment_id] if attachment_id else [],
             "legacy_photo_key": storage_key,
-            "status": "open",
+            "status": "open" if is_matched else "pending_asset_match",
             "migration_warnings": [],
             "reported_at": reported_at,
             "resolved_at": None,
@@ -633,8 +640,10 @@ class ComplaintRepo:
                     "id": legacy_id if legacy_id is not None else c["complaint_id"],
                     "complaint_id": c["complaint_id"],
                     "asset_id": aid,
-                    "asset_name": asset.get("asset_name") or c.get("location_name") or "",
-                    "place": asset.get("location_name") or c.get("location_name") or asset.get("ward") or "",
+                    "asset_name": asset.get("asset_name") or c.get("category") or "Unlisted Infrastructure Issue",
+                    "place": c.get("reported_address") or c.get("location_name") or asset.get("location_name") or asset.get("ward") or "",
+                    "reported_address": c.get("reported_address") or c.get("location_name"),
+                    "match_review_required": bool(c.get("match_review_required")),
                     "text": c.get("description", ""),
                     "created_on": _to_iso_date(c.get("reported_at")),
                     "lat": coords[1],
@@ -1505,23 +1514,23 @@ class MongoWorkflowService:
     def submit_complaint(
         self,
         *,
-        asset_id: str,
+        asset_id: str | None = None,
         description: str,
         actor: Mapping[str, Any],
         photo_upload: Any = None,
         raw_lat: Any = None,
         raw_lng: Any = None,
         safety_hazard: bool = False,
+        reported_address: str | None = None,
+        issue_category: str | None = None,
     ) -> dict[str, Any]:
-        clean_aid = str(asset_id or "").strip()
+        raw_aid = str(asset_id or "").strip()
+        clean_aid = "" if raw_aid in ("", "__UNMATCHED__") else raw_aid
         clean_text = str(description or "").strip()[:500]
-        if not clean_aid:
-            raise service.Refused("Please fill in: asset id.")
+        clean_addr = str(reported_address or "").strip()[:240] or None
+        clean_cat = str(issue_category or "").strip()[:60] or None
         if not clean_text:
             raise service.Refused("Please fill in: text.")
-
-        # Validate asset existence before streaming any photo bytes
-        asset_doc = self._get_asset_or_raise(clean_aid)
 
         lat_absent = raw_lat is None or str(raw_lat).strip() == ""
         lng_absent = raw_lng is None or str(raw_lng).strip() == ""
@@ -1531,6 +1540,12 @@ class MongoWorkflowService:
             raise service.Refused("Provide both lat and lng when submitting GPS coordinates.")
         else:
             geo_point = _validate_coordinates(raw_lng, raw_lat)
+
+        if not clean_aid and geo_point is None:
+            raise service.Refused("Please select a registered asset or pin a valid GPS location.")
+
+        # Validate asset existence (when matched) before streaming any photo bytes
+        asset_doc = self._get_asset_or_raise(clean_aid) if clean_aid else None
 
         prepared_photo = self.attachment_repo.sanitize_jpeg_upload(photo_upload)
         now_dt = _utc_now()
@@ -1546,7 +1561,12 @@ class MongoWorkflowService:
 
         def _db_tx(session: Any) -> dict[str, Any]:
             kw = self._skw(session)
-            fresh_asset = self._get_asset_or_raise(clean_aid, session=session)
+            fresh_asset = self._get_asset_or_raise(clean_aid, session=session) if clean_aid else None
+            area_for_att = fresh_asset["area_id"] if fresh_asset else "AREA-WARD-DEMO"
+            if fresh_asset is None:
+                area_doc = self.db["areas"].find_one({"active": True}, {"area_id": 1}, **kw)
+                if area_doc and area_doc.get("area_id"):
+                    area_for_att = str(area_doc["area_id"])
             if prepared_photo is not None and staged_att_id is not None:
                 att_doc = self.attachment_repo.build_attachment_doc(
                     att_id=staged_att_id,
@@ -1554,8 +1574,8 @@ class MongoWorkflowService:
                     gridfs_file_id=staged_gridfs_id,
                     entity_type="complaint",
                     entity_id=cmp_id,
-                    asset_id=fresh_asset["asset_id"],
-                    area_id=fresh_asset["area_id"],
+                    asset_id=fresh_asset["asset_id"] if fresh_asset else "UNMATCHED",
+                    area_id=area_for_att,
                     photo_role="before_complaint",
                     uploaded_by=str(actor["user_id"]),
                     uploaded_at=now_dt,
@@ -1573,61 +1593,89 @@ class MongoWorkflowService:
                 safety_hazard=safety_hazard,
                 attachment_id=staged_att_id,
                 storage_key=prepared_photo["storage_key"] if prepared_photo else None,
+                reported_address=clean_addr,
+                issue_category=clean_cat,
             )
             self.complaints.insert_one(comp_doc, **kw)
             self._track_insert(self.complaints, {"complaint_id": cmp_id})
-            self._append_event(
-                asset_doc=fresh_asset,
-                event_type="complaint",
-                legacy_kind="complaint",
-                event_ref=cmp_id,
-                actor_id=str(actor["user_id"]),
-                actor_name=str(actor.get("name") or actor.get("username") or "Citizen"),
-                timestamp=now_dt,
-                summary=f"Complaint C-{cmp_seq}: {clean_text}",
-                session=session,
-            )
-            self._append_audit(
-                actor=actor,
-                action="manual_asset_linked",
-                target_type="complaint",
-                target_id=cmp_id,
-                area_id=fresh_asset["area_id"],
-                reason="Citizen complaint submitted against selected asset.",
-                metadata={
-                    "asset_id": fresh_asset["asset_id"],
-                    "has_photo": prepared_photo is not None,
-                    "has_gps": geo_point is not None,
-                },
-                timestamp=now_dt,
-                session=session,
-            )
-            self._sync_asset_risk_and_orders(
-                asset_doc=fresh_asset,
-                asset_field_updates={},
-                trigger_type="complaint",
-                now_dt=now_dt,
-                today_dt=today_dt,
-                complaint_id=cmp_id,
-                skip_plan=False,
-                session=session,
-            )
-            # Reflect active standard order status on the new complaint if dispatched immediately
-            std_after = self.work_orders.find_one(
-                {"asset_id": fresh_asset["asset_id"], "is_active_standard_order": True}, **kw
-            )
-            if std_after is not None:
-                c_upd: dict[str, Any] = {"linked_work_order_id": std_after["work_order_id"]}
-                if std_after["status"] in ("assigned", "in_progress", "partial_blocked"):
-                    c_upd["status"] = "in_progress"
-                elif std_after["status"] == "review":
-                    c_upd["status"] = "under_review"
-                self.complaints.update_one({"complaint_id": cmp_id}, {"$set": c_upd}, **kw)
+            if fresh_asset is not None:
+                self._append_event(
+                    asset_doc=fresh_asset,
+                    event_type="complaint",
+                    legacy_kind="complaint",
+                    event_ref=cmp_id,
+                    actor_id=str(actor["user_id"]),
+                    actor_name=str(actor.get("name") or actor.get("username") or "Citizen"),
+                    timestamp=now_dt,
+                    summary=f"Complaint C-{cmp_seq}: {clean_text}",
+                    session=session,
+                )
+                self._append_audit(
+                    actor=actor,
+                    action="manual_asset_linked",
+                    target_type="complaint",
+                    target_id=cmp_id,
+                    area_id=fresh_asset["area_id"],
+                    reason="Citizen complaint submitted against selected asset.",
+                    metadata={
+                        "asset_id": fresh_asset["asset_id"],
+                        "has_photo": prepared_photo is not None,
+                        "has_gps": geo_point is not None,
+                        "reported_address": clean_addr,
+                    },
+                    timestamp=now_dt,
+                    session=session,
+                )
+                self._sync_asset_risk_and_orders(
+                    asset_doc=fresh_asset,
+                    asset_field_updates={},
+                    trigger_type="complaint",
+                    now_dt=now_dt,
+                    today_dt=today_dt,
+                    complaint_id=cmp_id,
+                    skip_plan=False,
+                    session=session,
+                )
+                # Reflect active standard order status on the new complaint if dispatched immediately
+                std_after = self.work_orders.find_one(
+                    {"asset_id": fresh_asset["asset_id"], "is_active_standard_order": True}, **kw
+                )
+                if std_after is not None:
+                    c_upd: dict[str, Any] = {"linked_work_order_id": std_after["work_order_id"]}
+                    if std_after["status"] in ("assigned", "in_progress", "partial_blocked"):
+                        c_upd["status"] = "in_progress"
+                    elif std_after["status"] == "review":
+                        c_upd["status"] = "under_review"
+                    self.complaints.update_one({"complaint_id": cmp_id}, {"$set": c_upd}, **kw)
+            else:
+                self._append_audit(
+                    actor=actor,
+                    action="manual_asset_linked",
+                    target_type="complaint",
+                    target_id=cmp_id,
+                    area_id=None,
+                    reason="Citizen issue submitted at location with no nearby registered asset.",
+                    metadata={
+                        "asset_id": None,
+                        "has_photo": prepared_photo is not None,
+                        "has_gps": geo_point is not None,
+                        "reported_address": clean_addr,
+                        "issue_category": clean_cat,
+                    },
+                    timestamp=now_dt,
+                    session=session,
+                )
+                self._append_agent_log(
+                    f"Unmatched location complaint C-{cmp_seq} ({clean_cat or 'General'}) at {clean_addr or 'GPS pin'}.",
+                    context={"complaint_id": cmp_id, "asset_id": None},
+                    at=now_dt,
+                    session=session,
+                )
 
             return {"id": cmp_seq, "complaint_id": cmp_id}
 
         try:
-            return self._run_in_tx(_db_tx, asset_id=clean_aid)
+            return self._run_in_tx(_db_tx, asset_id=clean_aid or "__UNMATCHED__")
         except Exception:
             if staged_gridfs_id is not None and prepared_photo is not None and staged_att_id is not None:
                 self.attachment_repo.delete_unreferenced_gridfs_file(
@@ -1652,8 +1700,8 @@ class MongoWorkflowService:
         comp_doc = self.complaints.find_one({"complaint_id": cmp_id})
         if not comp_doc:
             raise service.Refused("That complaint does not exist.")
-        asset_id = str(comp_doc.get("asset_id") or "")
-        asset_doc = self._get_asset_or_raise(asset_id)
+        asset_id = str(comp_doc.get("asset_id") or "").strip()
+        asset_doc = self._get_asset_or_raise(asset_id) if asset_id else None
 
         # Stage 1: Classify outside any database transaction
         provider_avail = bool((availability_fn or agent.available)()) if allow_ai else False
@@ -1676,9 +1724,9 @@ class MongoWorkflowService:
                 + json.dumps(
                     {
                         "complaint_id": cmp_id,
-                        "asset_id": asset_id,
-                        "asset_type": asset_doc.get("asset_type"),
-                        "asset_name": asset_doc.get("asset_name"),
+                        "asset_id": asset_id or None,
+                        "asset_type": asset_doc.get("asset_type") if asset_doc else comp_doc.get("category"),
+                        "asset_name": asset_doc.get("asset_name") if asset_doc else comp_doc.get("location_name"),
                         "description": comp_doc.get("description"),
                         "safety_hazard": bool(comp_doc.get("safety_hazard")),
                     },
@@ -1718,50 +1766,56 @@ class MongoWorkflowService:
         # Stage 2: Persist triage fields, recalculate complaint criticality & asset risk atomically
         def _tx(session: Any) -> dict[str, Any]:
             kw = self._skw(session)
-            fresh_asset = self._get_asset_or_raise(asset_id, session=session)
+            fresh_asset = self._get_asset_or_raise(asset_id, session=session) if asset_id else None
             fresh_comp = self.complaints.find_one({"complaint_id": cmp_id}, **kw)
             if not fresh_comp:
                 raise service.Refused("That complaint does not exist.")
 
             self._track_snapshot(self.complaints, "complaint_id", cmp_id, fresh_comp)
-            self._track_snapshot(self.assets, "asset_id", asset_id, fresh_asset)
+            if fresh_asset is not None:
+                self._track_snapshot(self.assets, "asset_id", asset_id, fresh_asset)
             self._mark_dirty()
 
+            effective_cat = fresh_comp.get("category") or ai_category
             self.complaints.update_one(
                 {"complaint_id": cmp_id},
-                {"$set": {"category": ai_category, "ai_urgency": ai_urgency}},
+                {"$set": {"category": effective_cat, "ai_urgency": ai_urgency}},
                 **kw,
             )
 
-            r = self._sync_asset_risk_and_orders(
-                asset_doc=fresh_asset,
-                asset_field_updates={},
-                trigger_type="complaint",
-                now_dt=now_dt,
-                today_dt=today_dt,
-                complaint_id=cmp_id,
-                skip_plan=False,
-                session=session,
-            )
+            if fresh_asset is not None:
+                r = self._sync_asset_risk_and_orders(
+                    asset_doc=fresh_asset,
+                    asset_field_updates={},
+                    trigger_type="complaint",
+                    now_dt=now_dt,
+                    today_dt=today_dt,
+                    complaint_id=cmp_id,
+                    skip_plan=False,
+                    session=session,
+                )
+                thresh = int(r.get("complaint_criticality_threshold") or risk.DEFAULT_COMPLAINT_CRITICALITY_THRESHOLD)
+                asset_risk_out = {"score": r["score"], "band": r["band"], "policy_version": r["policy_version"]}
+            else:
+                from .policy import RiskPolicyRepo
 
-            updated_comp = {**fresh_comp, "category": ai_category, "ai_urgency": ai_urgency}
-            crit_eval = risk.score_complaint(
-                updated_comp,
-                fresh_asset,
-                threshold=int(r.get("complaint_criticality_threshold") or risk.DEFAULT_COMPLAINT_CRITICALITY_THRESHOLD),
-            )
+                thresh, _ = RiskPolicyRepo(self.db, self.counters).get_active_threshold_and_version(session=session)
+                asset_risk_out = None
+
+            updated_comp = {**fresh_comp, "category": effective_cat, "ai_urgency": ai_urgency}
+            crit_eval = risk.score_complaint(updated_comp, fresh_asset or {}, threshold=thresh)
             audit_actor = actor or {"user_id": "SYSTEM_TRIAGE", "role": "system"}
             self._append_audit(
                 actor=audit_actor,
                 action="complaint_classified",
                 target_type="complaint",
                 target_id=cmp_id,
-                area_id=fresh_asset["area_id"],
+                area_id=fresh_asset["area_id"] if fresh_asset else None,
                 reason=(
-                    f"Complaint classified as {ai_category} ({ai_urgency} urgency; source={triage_source})."
+                    f"Complaint classified as {effective_cat} ({ai_urgency} urgency; source={triage_source})."
                 ),
                 metadata={
-                    "category": ai_category,
+                    "category": effective_cat,
                     "ai_urgency": ai_urgency,
                     "triage_source": triage_source,
                     "complaint_criticality_score": crit_eval["score"],
@@ -1772,29 +1826,25 @@ class MongoWorkflowService:
                 session=session,
             )
             log_prefix = "AI triage" if triage_source == "ai" else f"Rule triage ({triage_source})"
-            log_msg = f"{log_prefix} C-{cmp_seq}: {ai_category} ({ai_urgency} urgency)"
+            log_msg = f"{log_prefix} C-{cmp_seq}: {effective_cat} ({ai_urgency} urgency)"
             if fallback_reason:
                 log_msg += f" after {fallback_reason}"
             self._append_agent_log(
                 log_msg,
-                context={"complaint_id": cmp_id, "asset_id": asset_id, "triage_source": triage_source},
+                context={"complaint_id": cmp_id, "asset_id": asset_id or None, "triage_source": triage_source},
                 at=now_dt,
                 session=session,
             )
             return {
                 "complaint_id": cmp_id,
-                "ai_category": ai_category,
+                "ai_category": effective_cat,
                 "ai_urgency": ai_urgency,
                 "triage_source": triage_source,
                 "complaint_criticality": crit_eval,
-                "asset_risk": {
-                    "score": r["score"],
-                    "band": r["band"],
-                    "policy_version": r["policy_version"],
-                },
+                "asset_risk": asset_risk_out,
             }
 
-        return self._run_in_tx(_tx, asset_id=asset_id)
+        return self._run_in_tx(_tx, asset_id=asset_id or "__UNMATCHED__")
 
     def list_complaints(self, *, actor: Mapping[str, Any]) -> list[dict[str, Any]]:
         return self.complaint_repo.list_complaints(actor=actor)

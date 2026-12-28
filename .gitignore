@@ -11,6 +11,8 @@ __pycache__/
 build/
 develop-eggs/
 dist/
+!ward-asset-sentinel/static/dist/
+!ward-asset-sentinel/static/dist/**
 downloads/
 eggs/
 .eggs/

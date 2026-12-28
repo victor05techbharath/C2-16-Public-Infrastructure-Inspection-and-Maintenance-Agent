@@ -701,3 +701,50 @@ def test_phase3b4a_live_mongo_overview_analytics_and_log(tmp_path):
                 close_app_storage(app)
         finally:
             mgr.client.drop_database(db_name)
+
+
+def test_mongo_settings_storage_telemetry_and_honest_fallbacks(phase3b4a_env, empty_mongo_env, monkeypatch):
+    app, db, _bucket, _mgr, _ = phase3b4a_env
+    cit, _ = _login(app, "citizen", "citizen123")
+    emp, _ = _login(app, "officer", "officer123")
+    adm, _ = _login(app, "admin", "admin123")
+
+    assert cit.get("/api/settings").status_code == 403
+    assert emp.get("/api/settings").status_code == 403
+
+    res = adm.get("/api/settings")
+    assert res.status_code == 200
+    st = res.get_json()["storage"]
+    assert st["backend"] == "mongodb"
+    assert st["uploads_count"] >= 1
+    expected_bytes = sum(int(d["size_bytes"]) for d in db["attachments"].docs if isinstance(d.get("size_bytes"), int))
+    assert st["uploads_kb"] == round(expected_bytes / 1024, 1)
+    # In-memory test double does not implement dbStats: must report None honestly rather than 0.0
+    assert st["db_size_kb"] is None
+
+    # Legacy attachment lacking size_bytes without fs.files entry reports None instead of fake 0.0
+    db["attachments"].docs.clear()
+    db["attachments"].docs.append({
+        "attachment_id": "ATT-99999",
+        "storage_key": "legacy.jpg",
+        "storage_backend": "gridfs",
+        "entity_type": "complaint",
+        "entity_id": "CMP-000001",
+        "asset_id": "SL-014",
+        "area_id": "AREA-WARD-DEMO",
+        "photo_role": "before_complaint",
+        "mime_type": "image/jpeg",
+        "gridfs_file_id": "missing-oid",
+    })
+    monkeypatch.setattr(db, "command", lambda cmd: {"ok": 1, "dataSize": 20480} if cmd == "dbStats" else {"ok": 1}, raising=False)
+    res2 = adm.get("/api/settings").get_json()["storage"]
+    assert res2["uploads_count"] == 1
+    assert res2["uploads_kb"] is None
+    assert res2["db_size_kb"] == 20.0
+
+    # Empty attachments collection legitimately returns 0.0 KB
+    e_app, _, _ = empty_mongo_env
+    e_adm, _ = _login(e_app, "admin", "admin123")
+    res_empty = e_adm.get("/api/settings").get_json()["storage"]
+    assert res_empty["uploads_count"] == 0
+    assert res_empty["uploads_kb"] == 0.0

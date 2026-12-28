@@ -1,9 +1,10 @@
 import React, { useContext, useEffect, useState } from "react";
 import { api, useData } from "./api";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, formatOrderId, useAction, values } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, Photo, Pill, ThemeControl, Toast, formatOrderId, useAction, values } from "./common";
 import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { buildRiskPolicyPatchPayload } from "./policyContract";
+import { filterOrders, filterUsers } from "./phaseEUtils";
 
 function TrendChart({ trend = [] }) {
   const w = 460;
@@ -25,8 +26,8 @@ function TrendChart({ trend = [] }) {
         const y = h - pad - t * (h - pad * 2);
         return (
           <g key={t}>
-            <line x1={pad} y1={y} x2={w - pad} y2={y} stroke="rgba(107,148,255,0.14)" />
-            <text x={4} y={y + 4} fill="#8ea4cc" fontSize="10">{Math.round(t * maxY)}</text>
+            <line x1={pad} y1={y} x2={w - pad} y2={y} stroke="var(--chart-grid)" />
+            <text x={4} y={y + 4} fill="var(--muted)" fontSize="10">{Math.round(t * maxY)}</text>
           </g>
         );
       })}
@@ -44,7 +45,7 @@ function TrendChart({ trend = [] }) {
           <g key={d.label + i}>
             <circle cx={x} cy={yi} r="3.5" fill="#3b82f6" />
             <circle cx={x} cy={yc} r="3.5" fill="#8b5cf6" />
-            <text x={x} y={h - 8} fill="#8ea4cc" fontSize="11" textAnchor="middle">{d.label}</text>
+            <text x={x} y={h - 8} fill="var(--muted)" fontSize="11" textAnchor="middle">{d.label}</text>
           </g>
         );
       })}
@@ -108,38 +109,122 @@ export function AdminAnalytics({ openAsset }) {
 }
 
 export function Orders({ user }) {
-  const state = useData("orders");
+  const [includeClosed, setIncludeClosed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [teamFilter, setTeamFilter] = useState("all");
+  const state = useData(includeClosed ? "orders?include_closed=1" : "orders");
   const teamsState = useData("work-order-teams");
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [busy, run] = useAction();
   const teams = teamsState.data ?? [];
+  const hasFilters = Boolean(query.trim() || statusFilter !== "all" || teamFilter !== "all" || includeClosed);
+  const clearFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+    setTeamFilter("all");
+    setIncludeClosed(false);
+  };
   return (
     <div className="stack">
-      <Loading state={state} empty="No work orders yet. Run the agent.">{(list) => (
-        <div className="panel scroll">
-          <h2>Work Orders</h2>
-          <table style={{ marginTop: 10 }}>
-            <thead><tr><th>Order</th><th>Asset</th><th>Task and reason</th><th>Due</th><th>Status</th><th>Team</th><th>Lifecycle</th></tr></thead>
-            <tbody>{list.map((o) => (
-              <tr key={o.id}>
-                <td><b>{formatOrderId(o.id)}</b>{o.escalated ? " ⚠" : ""}</td>
-                <td>{o.asset_name}</td>
-                <td className="wide"><b>{o.kind}</b><br /><span className="muted">{o.reason}</span></td>
-                <td>{o.due_on}</td>
-                <td><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
-                <td>{o.status === "queued" || o.status === "assigned" || o.status === "in_progress" ? (
+      <Loading state={state} empty={includeClosed ? "No work orders found." : "No active work orders right now."}>{(list) => {
+        const filtered = filterOrders(list, {
+          query,
+          status: statusFilter,
+          team: teamFilter,
+          includeClosed,
+        });
+        const teamOptions = Array.from(new Set([
+          ...teams.map((t) => t.name),
+          ...list.map((o) => o.team).filter(Boolean),
+        ]));
+        return (
+        <div className="panel resp-table-panel">
+          <div className="row between" style={{ gap: 10 }}>
+            <h2>Work Orders</h2>
+            <span className="muted filter-count" style={{ fontSize: 12 }}>
+              Showing {filtered.length} of {list.length} work orders
+            </span>
+          </div>
+          <div className="filter-bar" role="search" aria-label="Filter work orders">
+            <input
+              type="search"
+              aria-label="Search work orders"
+              placeholder="Search order ID, asset, task, or reason…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              aria-label="Filter work orders by status"
+              value={statusFilter}
+              onChange={(e) => {
+                const next = e.target.value;
+                setStatusFilter(next);
+                if (next === "closed") setIncludeClosed(true);
+              }}
+            >
+              <option value="all">All Statuses</option>
+              <option value="queued">queued</option>
+              <option value="assigned">assigned</option>
+              <option value="in_progress">in_progress</option>
+              <option value="review">review</option>
+              <option value="closed">closed</option>
+            </select>
+            <select
+              aria-label="Filter work orders by team"
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value)}
+            >
+              <option value="all">All Teams</option>
+              <option value="unassigned">Unassigned</option>
+              {teamOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <label className="row filter-check">
+              <input
+                type="checkbox"
+                checked={includeClosed}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setIncludeClosed(next);
+                  if (!next && statusFilter === "closed") setStatusFilter("all");
+                }}
+              />
+              <span>Show completed</span>
+            </label>
+            <button type="button" className="btn-sm" disabled={!hasFilters} onClick={clearFilters}>
+              Clear Filters
+            </button>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="empty-filter-state">
+              <p className="muted">No work orders match the active filters.</p>
+              <button type="button" className="btn-sm" onClick={clearFilters}>Clear Filters</button>
+            </div>
+          ) : (
+          <table className="resp-table resp-table-wide" role="table" style={{ marginTop: 10 }}>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader">Order</th><th role="columnheader">Asset</th><th role="columnheader">Task and reason</th><th role="columnheader">Due</th><th role="columnheader">Status</th><th role="columnheader">Team</th><th role="columnheader">Lifecycle</th></tr></thead>
+            <tbody role="rowgroup">{filtered.map((o) => (
+              <tr key={o.id} role="row">
+                <td role="cell" data-label="Order" className="wo-id-cell"><b>{formatOrderId(o.id)}</b>{o.escalated ? " ⚠" : ""}</td>
+                <td role="cell" data-label="Asset">{o.asset_name}</td>
+                <td role="cell" data-label="Task & reason" className="wide"><b>{o.kind}</b><br /><span className="muted">{o.reason}</span></td>
+                <td role="cell" data-label="Due">{o.due_on}</td>
+                <td role="cell" data-label="Status"><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
+                <td role="cell" data-label="Team" className="wo-team-cell">{o.status === "queued" || o.status === "assigned" || o.status === "in_progress" ? (
                   <select aria-label={`Team for ${formatOrderId(o.id)}`} value={o.team ?? ""} disabled={busy}
                     onChange={(e) => run(`orders/${o.id}/assign`, { team: e.target.value }, "Assigned.", () => { state.reload(); teamsState.reload(); })}>
                     <option value="" disabled>Choose team</option>
                     {teams.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                   </select>
                 ) : o.team}</td>
-                <td><button type="button" className="btn-sm" onClick={() => setActiveOrderId(o.id)}>Details</button></td>
+                <td role="cell" data-label="Lifecycle"><button type="button" className="btn-sm" onClick={() => setActiveOrderId(o.id)}>Details</button></td>
               </tr>
             ))}</tbody>
           </table>
+          )}
         </div>
-      )}</Loading>
+        );
+      }}</Loading>
       <div className="panel">
         <h2>Team workload</h2>
         {teams.map((t) => (
@@ -166,49 +251,102 @@ export function Users({ currentUser }) {
   const state = useData("users");
   const teamsState = useData("work-order-teams");
   const [role, setRole] = useState("employee");
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [issuedTemp, setIssuedTemp] = useState(null);
-  const [busy, run] = useAction();
+  const [busy, run, addUserErr, clearAddUserErr, setAddUserErr] = useAction();
   const roles = currentUser?.role === "super_admin"
     ? ["employee", "technician", "admin", "super_admin", "public"]
     : ["employee", "technician", "admin", "public"];
+  const hasFilters = Boolean(query.trim() || roleFilter !== "all" || statusFilter !== "all");
+  const clearFilters = () => {
+    setQuery("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+  };
   return (
-    <div className="split">
-      <Loading state={state}>{(list) => (
-        <div className="panel scroll">
-          <h2>Registered Users</h2>
+    <div className="split split-table-first">
+      <Loading state={state}>{(list) => {
+        const filtered = filterUsers(list, { query, role: roleFilter, status: statusFilter });
+        const roleOptions = Array.from(new Set(["super_admin", "admin", "employee", "technician", "public", ...list.map((u) => u.role).filter(Boolean)]));
+        return (
+        <div className="panel resp-table-panel">
+          <div className="row between" style={{ gap: 10 }}>
+            <h2>Registered Users</h2>
+            <span className="muted filter-count" style={{ fontSize: 12 }}>
+              Showing {filtered.length} of {list.length} users
+            </span>
+          </div>
+          <div className="filter-bar" role="search" aria-label="Filter users">
+            <input
+              type="search"
+              aria-label="Search users"
+              placeholder="Search name, username, email, phone…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              aria-label="Filter users by role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            >
+              <option value="all">All Roles</option>
+              {roleOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select
+              aria-label="Filter users by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </select>
+            <button type="button" className="btn-sm" disabled={!hasFilters} onClick={clearFilters}>
+              Clear Filters
+            </button>
+          </div>
           {issuedTemp && (
             <div className="advice" style={{ marginTop: 10 }}>
               <b>Temporary Password for {issuedTemp.username}:</b> <code>{issuedTemp.password}</code>
               <span className="muted" style={{ marginLeft: 8 }}>(Copy now; it will not be shown again.)</span>
             </div>
           )}
-          <table style={{ marginTop: 10 }}>
-            <thead><tr><th>User</th><th>Contact</th><th>Role / Team</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>{list.map((u) => {
+          {filtered.length === 0 ? (
+            <div className="empty-filter-state">
+              <p className="muted">No users match the active search or filter criteria.</p>
+              <button type="button" className="btn-sm" onClick={clearFilters}>Clear Filters</button>
+            </div>
+          ) : (
+          <table className="resp-table resp-table-users" role="table" style={{ marginTop: 10 }}>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader">User</th><th role="columnheader">Contact</th><th role="columnheader">Role / Team</th><th role="columnheader">Status</th><th role="columnheader">Actions</th></tr></thead>
+            <tbody role="rowgroup">{filtered.map((u) => {
               const active = u.is_active !== false && u.status !== "disabled";
               const isSelf = currentUser && (u.username === currentUser.username);
               return (
-                <tr key={u.id}>
-                  <td>
+                <tr key={u.id} role="row">
+                  <td role="cell" data-label="User" className="user-identity-cell">
                     <b>{u.username}</b><br />
                     <span className="muted">{u.name}</span>
                   </td>
-                  <td>
+                  <td role="cell" data-label="Contact" className="wrap-cell">
                     <span className="muted">{u.email || "—"}</span>
                     {u.phone && <><br /><span className="muted">{u.phone}</span></>}
                   </td>
-                  <td>
+                  <td role="cell" data-label="Role / Team" className="user-identity-cell">
                     <Pill tone="Info">{u.role}</Pill>
                     {u.team && <><br /><span className="muted">{u.team}</span></>}
                   </td>
-                  <td>
+                  <td role="cell" data-label="Status">
                     <Pill tone={active ? "Low" : "Critical"}>{active ? "Active" : "Disabled"}</Pill>
                     {u.must_change_password && <><br /><span className="muted">Temp PW</span></>}
                   </td>
-                  <td>
+                  <td role="cell" data-label="Actions" className="wo-actions-cell">
                     <div className="row" style={{ gap: 6 }}>
                       {!isSelf && u.role !== "super_admin" && (
                         <button
+                          type="button"
                           className="btn-sm"
                           disabled={busy}
                           onClick={() =>
@@ -226,6 +364,7 @@ export function Users({ currentUser }) {
                       )}
                       {!isSelf && (u.role !== "super_admin" || currentUser?.role === "super_admin") && (
                         <button
+                          type="button"
                           className="btn-sm"
                           disabled={busy}
                           onClick={() =>
@@ -251,11 +390,15 @@ export function Users({ currentUser }) {
               );
             })}</tbody>
           </table>
+          )}
         </div>
-      )}</Loading>
+        );
+      }}</Loading>
       <div className="panel">
         <h2>Add a user</h2>
+        {addUserErr && <div role="alert" className="form-error">{addUserErr}</div>}
         <Form
+          onValidationError={(msg) => setAddUserErr(msg)}
           onSubmit={(d, form) =>
             run("users", values(d), "User added.", (res) => {
               if (res?.temporary_password) {
@@ -267,12 +410,12 @@ export function Users({ currentUser }) {
             })
           }
         >
-          <Field label="Name"><input name="name" required /></Field>
-          <Field label="Username (optional if email supplied)"><input name="username" /></Field>
-          <Field label="Email (optional)"><input name="email" type="email" /></Field>
-          <Field label="Phone (optional)"><input name="phone" type="tel" /></Field>
+          <Field label="Name"><input name="name" autoComplete="name" required onChange={clearAddUserErr} /></Field>
+          <Field label="Username (optional if email supplied)"><input name="username" autoComplete="username" onChange={clearAddUserErr} /></Field>
+          <Field label="Email (optional)"><input name="email" type="email" autoComplete="email" onChange={clearAddUserErr} /></Field>
+          <Field label="Phone (optional)"><input name="phone" type="tel" autoComplete="tel" onChange={clearAddUserErr} /></Field>
           <Field label="Password (leave blank for temporary password)">
-            <input name="password" type="password" minLength="8" />
+            <PasswordInput name="password" autoComplete="new-password" minLength={8} onChange={clearAddUserErr} />
           </Field>
           <Field label="Role">
             <select name="role" value={role} onChange={(e) => setRole(e.target.value)}>
@@ -284,7 +427,7 @@ export function Users({ currentUser }) {
               <select name="team">{teamsState.data?.map((t) => <option key={t.name}>{t.name}</option>)}</select>
             </Field>
           )}
-          <button className="primary" disabled={busy}>Add user</button>
+          <button type="submit" className="primary" disabled={busy}>Add user</button>
         </Form>
       </div>
     </div>
@@ -511,6 +654,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
   if (state.loading && !state.data) return <Loading />;
   const data = state.data || {};
   const storage = data.storage || {};
+  const isSqlite = (storage.backend || "sqlite") === "sqlite";
   const counts = storage.counts || {};
   const security = data.security || {};
   const teams = data.teams || [];
@@ -518,7 +662,17 @@ export function Settings({ ai, user, onSettingsSaved }) {
 
   return (
     <div className="stack" style={{ gap: 18 }}>
-      {actErr && <div className="panel" style={{ borderColor: "var(--danger)", color: "var(--danger)" }}>{actErr}</div>}
+      {actErr && <div className="panel form-error">{actErr}</div>}
+
+      <div className="panel">
+        <div className="row between" style={{ marginBottom: 10 }}>
+          <div>
+            <h2>Appearance &amp; Display Theme</h2>
+            <p className="muted">Choose Light (default), Dark, or System appearance across dashboards, maps, tables, and charts.</p>
+          </div>
+        </div>
+        <ThemeControl />
+      </div>
 
       <div className="grid-2">
         <div className="panel">
@@ -552,22 +706,36 @@ export function Settings({ ai, user, onSettingsSaved }) {
                 <option value="503">Simulate 503 Unavailable Fallback</option>
               </select>
             </Field>
-            <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+            <label className="row setting-toggle" style={{ gap: 8, cursor: "pointer" }}>
               <input
                 type="checkbox"
                 checked={aiForm.ai_auto_triage}
                 onChange={(e) => setAiForm({ ...aiForm, ai_auto_triage: e.target.checked })}
               />
-              <span>Auto-triage new complaints with AI (SQLite)</span>
+              <span>Auto-triage new complaints with AI</span>
             </label>
-            <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+            <label
+              className={`row setting-toggle ${isSqlite ? "" : "is-unsupported"}`}
+              style={{ gap: 8, cursor: isSqlite ? "pointer" : "not-allowed" }}
+            >
               <input
                 type="checkbox"
                 checked={aiForm.ai_photo_check}
+                disabled={!isSqlite}
                 onChange={(e) => setAiForm({ ...aiForm, ai_photo_check: e.target.checked })}
               />
-              <span>Enable AI proof-of-work photo verification (SQLite)</span>
+              <span>
+                {isSqlite
+                  ? "Enable AI proof-of-work photo verification (SQLite only)"
+                  : "Enable AI proof-of-work photo verification (SQLite only — unavailable on MongoDB)"}
+              </span>
+              {!isSqlite && <Pill tone="Pending">SQLite Only</Pill>}
             </label>
+            {!ai && (
+              <p className="muted" style={{ fontSize: 12 }}>
+                Gemini API key is not active; deterministic rules and simulation fallbacks remain enabled.
+              </p>
+            )}
             <div className="row">
               <button className="btn primary" type="submit">Save AI Controls</button>
             </div>
@@ -575,7 +743,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
         </div>
 
         <div className="panel">
-          <h2>3. Map & Ward Configuration</h2>
+          <h2>2. Map &amp; Ward Configuration</h2>
           <form className="stack" style={{ marginTop: 12 }} onSubmit={saveMap}>
             <Field label="Ward Display Label (Topbar)">
               <input
@@ -627,36 +795,37 @@ export function Settings({ ai, user, onSettingsSaved }) {
         </div>
       </div>
 
-      <div className="panel">
-        <h2>2. Maintenance Team Capacity & Dispatch Rules</h2>
-        <div style={{ overflowX: "auto", marginTop: 12 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Crew Name</th>
-                <th>Skill</th>
-                <th>Active Load</th>
-                <th>Max Capacity (1–50)</th>
-                <th>Action</th>
+      <div className="panel resp-table-panel">
+        <h2>3. Maintenance Team Capacity &amp; Dispatch Rules</h2>
+        <div style={{ marginTop: 12 }}>
+          <table className="resp-table resp-table-compact" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">Crew Name</th>
+                <th role="columnheader">Skill</th>
+                <th role="columnheader">Active Load</th>
+                <th role="columnheader">Max Capacity (1–50)</th>
+                <th role="columnheader">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {teams.map((t) => (
-                <tr key={t.name}>
-                  <td><b>{t.name}</b></td>
-                  <td><Pill tone="Info">{t.skill}</Pill></td>
-                  <td>{t.load} open / {t.capacity}</td>
-                  <td>
+                <tr key={t.name} role="row">
+                  <td role="cell" data-label="Crew Name" className="wrap-cell"><b>{t.name}</b></td>
+                  <td role="cell" data-label="Skill"><Pill tone="Info">{t.skill}</Pill></td>
+                  <td role="cell" data-label="Active Load">{t.load} open / {t.capacity}</td>
+                  <td role="cell" data-label="Max Capacity (1–50)" className="cap-cell">
                     <input
                       type="number"
                       min="1"
                       max="50"
-                      style={{ width: 88 }}
+                      aria-label={`Max capacity for ${t.name}`}
+                      className="cap-num-input"
                       value={teamCaps[t.name] ?? String(t.capacity)}
                       onChange={(e) => setTeamCaps({ ...teamCaps, [t.name]: e.target.value })}
                     />
                   </td>
-                  <td>
+                  <td role="cell" data-label="Action">
                     <button className="btn-sm primary" type="button" onClick={() => saveTeamCapacity(t.name)}>
                       Update
                     </button>
@@ -666,7 +835,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
             </tbody>
           </table>
         </div>
-        <form className="row" style={{ marginTop: 14, flexWrap: "wrap", gap: 10, alignItems: "flex-end" }} onSubmit={addCrew}>
+        <form className="add-crew-form" style={{ marginTop: 14 }} onSubmit={addCrew}>
           <Field label="New Crew Name">
             <input
               placeholder="e.g. Ward East Lighting Crew"
@@ -686,47 +855,52 @@ export function Settings({ ai, user, onSettingsSaved }) {
               type="number"
               min="1"
               max="50"
-              style={{ width: 90 }}
+              className="cap-num-input"
               value={newTeam.capacity}
               onChange={(e) => setNewTeam({ ...newTeam, capacity: e.target.value })}
             />
           </Field>
-          <button className="btn primary" type="submit">Add Crew</button>
+          <button className="primary add-crew-btn" type="submit">Add Crew</button>
         </form>
       </div>
 
       <div className="grid-2">
         <div className="panel">
           <h2>4. Database, MongoDB Health & Exports</h2>
-          <div className="stack" style={{ marginTop: 12 }}>
+          <div className="stack storage-rows" style={{ marginTop: 12 }}>
             <div className="row between"><span className="muted">Database Target</span><b>{storage.db_file || "ward.db"}</b></div>
-            <div className="row between"><span className="muted">Database Size</span><b>{storage.db_size_kb ?? 0} KB</b></div>
-            <div className="row between"><span className="muted">Uploaded Photos</span><b>{storage.uploads_count ?? 0} files ({storage.uploads_kb ?? 0} KB)</b></div>
+            <div className="row between"><span className="muted">Database Size</span><b>{storage.db_size_kb != null ? `${storage.db_size_kb} KB` : "Unavailable (Atlas managed)"}</b></div>
+            <div className="row between"><span className="muted">Uploaded Photos</span><b>{storage.uploads_count ?? 0} files ({storage.uploads_kb != null ? `${storage.uploads_kb} KB` : "size unavailable"})</b></div>
             <div className="row between">
               <span className="muted">Records</span>
               <b>{counts.assets ?? 0} assets · {counts.complaints ?? 0} complaints · {counts.orders ?? 0} orders · {counts.users ?? 0} users</b>
             </div>
-            <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+            <div className="row storage-actions" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
               <button className="btn-sm primary" type="button" onClick={runMongoTest}>Test MongoDB Connection</button>
               <a className="btn-sm" href="/api/settings/export/complaints">Export Complaints CSV</a>
               <a className="btn-sm" href="/api/settings/export/orders">Export Orders CSV</a>
               <a className="btn-sm" href="/api/settings/export/audit">Export Audit CSV</a>
             </div>
             {mongoRes && (
-              <div className="muted" style={{ fontSize: 12, padding: 8, borderRadius: 8, background: "rgba(255,255,255,0.04)" }}>
+              <div className="muted setting-status-box">
                 MongoDB Health: <b>{mongoRes.ok ? "Connected" : "Not Connected"}</b>
                 {mongoRes.db_name ? ` · DB: ${mongoRes.db_name}` : ""}
                 {mongoRes.error ? ` · ${mongoRes.error}` : ""}
               </div>
             )}
-            {user?.role === "super_admin" && storage.backend === "sqlite" && (
+            {!isSqlite && user?.role === "super_admin" && (
+              <div className="setting-note muted" style={{ fontSize: 12, marginTop: 4 }}>
+                Reset Demo Ward is disabled in MongoDB mode to protect shared Atlas staging/production data.
+              </div>
+            )}
+            {user?.role === "super_admin" && isSqlite && (
               <div className="row between" style={{ marginTop: 8, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                 <span className="muted" style={{ fontSize: 12 }}>Restore synthetic SQLite demo ward records (Super Admin only)</span>
                 {!confirmReset ? (
                   <button className="btn-sm" type="button" onClick={() => setConfirmReset(true)}>Reset Demo Ward</button>
                 ) : (
                   <div className="row" style={{ gap: 6 }}>
-                    <button className="btn-sm" style={{ background: "rgba(239,68,68,0.18)", borderColor: "#ef4444", color: "#fca5a5" }} type="button" onClick={doResetDemo}>Confirm Reset</button>
+                    <button className="btn-sm btn-danger" type="button" onClick={doResetDemo}>Confirm Reset</button>
                     <button className="btn-sm" type="button" onClick={() => setConfirmReset(false)}>Cancel</button>
                   </div>
                 )}
@@ -746,23 +920,31 @@ export function Settings({ ai, user, onSettingsSaved }) {
           <form className="stack" style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--line)" }} onSubmit={updatePassword}>
             <b>Change My Password ({user?.username})</b>
             <Field label="Current Password">
-              <input
-                type="password"
+              <PasswordInput
+                name="current_password"
+                autoComplete="current-password"
+                required
                 value={pwForm.current_password}
                 onChange={(e) => setPwForm({ ...pwForm, current_password: e.target.value })}
               />
             </Field>
             <div className="grid-2">
               <Field label="New Password (min 8 chars)">
-                <input
-                  type="password"
+                <PasswordInput
+                  name="new_password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
                   value={pwForm.new_password}
                   onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })}
                 />
               </Field>
               <Field label="Confirm New Password">
-                <input
-                  type="password"
+                <PasswordInput
+                  name="confirm_password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
                   value={pwForm.confirm_password}
                   onChange={(e) => setPwForm({ ...pwForm, confirm_password: e.target.value })}
                 />
@@ -776,24 +958,22 @@ export function Settings({ ai, user, onSettingsSaved }) {
       </div>
 
       {audit.length > 0 && (
-        <div className="panel">
-          <h2>Recent Settings & Security Audit</h2>
-          <div style={{ overflowX: "auto", marginTop: 10 }}>
-            <table>
-              <thead>
-                <tr><th>Timestamp</th><th>Actor</th><th>Change</th></tr>
-              </thead>
-              <tbody>
-                {audit.map((a, idx) => (
-                  <tr key={idx}>
-                    <td className="muted">{a.at}</td>
-                    <td><b>{a.who}</b></td>
-                    <td>{a.what}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="panel resp-table-panel">
+          <h2>Recent Settings &amp; Security Audit</h2>
+          <table className="resp-table resp-table-compact" role="table" style={{ marginTop: 10 }}>
+            <thead role="rowgroup">
+              <tr role="row"><th role="columnheader">Timestamp</th><th role="columnheader">Actor</th><th role="columnheader">Change</th></tr>
+            </thead>
+            <tbody role="rowgroup">
+              {audit.map((a, idx) => (
+                <tr key={idx} role="row">
+                  <td role="cell" data-label="Timestamp" className="muted user-identity-cell">{a.at}</td>
+                  <td role="cell" data-label="Actor" className="user-identity-cell"><b>{a.who}</b></td>
+                  <td role="cell" data-label="Change" className="wrap-cell">{a.what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>
@@ -932,7 +1112,7 @@ function RiskPolicyConsole() {
             </div>
           </div>
 
-          <div className="panel scroll">
+          <div className="panel resp-table-panel">
             <div className="row between" style={{ marginBottom: 10 }}>
               <h2>Immutable Policy Audit History</h2>
               <span className="muted" style={{ fontSize: 12 }}>{auditRows.length} change record(s)</span>
@@ -940,30 +1120,30 @@ function RiskPolicyConsole() {
             {auditRows.length === 0 ? (
               <p className="muted">No policy threshold changes recorded yet.</p>
             ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Audit ID</th>
-                    <th>Timestamp</th>
-                    <th>Actor</th>
-                    <th>Action</th>
-                    <th>Target</th>
-                    <th>Threshold</th>
-                    <th>Version</th>
-                    <th>Reason</th>
+              <table className="resp-table resp-table-wide" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">Audit ID</th>
+                    <th role="columnheader">Timestamp</th>
+                    <th role="columnheader">Actor</th>
+                    <th role="columnheader">Action</th>
+                    <th role="columnheader">Target</th>
+                    <th role="columnheader">Threshold</th>
+                    <th role="columnheader">Version</th>
+                    <th role="columnheader">Reason</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {auditRows.map((row) => (
-                    <tr key={row.audit_id}>
-                      <td><b>{row.audit_id}</b></td>
-                      <td className="muted">{row.timestamp}</td>
-                      <td>{row.actor_id} <span className="muted">({row.actor_role})</span></td>
-                      <td><Pill tone="Info">{row.action}</Pill></td>
-                      <td>{row.target_id}</td>
-                      <td>{row.previous_threshold} → <b>{row.new_threshold}</b></td>
-                      <td>v{row.previous_version} → <b>v{row.new_version}</b></td>
-                      <td>{row.reason || "—"}</td>
+                    <tr key={row.audit_id} role="row">
+                      <td role="cell" data-label="Audit ID" className="wo-id-cell"><b>{row.audit_id}</b></td>
+                      <td role="cell" data-label="Timestamp" className="muted">{row.timestamp}</td>
+                      <td role="cell" data-label="Actor" className="wrap-cell">{row.actor_id} <span className="muted">({row.actor_role})</span></td>
+                      <td role="cell" data-label="Action"><Pill tone="Info">{row.action}</Pill></td>
+                      <td role="cell" data-label="Target">{row.target_id}</td>
+                      <td role="cell" data-label="Threshold">{row.previous_threshold} → <b>{row.new_threshold}</b></td>
+                      <td role="cell" data-label="Version">v{row.previous_version} → <b>v{row.new_version}</b></td>
+                      <td role="cell" data-label="Reason" className="wide wrap-cell">{row.reason || "—"}</td>
                     </tr>
                   ))}
                 </tbody>

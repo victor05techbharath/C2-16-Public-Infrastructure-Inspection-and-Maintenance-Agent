@@ -858,6 +858,40 @@ class AreaAssetRepo:
             for d in docs
         ]
 
+    def list_geo_assets(self, *, area_id: str | None = None) -> list[dict[str, Any]]:
+        """Lightweight registered asset list with coordinates for spatial proximity lookup."""
+        query: dict[str, Any] = {"status": {"$ne": "retired"}}
+        if area_id:
+            query["area_id"] = area_id
+        docs = self.assets.find(
+            query,
+            {
+                "_id": 0,
+                "asset_id": 1,
+                "asset_type": 1,
+                "asset_name": 1,
+                "location_name": 1,
+                "ward": 1,
+                "location": 1,
+                "coordinate_provenance": 1,
+            },
+        )
+        out: list[dict[str, Any]] = []
+        for d in docs:
+            coords = (d.get("location") or {}).get("coordinates") or [None, None]
+            out.append(
+                {
+                    "id": d["asset_id"],
+                    "type": _display_asset_type(d["asset_type"]),
+                    "name": d["asset_name"],
+                    "place": d.get("location_name") or d.get("ward") or "",
+                    "lat": coords[1],
+                    "lng": coords[0],
+                    "provenance": d.get("coordinate_provenance") or "registered",
+                }
+            )
+        return out
+
     def _batch_context(self, asset_ids: list[str] | None = None) -> tuple[dict[str, list], dict[str, list], dict[str, dict]]:
         if asset_ids is not None and len(asset_ids) == 0:
             return {}, {}, {}

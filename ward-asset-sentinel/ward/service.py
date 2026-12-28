@@ -159,13 +159,37 @@ def cycle(con):
     return con.execute("SELECT COUNT(*) FROM orders").fetchone()[0] - before
 
 
-def add_complaint(con, asset_id, user, text, photo=None, lat=None, lng=None):
-    get_asset(con, asset_id)
-    cur = con.execute("INSERT INTO complaints(asset_id,user_id,text,photo,lat,lng,created_on) VALUES(?,?,?,?,?,?,?)",
-                      (asset_id, user["id"], text, photo, lat, lng, today().isoformat()))
-    event(con, asset_id, "complaint", f"Complaint C-{cur.lastrowid}: {text}", user["name"])
-    evaluate(con, asset_id)
-    dispatch(con)
+def add_complaint(
+    con,
+    asset_id,
+    user,
+    text,
+    photo=None,
+    lat=None,
+    lng=None,
+    *,
+    reported_address=None,
+    issue_category=None,
+):
+    clean_aid = str(asset_id or "").strip() or None
+    clean_addr = str(reported_address or "").strip()[:240] or None
+    clean_cat = str(issue_category or "").strip()[:60] or None
+    if clean_aid:
+        get_asset(con, clean_aid)
+    elif lat is None or lng is None:
+        raise Refused("Please select a registered asset or pin a valid GPS location.")
+    cur = con.execute(
+        "INSERT INTO complaints(asset_id,user_id,text,photo,lat,lng,created_on,reported_address,issue_category) "
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (clean_aid, user["id"], text, photo, lat, lng, today().isoformat(), clean_addr, clean_cat),
+    )
+    if clean_aid:
+        event(con, clean_aid, "complaint", f"Complaint C-{cur.lastrowid}: {text}", user["name"])
+        evaluate(con, clean_aid)
+        dispatch(con)
+    else:
+        loc_desc = clean_addr or f"{float(lat):.5f}, {float(lng):.5f}"
+        log(con, f"Unmatched location complaint C-{cur.lastrowid} ({clean_cat or 'General'}) at {loc_desc}.")
     return cur.lastrowid
 
 

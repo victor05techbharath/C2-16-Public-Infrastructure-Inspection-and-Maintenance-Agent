@@ -1,9 +1,10 @@
 {
   "name": "ward-asset-sentinel",
   "private": true,
+  "type": "module",
   "scripts": {
-    "build": "esbuild frontend/src/main.jsx --bundle --minify --jsx=automatic --loader:.png=dataurl --define:process.env.NODE_ENV=\\\"production\\\" --outfile=static/app.js",
-    "test": "node --test tests/frontend/geo.test.mjs tests/frontend/complaintPayload.test.mjs tests/frontend/riskPolicyContract.test.mjs tests/frontend/workOrderTeams.test.mjs"
+    "build": "node scripts/build_assets.mjs",
+    "test": "node --test tests/frontend/geo.test.mjs tests/frontend/complaintPayload.test.mjs tests/frontend/riskPolicyContract.test.mjs tests/frontend/workOrderTeams.test.mjs tests/frontend/navigationAssistant.test.mjs tests/frontend/authAccessibility.test.mjs tests/frontend/responsiveTables.test.mjs tests/frontend/phaseE.test.mjs tests/frontend/operationsThemeLocation.test.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",

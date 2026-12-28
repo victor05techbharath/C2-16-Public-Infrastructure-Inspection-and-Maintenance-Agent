@@ -10,9 +10,14 @@ import {
   chooseInitialViewport,
   computeAllBounds,
   getCoordinateProvenance,
+  isLeafletMapReady,
   normalizeCoordPair,
   reduceTileState,
+  safeInvalidateMapSize,
+  safeTeardownLeafletMap,
 } from "./geo";
+import { formatChatTime } from "./phaseEUtils";
+import { getThemePreference, resolveEffectiveTheme, setThemePreference } from "./theme";
 
 export const Toast = createContext(() => {});
 
@@ -20,20 +25,25 @@ export const Toast = createContext(() => {});
 export function useAction() {
   const toast = useContext(Toast);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const clearError = () => setError("");
   const run = async (path, body, message, after, method) => {
     setBusy(true);
+    setError("");
     try {
       const result = await api(path, body, method);
-      if (message) toast(typeof message === "function" ? message(result) : message);
+      if (message) toast(typeof message === "function" ? message(result) : message, "info");
       after?.(result);
       return result;
     } catch (e) {
-      toast(e.message);
+      const msg = e?.message || "Action failed.";
+      setError(msg);
+      toast(msg, "error");
     } finally {
       setBusy(false);
     }
   };
-  return [busy, run];
+  return [busy, run, error, clearError, setError];
 }
 
 export const Pill = ({ tone, children }) => <span className={`pill ${tone}`}>{children}</span>;
@@ -58,10 +68,23 @@ export function Loading({ state, empty, children }) {
   return children(state.data);
 }
 
-export function Form({ onSubmit, children, className = "stack" }) {
+export function Form({ onSubmit, onValidationError, children, className = "stack" }) {
   return (
     <form
       className={className}
+      onInvalidCapture={(e) => {
+        const el = e.target;
+        if (el && typeof el.setAttribute === "function") {
+          el.setAttribute("aria-invalid", "true");
+        }
+        onValidationError?.(el?.validationMessage || "Please check highlighted fields.");
+      }}
+      onInputCapture={(e) => {
+        const el = e.target;
+        if (el && typeof el.removeAttribute === "function" && el.validity?.valid) {
+          el.removeAttribute("aria-invalid");
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit(new FormData(e.currentTarget), e.currentTarget);
@@ -79,6 +102,28 @@ export const Field = ({ label, children }) => (
     {children}
   </label>
 );
+
+export function PasswordInput({ className = "", ...props }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="pw-wrap">
+      <input
+        {...props}
+        className={className ? `pw-input ${className}` : "pw-input"}
+        type={visible ? "text" : "password"}
+      />
+      <button
+        type="button"
+        className="pw-toggle"
+        aria-label={visible ? "Hide password" : "Show password"}
+        aria-pressed={visible}
+        onClick={() => setVisible((v) => !v)}
+      >
+        <Icon name={visible ? "eyeOff" : "eye"} size={17} />
+      </button>
+    </div>
+  );
+}
 
 export function Icon({ name, size = 18 }) {
   const paths = {
@@ -104,13 +149,77 @@ export function Icon({ name, size = 18 }) {
     upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></>,
     trash: <><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></>,
     chevronRight: <><polyline points="9 18 15 12 9 6" /></>,
+    menu: <><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></>,
+    close: <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>,
+    eye: <><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></>,
+    eyeOff: <><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" /><line x1="1" y1="1" x2="23" y2="23" /></>,
     paperclip: <><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></>,
     pin: <><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" /></>,
+    sun: <><circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" /></>,
+    moon: <><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></>,
+    monitor: <><rect x="2" y="3" width="20" height="14" rx="2" /><line x1="8" y1="21" x2="16" y2="21" /><line x1="12" y1="17" x2="12" y2="21" /></>,
   };
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {paths[name] || paths.assets}
     </svg>
+  );
+}
+
+export function ThemeControl({ compact = false }) {
+  const [pref, setPref] = useState(() => getThemePreference());
+  const [effective, setEffective] = useState(() => resolveEffectiveTheme(getThemePreference()));
+
+  useEffect(() => {
+    const onThemeChange = (e) => {
+      setPref(e.detail?.preference || getThemePreference());
+      setEffective(e.detail?.effective || resolveEffectiveTheme(getThemePreference()));
+    };
+    window.addEventListener("ward-theme-change", onThemeChange);
+    return () => window.removeEventListener("ward-theme-change", onThemeChange);
+  }, []);
+
+  const choose = (next) => {
+    const out = setThemePreference(next);
+    setPref(out.preference);
+    setEffective(out.effective);
+  };
+
+  const options = [
+    { key: "light", label: "Light", icon: "sun" },
+    { key: "dark", label: "Dark", icon: "moon" },
+    { key: "system", label: "System", icon: "monitor" },
+  ];
+
+  return (
+    <div className={`theme-control ${compact ? "is-compact" : ""}`}>
+      {!compact && (
+        <div className="row between" style={{ marginBottom: 6 }}>
+          <span className="muted" style={{ fontSize: 12 }}>
+            Active appearance: <b>{effective === "dark" ? "Dark" : "Light"}</b>
+            {pref === "system" ? " (following system setting)" : ""}
+          </span>
+        </div>
+      )}
+      <div className="theme-segmented" role="radiogroup" aria-label="Appearance">
+        {options.map((opt) => {
+          const active = pref === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              className={`theme-seg-btn ${active ? "active" : ""}`}
+              onClick={() => choose(opt.key)}
+            >
+              <Icon name={opt.icon} size={compact ? 13 : 14} />
+              <span>{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -192,6 +301,7 @@ export function LeafletMapWidget({
   const onMapClickRef = useRef(onMapClick);
   const didInitViewportRef = useRef(false);
   const lastSelectedIdRef = useRef(null);
+  const fullscreenRafRef = useRef(null);
 
   const [expanded, setExpanded] = useState(false);
   const [tileState, setTileState] = useState({ loading: true, errors: 0, hasError: false });
@@ -226,9 +336,11 @@ export function LeafletMapWidget({
 
   // Initialize Leaflet map instance once on mount and clean up completely on unmount
   useEffect(() => {
-    if (!hostRef.current) return undefined;
+    const hostEl = hostRef.current;
+    if (!hostEl) return undefined;
 
-    const map = L.map(hostRef.current, {
+    let disposed = false;
+    const map = L.map(hostEl, {
       center,
       zoom,
       zoomControl: true,
@@ -245,10 +357,18 @@ export function LeafletMapWidget({
       maxZoom: 19,
       attribution: tileAttribution,
     });
-    tileLayer.on("loading", () => setTileState((s) => reduceTileState(s, "loading")));
-    tileLayer.on("tileload", () => setTileState((s) => reduceTileState(s, "tileload")));
-    tileLayer.on("load", () => setTileState((s) => reduceTileState(s, "load")));
-    tileLayer.on("tileerror", () => setTileState((s) => reduceTileState(s, "tileerror")));
+    tileLayer.on("loading", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "loading"));
+    });
+    tileLayer.on("tileload", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "tileload"));
+    });
+    tileLayer.on("load", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "load"));
+    });
+    tileLayer.on("tileerror", () => {
+      if (!disposed && !map._wardRemoved) setTileState((s) => reduceTileState(s, "tileerror"));
+    });
     tileLayer.addTo(map);
     tileLayerRef.current = tileLayer;
 
@@ -256,7 +376,7 @@ export function LeafletMapWidget({
     markersLayerRef.current = layerGroup;
 
     const handleClick = (e) => {
-      if (onMapClickRef.current) {
+      if (!disposed && !map._wardRemoved && onMapClickRef.current) {
         onMapClickRef.current({ lat: e.latlng.lat, lng: e.latlng.lng });
       }
     };
@@ -265,21 +385,29 @@ export function LeafletMapWidget({
     let resizeRaf = null;
     const ro = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(() => {
+          if (disposed || map._wardRemoved) return;
           if (resizeRaf) cancelAnimationFrame(resizeRaf);
           resizeRaf = requestAnimationFrame(() => {
-            mapRef.current?.invalidateSize({ animate: false });
+            resizeRaf = null;
+            if (!disposed) {
+              safeInvalidateMapSize(mapRef.current, hostRef.current);
+            }
           });
         })
       : null;
     if (ro && wrapRef.current) ro.observe(wrapRef.current);
 
     return () => {
-      if (resizeRaf) cancelAnimationFrame(resizeRaf);
-      if (ro) ro.disconnect();
-      map.off("click", handleClick);
-      tileLayer.off();
-      layerGroup.clearLayers();
-      map.remove();
+      disposed = true;
+      safeTeardownLeafletMap({
+        map,
+        tileLayer,
+        markersLayer: layerGroup,
+        resizeObserver: ro,
+        rafIds: [resizeRaf, fullscreenRafRef.current],
+      });
+      resizeRaf = null;
+      fullscreenRafRef.current = null;
       mapRef.current = null;
       tileLayerRef.current = null;
       markersLayerRef.current = null;
@@ -291,7 +419,7 @@ export function LeafletMapWidget({
   useEffect(() => {
     const map = mapRef.current;
     const group = markersLayerRef.current;
-    if (!map || !group) return;
+    if (!isLeafletMapReady(map, hostRef.current) || !group) return;
 
     group.clearLayers();
     let selectedEntry = null;
@@ -359,7 +487,7 @@ export function LeafletMapWidget({
   // Allow Reset / Fit All / Fullscreen / Retry actions cleanly
   const fitAll = () => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!isLeafletMapReady(map, hostRef.current)) return;
     const allBounds = computeAllBounds(validPoints);
     if (!allBounds) {
       map.setView(center, zoom);
@@ -374,7 +502,7 @@ export function LeafletMapWidget({
 
   const resetView = () => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!isLeafletMapReady(map, hostRef.current)) return;
     if (viewportInfo.mode === "bounds" && viewportInfo.bounds) {
       map.fitBounds(viewportInfo.bounds, { padding: [44, 44], maxZoom: 16 });
     } else {
@@ -385,7 +513,11 @@ export function LeafletMapWidget({
   const toggleFullscreen = () => {
     setExpanded((prev) => {
       const next = !prev;
-      requestAnimationFrame(() => mapRef.current?.invalidateSize({ animate: false }));
+      if (fullscreenRafRef.current) cancelAnimationFrame(fullscreenRafRef.current);
+      fullscreenRafRef.current = requestAnimationFrame(() => {
+        fullscreenRafRef.current = null;
+        safeInvalidateMapSize(mapRef.current, hostRef.current);
+      });
       return next;
     });
   };
@@ -406,7 +538,7 @@ export function LeafletMapWidget({
       <div
         ref={hostRef}
         className="leaflet-canvas"
-        style={{ width: "100%", height: "100%", minHeight: expanded ? "100%" : height }}
+        style={{ width: "100%", height: "100%" }}
         aria-label="Interactive OpenStreetMap geographic map"
       />
 
@@ -540,11 +672,11 @@ const DEPARTMENTS = [
 ];
 
 function nowLabel() {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatChatTime(new Date());
 }
 
 /** Docked right-hand AI Assistant chatbot panel with step-by-step guided workflows for all roles. */
-export function AssistantPanel({ user, ai, open, onClose }) {
+export function AssistantPanel({ user, ai, open, onClose, onOpen, isOverlay = false }) {
   const toast = useContext(Toast);
   const meta = ROLE_CHAT_META[user.role] || ROLE_CHAT_META.public;
   const makeWelcome = () => [{
@@ -566,6 +698,11 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   const endRef = useRef(null);
   const fileRef = useRef(null);
   const inputRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const panelRef = useRef(null);
+  const pendingPromptRef = useRef(null);
+  const wizardActiveRef = useRef(false);
+  wizardActiveRef.current = Boolean(wizard);
 
   useEffect(() => {
     let cancelled = false;
@@ -581,9 +718,9 @@ export function AssistantPanel({ user, ai, open, onClose }) {
           role: h.role === "user" ? "user" : "ai",
           text: h.text || "",
           actions: Array.isArray(h.actions) ? h.actions : [],
-          time: h.time || nowLabel(),
+          time: formatChatTime(h.time),
         }));
-        setMessages([...restored, ...makeWelcome()]);
+        setMessages((prev) => (wizardActiveRef.current ? [...restored, ...prev] : [...restored, ...makeWelcome()]));
       })
       .catch(() => {});
     return () => {
@@ -592,24 +729,55 @@ export function AssistantPanel({ user, ai, open, onClose }) {
   }, [user.id, user.role]);
 
   useEffect(() => {
+    if (!open) return;
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy, open]);
 
   useEffect(() => {
     const onPrompt = (e) => {
-      const { text, startWizard } = e.detail || {};
-      if (startWizard === "complaint") {
+      const detail = e.detail || {};
+      if (!detail.startWizard && !detail.text) return;
+      onOpen?.();
+      if (detail.startWizard === "complaint") {
+        pendingPromptRef.current = { startWizard: "complaint" };
         startComplaintWizard();
-      } else if (text) {
-        setInput(text);
-        setTimeout(() => inputRef.current?.focus(), 60);
+      } else if (detail.text) {
+        pendingPromptRef.current = { text: detail.text };
+        setInput(detail.text);
       }
+      setTimeout(() => inputRef.current?.focus(), 60);
     };
     window.addEventListener("ward-chat-prompt", onPrompt);
     return () => window.removeEventListener("ward-chat-prompt", onPrompt);
   });
 
-  if (!open) return null;
+  useEffect(() => {
+    if (!open) return;
+    const queued = pendingPromptRef.current;
+    pendingPromptRef.current = null;
+    if (queued?.text) {
+      setInput(queued.text);
+    }
+    const focusTimer = setTimeout(() => {
+      if (inputRef.current) {
+        inputRef.current.focus();
+      } else {
+        closeBtnRef.current?.focus();
+      }
+      endRef.current?.scrollIntoView({ behavior: "smooth" });
+    }, 40);
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      clearTimeout(focusTimer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, onClose]);
 
   const pushAi = (msg) => setMessages((prev) => [...prev, { role: "ai", time: nowLabel(), actions: [], ...msg }]);
   const pushUser = (text) => setMessages((prev) => [...prev, { role: "user", text, time: nowLabel() }]);
@@ -1451,44 +1619,61 @@ export function AssistantPanel({ user, ai, open, onClose }) {
     }
   };
 
+  if (!open) return null;
+
   return (
-    <aside className="assistant-dock" aria-label="WardSense AI Assistant">
-      <div className="assistant-head">
-        <div className="row" style={{ gap: 10, flexWrap: "nowrap" }}>
-          <div className="assistant-avatar"><Icon name="ai" size={18} /></div>
-          <div style={{ minWidth: 0 }}>
-            <div className="assistant-title">{meta.title}</div>
-            <div className="assistant-status">
-              <span className={`status-dot ${ai ? "live" : "rule"}`} />
-              <span>{ai ? "Gemini AI Live" : "Rule Assistant"}</span>
+    <>
+      {isOverlay && (
+        <div
+          className="assistant-backdrop"
+          aria-hidden="true"
+          onClick={onClose}
+        />
+      )}
+      <aside
+        ref={panelRef}
+        className={`assistant-dock ${isOverlay ? "is-overlay" : ""}`}
+        aria-label="WardSense AI Assistant"
+        role={isOverlay ? "dialog" : undefined}
+        aria-modal={isOverlay ? "true" : undefined}
+      >
+        <div className="assistant-head">
+          <div className="row" style={{ gap: 10, flexWrap: "nowrap", minWidth: 0 }}>
+            <div className="assistant-avatar"><Icon name="ai" size={18} /></div>
+            <div style={{ minWidth: 0 }}>
+              <div className="assistant-title">{meta.title}</div>
+              <div className="assistant-status">
+                <span className={`status-dot ${ai ? "live" : "rule"}`} />
+                <span>{ai ? "Gemini AI Live" : "Rule Assistant"}</span>
+              </div>
             </div>
           </div>
+          <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+            <button
+              type="button"
+              className="icon-btn-sm"
+              title="Clear conversation"
+              aria-label="Clear conversation"
+              onClick={() => {
+                setWizard(null);
+                setMessages(makeWelcome());
+                api("agent/history", null, "DELETE").catch(() => {});
+              }}
+            >
+              <Icon name="trash" size={15} />
+            </button>
+            <button
+              ref={closeBtnRef}
+              type="button"
+              className="icon-btn-sm"
+              title="Collapse assistant"
+              aria-label="Collapse assistant"
+              onClick={onClose}
+            >
+              <Icon name={isOverlay ? "close" : "chevronRight"} size={16} />
+            </button>
+          </div>
         </div>
-        <div className="row" style={{ gap: 4 }}>
-          <button
-            type="button"
-            className="icon-btn-sm"
-            title="Clear conversation"
-            aria-label="Clear conversation"
-            onClick={() => {
-              setWizard(null);
-              setMessages(makeWelcome());
-              api("agent/history", null, "DELETE").catch(() => {});
-            }}
-          >
-            <Icon name="trash" size={15} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn-sm"
-            title="Collapse assistant"
-            aria-label="Collapse assistant"
-            onClick={onClose}
-          >
-            <Icon name="chevronRight" size={16} />
-          </button>
-        </div>
-      </div>
 
       <div className="assistant-body">
         {messages.map((m, i) => {
@@ -1528,7 +1713,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
                   </div>
                 )}
               </div>
-              <span className="assistant-time">{m.time}</span>
+              {m.time && <span className="assistant-time">{m.time}</span>}
             </div>
           );
         })}
@@ -1577,6 +1762,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
             ref={fileRef}
             type="file"
             accept="image/*"
+            aria-label="Select photo attachment"
             style={{ display: "none" }}
             onChange={(e) => {
               const file = e.target.files?.[0] || null;
@@ -1607,6 +1793,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
           <input
             ref={inputRef}
             value={input}
+            aria-label="Message AI Assistant"
             onChange={(e) => setInput(e.target.value)}
             placeholder={meta.placeholder}
             disabled={busy}
@@ -1616,6 +1803,7 @@ export function AssistantPanel({ user, ai, open, onClose }) {
           </button>
         </form>
       </div>
-    </aside>
+      </aside>
+    </>
   );
 }

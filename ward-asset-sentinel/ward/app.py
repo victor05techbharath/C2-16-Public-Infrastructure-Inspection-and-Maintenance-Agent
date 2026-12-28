@@ -1,6 +1,9 @@
 import atexit
+from collections import deque
+from collections.abc import Mapping
 import csv
 import io
+import json as _json
 import os
 import re
 import secrets
@@ -18,7 +21,7 @@ from pymongo.errors import PyMongoError
 from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import agent, db, mongo, policy, risk, service
+from . import agent, db, geocoding, mongo, policy, risk, service
 from .agent_mongo import MongoAgentCoordinator, ProviderCircuitState, reject_spoofed_keys
 from .policy import RiskPolicyRepo
 from .repositories import (
@@ -34,6 +37,66 @@ from .repositories import (
 from .work_order_mongo import WorkOrderRepo
 
 _CSV_FORMULA_RE = re.compile(r"^[ \t\r\n]*[=+\-@]")
+_HASHED_STATIC_RE = re.compile(r"^dist/[a-zA-Z0-9._-]+\.[0-9a-f]{12}\.(js|css|jpg|jpeg|png|svg|woff2?)$")
+
+
+def _compute_mongo_storage_telemetry(mdb):
+    """Returns honest MongoDB database and GridFS/attachment byte metrics (None when unavailable)."""
+    att_docs = list(mdb["attachments"].find({}, {"_id": 0, "size_bytes": 1, "storage_backend": 1, "gridfs_file_id": 1}))
+    uploads_count = len(att_docs)
+    total_bytes = 0
+    measured = 0
+    missing_gridfs_ids = []
+    for doc in att_docs:
+        raw_sz = doc.get("size_bytes")
+        if isinstance(raw_sz, (int, float)) and not isinstance(raw_sz, bool) and raw_sz >= 0:
+            total_bytes += int(raw_sz)
+            measured += 1
+        elif doc.get("storage_backend") == "gridfs" and doc.get("gridfs_file_id") is not None:
+            missing_gridfs_ids.append(doc.get("gridfs_file_id"))
+
+    if missing_gridfs_ids:
+        try:
+            from bson import ObjectId
+
+            oid_candidates = []
+            for gid in missing_gridfs_ids:
+                oid_candidates.append(gid)
+                if isinstance(gid, str):
+                    try:
+                        oid_candidates.append(ObjectId(gid))
+                    except Exception:
+                        pass
+            for fdoc in mdb["fs.files"].find({"_id": {"$in": oid_candidates}}, {"length": 1}):
+                length_val = fdoc.get("length")
+                if isinstance(length_val, (int, float)) and not isinstance(length_val, bool) and length_val >= 0:
+                    total_bytes += int(length_val)
+                    measured += 1
+        except Exception:
+            pass
+
+    if uploads_count == 0:
+        uploads_kb = 0.0
+    elif measured > 0:
+        uploads_kb = round(total_bytes / 1024, 1)
+    else:
+        uploads_kb = None
+
+    db_size_kb = None
+    try:
+        stats = mdb.command("dbStats")
+        if isinstance(stats, Mapping):
+            raw_data = stats.get("dataSize")
+            if isinstance(raw_data, (int, float)) and not isinstance(raw_data, bool) and raw_data >= 0:
+                db_size_kb = round(float(raw_data) / 1024, 1)
+    except Exception:
+        db_size_kb = None
+
+    return {
+        "db_size_kb": db_size_kb,
+        "uploads_count": uploads_count,
+        "uploads_kb": uploads_kb,
+    }
 
 
 def sanitize_csv_cell(value):
@@ -179,6 +242,9 @@ def create_app(
 
     @app.before_request
     def csrf_guard():
+        # Browser CSP violation reports arrive automatically without custom X-Ward headers.
+        if request.method == "POST" and request.path == "/api/csp-report":
+            return None
         # Browsers cannot add this header cross-site without a CORS preflight, which we never allow.
         if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("X-Ward") != "1":
             abort(403)
@@ -186,18 +252,64 @@ def create_app(
     @app.after_request
     def headers(res):
         res.headers["X-Content-Type-Options"] = "nosniff"
-        res.headers["Content-Security-Policy"] = (
+        res.headers["X-Frame-Options"] = "DENY"
+        # Origin referrer satisfies OpenStreetMap tile usage policy without leaking full query paths.
+        res.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        res.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
+        if request.is_secure or app.config.get("SESSION_COOKIE_SECURE"):
+            res.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        # style-src keeps 'unsafe-inline' intentionally because Leaflet and React runtime styling use inline attributes.
+        target_csp = (
             "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline'; "
+            "script-src 'self'; "
             "worker-src 'self' blob:; "
             "img-src 'self' blob: data: https://tile.openstreetmap.org; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' data: https://fonts.gstatic.com; "
-            "connect-src 'self'"
+            "connect-src 'self'; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'; "
+            "object-src 'none'; "
+            "report-uri /api/csp-report"
         )
+        if os.environ.get("CSP_REPORT_ONLY") == "1":
+            res.headers["Content-Security-Policy"] = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline'; "
+                "worker-src 'self' blob:; "
+                "img-src 'self' blob: data: https://tile.openstreetmap.org; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' data: https://fonts.gstatic.com; "
+                "connect-src 'self'"
+            )
+            res.headers["Content-Security-Policy-Report-Only"] = target_csp
+        else:
+            res.headers["Content-Security-Policy"] = target_csp
         if request.path.startswith("/api/"):
             res.headers["Cache-Control"] = "no-store"
         return res
+
+    app.extensions["csp_violations"] = deque(maxlen=100)
+
+    @app.post("/api/csp-report")
+    def csp_report():
+        raw = request.get_json(force=True, silent=True)
+        report = raw.get("csp-report") if isinstance(raw, dict) and isinstance(raw.get("csp-report"), dict) else (raw if isinstance(raw, dict) else {})
+        entry = {
+            "violated_directive": str(report.get("violated-directive") or report.get("effective-directive") or "")[:120],
+            "blocked_uri": str(report.get("blocked-uri") or "")[:120].split("?", 1)[0],
+            "source_file": str(report.get("source-file") or "")[:120].split("?", 1)[0],
+            "line_number": report.get("line-number"),
+        }
+        if entry["violated_directive"] or entry["blocked_uri"]:
+            app.extensions["csp_violations"].append(entry)
+            app.logger.warning(
+                "CSP report-only violation: directive=%s blocked=%s",
+                entry["violated_directive"],
+                entry["blocked_uri"],
+            )
+        return ("", 204)
 
     @app.errorhandler(service.Refused)
     def refused(exc):
@@ -608,18 +720,24 @@ def create_app(
         backend = app.config["STORAGE_BACKEND"]
         ai_available = agent.available()
         user = current_user()
-        cfg = (
-            service.default_settings(os.environ.get("AI_MODEL", "gemini-3.5-flash-lite"))
-            if (is_mongo() and user is None)
-            else current_settings()
-        )
+        if user is None:
+            photo_supported = False
+            if backend == "sqlite" and ai_available:
+                photo_supported = current_settings().get("ai_photo_check", "1") == "1"
+            return jsonify(
+                user=None,
+                ai=ai_available,
+                storage_backend=backend,
+                photo_check_supported=photo_supported,
+                types=list(risk.TYPES),
+            )
+        cfg = current_settings()
         return jsonify(
             user=user,
             ai=ai_available,
             storage_backend=backend,
             photo_check_supported=(backend == "sqlite" and ai_available and cfg.get("ai_photo_check", "1") == "1"),
             types=list(risk.TYPES),
-            maps_key=os.environ.get("GOOGLE_MAPS_API_KEY", ""),
             settings=cfg,
         )
 
@@ -656,9 +774,64 @@ def create_app(
             return jsonify(get_asset_repo().list_places(area_id=request.args.get("area_id") or None))
         return jsonify([dict(r) for r in con().execute("SELECT id,type,name,place FROM assets ORDER BY name")])
 
+    @app.get("/api/location/resolve")
+    @need()
+    def resolve_location():
+        raw_lat = request.args.get("lat")
+        raw_lng = request.args.get("lng")
+        try:
+            lat, lng = geocoding.validate_lat_lng(raw_lat, raw_lng)
+        except ValueError as exc:
+            raise service.Refused(str(exc)) from exc
+        radius_m = geocoding.parse_radius_meters(request.args.get("radius_m"))
+        skip_geocode = str(request.args.get("skip_geocode") or "").strip().lower() in ("1", "true", "yes")
+        shared_store = (
+            geocoding.MongoGeoStore(get_mongo_db(app))
+            if is_mongo()
+            else geocoding.SqliteGeoStore(con())
+        )
+        geo_res = geocoding.reverse_geocode(lat, lng, skip_geocode=skip_geocode, shared_store=shared_store)
+        if is_mongo():
+            candidates = get_asset_repo().list_geo_assets(area_id=request.args.get("area_id") or None)
+        else:
+            candidates = []
+            for r in con().execute("SELECT id,type,name,place,map_x,map_y FROM assets ORDER BY name"):
+                a_lat, a_lng = service.to_geo(r["map_x"], r["map_y"])
+                candidates.append(
+                    {
+                        "id": r["id"],
+                        "type": r["type"],
+                        "name": r["name"],
+                        "place": r["place"],
+                        "lat": a_lat,
+                        "lng": a_lng,
+                        "provenance": "synthetic_asset",
+                    }
+                )
+        nearby = geocoding.find_nearby_assets(candidates, lat, lng, radius_m=radius_m)
+        return jsonify(
+            coordinates={"lat": round(lat, 6), "lng": round(lng, 6)},
+            address_available=bool(geo_res.get("address_available")),
+            opted_out=bool(geo_res.get("opted_out")),
+            formatted_address=geo_res.get("formatted_address"),
+            display_name=geo_res.get("display_name"),
+            fallback_text=geo_res.get("fallback_text"),
+            components=geo_res.get("components") or {},
+            source=geo_res.get("source") or "fallback",
+            provider=geo_res.get("provider") or "fallback",
+            attribution=geo_res.get("attribution") or geocoding.OSM_ATTRIBUTION_TEXT,
+            radius_m=int(round(radius_m)),
+            nearby_assets=nearby,
+            total_registered_checked=len(candidates),
+        )
+
     @app.post("/api/complaints")
     @need("public", *STAFF)
     def complain():
+        raw_aid = str(body().get("asset_id") or "").strip()
+        clean_aid = "" if raw_aid in ("", "__UNMATCHED__") else raw_aid
+        reported_address = str(body().get("reported_address") or "").strip()[:240] or None
+        issue_category = str(body().get("issue_category") or "").strip()[:60] or None
         if is_mongo():
             raw = body()
             raw_haz = raw.get("safety_hazard")
@@ -669,18 +842,33 @@ def create_app(
             else:
                 raise service.Refused("safety_hazard must be a boolean.")
             out = get_workflow_service().submit_complaint(
-                asset_id=text("asset_id"),
+                asset_id=clean_aid or None,
                 description=text("text"),
                 actor=g.user,
                 photo_upload=request.files.get("photo"),
                 raw_lat=raw.get("lat"),
                 raw_lng=raw.get("lng"),
                 safety_hazard=haz,
+                reported_address=reported_address,
+                issue_category=issue_category,
             )
             _run_mongo_triage(out["complaint_id"], dict(g.user))
             return jsonify(id=out["id"], complaint_id=out["complaint_id"]), 201
-        cid = service.add_complaint(con(), text("asset_id"), g.user, text("text"), save_photo(),
-                                    coordinate("lat", 90), coordinate("lng", 180))
+        lat_val = coordinate("lat", 90)
+        lng_val = coordinate("lng", 180)
+        if not clean_aid and (lat_val is None or lng_val is None):
+            raise service.Refused("Please fill in: asset id.")
+        cid = service.add_complaint(
+            con(),
+            clean_aid or None,
+            g.user,
+            text("text"),
+            save_photo(),
+            lat_val,
+            lng_val,
+            reported_address=reported_address,
+            issue_category=issue_category,
+        )
         if agent.available() and current_settings().get("ai_auto_triage", "1") == "1":
             run_ai(agent.triage, cid)
         return jsonify(id=cid), 201
@@ -692,18 +880,24 @@ def create_app(
             return jsonify(get_workflow_service().list_complaints(actor=g.user))
         mine = g.user["role"] == "public"
         rows = con().execute(
-            "SELECT c.*, a.name AS asset_name, a.place, a.type AS asset_type, a.criticality AS asset_criticality, a.exposed AS asset_exposed, "
+            "SELECT c.*, COALESCE(a.name, c.issue_category, 'Unlisted Infrastructure Issue') AS asset_name, "
+            "COALESCE(c.reported_address, a.place, '') AS resolved_place, "
+            "a.type AS asset_type, a.criticality AS asset_criticality, a.exposed AS asset_exposed, "
             "(SELECT status FROM orders o WHERE o.asset_id=c.asset_id AND o.status<>'closed') AS order_status "
-            "FROM complaints c JOIN assets a ON a.id=c.asset_id " + ("WHERE c.user_id=? " if mine else "") + "ORDER BY c.id DESC",
+            "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id " + ("WHERE c.user_id=? " if mine else "") + "ORDER BY c.id DESC",
             (g.user["id"],) if mine else ()).fetchall()
         pol = policy.get_sqlite_policy(con())
         labels = {None: "Received", "queued": "Received", "assigned": "Team assigned", "review": "Work done, being checked"}
         out = []
         for r in rows:
-            item = {k: r[k] for k in ("id", "asset_id", "asset_name", "place", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency")}
+            item = {k: r[k] for k in ("id", "asset_id", "asset_name", "text", "created_on", "lat", "lng", "ai_category", "ai_urgency")}
+            item["place"] = r["resolved_place"] or (f"{r['lat']:.5f}, {r['lng']:.5f}" if r["lat"] is not None and r["lng"] is not None else "")
+            item["reported_address"] = r["reported_address"]
+            item["issue_category"] = r["issue_category"]
+            item["match_review_required"] = bool(r["asset_id"] is None)
             crit_eval = risk.score_complaint(
                 dict(r),
-                {"type": r["asset_type"], "criticality": r["asset_criticality"], "exposed": r["asset_exposed"]},
+                {"type": r["asset_type"], "criticality": r["asset_criticality"], "exposed": r["asset_exposed"]} if r["asset_id"] else {},
                 threshold=pol["complaint_criticality_threshold"],
             )
             item.update(
@@ -1466,12 +1660,13 @@ def create_app(
                 }
                 for d in audit_docs[:15]
             ]
+            telemetry = _compute_mongo_storage_telemetry(mdb)
             storage = {
                 "backend": "mongodb",
                 "db_file": os.environ.get("MONGO_DB_NAME", mongo.DEFAULT_DB_NAME),
-                "db_size_kb": 0.0,
-                "uploads_count": sum(1 for _ in mdb["attachments"].find({}, {"_id": 1})),
-                "uploads_kb": 0.0,
+                "db_size_kb": telemetry["db_size_kb"],
+                "uploads_count": telemetry["uploads_count"],
+                "uploads_kb": telemetry["uploads_kb"],
                 "counts": {
                     "assets": sum(1 for _ in mdb["assets"].find({}, {"_id": 1})),
                     "complaints": sum(1 for _ in mdb["complaints"].find({}, {"_id": 1})),
@@ -1673,9 +1868,10 @@ def create_app(
                     ])
             else:
                 rows = con().execute(
-                    "SELECT c.id, c.asset_id, a.name AS asset_name, a.place, c.text, c.created_on, "
+                    "SELECT c.id, c.asset_id, COALESCE(a.name, c.issue_category, 'Unlisted Infrastructure Issue') AS asset_name, "
+                    "COALESCE(c.reported_address, a.place, '') AS place, c.text, c.created_on, "
                     "CASE WHEN c.resolved_on IS NOT NULL THEN 'Resolved' ELSE 'Open' END AS status, c.ai_category, c.ai_urgency "
-                    "FROM complaints c JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC"
+                    "FROM complaints c LEFT JOIN assets a ON a.id=c.asset_id ORDER BY c.id DESC"
                 ).fetchall()
                 for r in rows:
                     writer.writerow([
@@ -1820,13 +2016,41 @@ def create_app(
         return jsonify(payload), (200 if ok else 503)
 
     # ---------- website ----------
+    def _load_static_manifest():
+        manifest_path = ROOT / "static" / "manifest.json"
+        if not manifest_path.is_file():
+            return {}
+        try:
+            raw = _json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        out = {}
+        for key in ("app.css", "style.css", "app.js"):
+            val = raw.get(key)
+            if isinstance(val, str) and val.startswith("/static/dist/") and (ROOT / val.lstrip("/")).is_file():
+                out[key] = val
+        return out
+
     @app.get("/")
     def index():
-        return send_from_directory(ROOT / "static", "index.html")
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        manifest = _load_static_manifest()
+        for logical, hashed in manifest.items():
+            html = html.replace(f"/static/{logical}", hashed)
+        return Response(html, mimetype="text/html", headers={"Cache-Control": "no-store"})
 
     @app.get("/static/<path:name>")
     def static_files(name):
-        return send_from_directory(ROOT / "static", name)
+        res = send_from_directory(ROOT / "static", name)
+        if _HASHED_STATIC_RE.match(name):
+            res.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif name == "index.html":
+            res.headers["Cache-Control"] = "no-store"
+        else:
+            res.headers["Cache-Control"] = "no-cache"
+        return res
 
     return app
 

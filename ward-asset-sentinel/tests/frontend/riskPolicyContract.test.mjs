@@ -96,24 +96,25 @@ test("buildRiskPolicyPatchPayload validates strict integers 1..100 and DTO helpe
 
 test("Super Admin routing, contract endpoints, and deferred SQLite-only UI guards stay compliant", () => {
   const mainJsx = readSrc("main.jsx");
+  const navJs = readSrc("navigation.js");
   const adminJsx = readSrc("admin.jsx");
   const staffJsx = readSrc("staff.jsx");
   const publicJsx = readSrc("public.jsx");
   const commonJsx = readSrc("common.jsx");
 
   // NAV: super_admin has policy tab; ordinary admin does NOT; registration has no role dropdown
-  const navAdminStart = mainJsx.indexOf("admin: [");
-  const navSuperStart = mainJsx.indexOf("super_admin: [");
+  const navAdminStart = navJs.indexOf("admin: [");
+  const navSuperStart = navJs.indexOf("super_admin: [");
   assert.ok(navAdminStart !== -1 && navSuperStart > navAdminStart);
-  const adminNavBlock = mainJsx.slice(navAdminStart, navSuperStart);
+  const adminNavBlock = navJs.slice(navAdminStart, navSuperStart);
   assert.doesNotMatch(adminNavBlock, /"policy"/);
-  const superNavBlock = mainJsx.slice(navSuperStart, mainJsx.indexOf("};", navSuperStart));
+  const superNavBlock = navJs.slice(navSuperStart, navJs.indexOf("};", navSuperStart));
   assert.match(superNavBlock, /\["policy",\s*"Risk Policy",\s*"shield"\]/);
   assert.match(commonJsx, /ROLE_CHAT_META\.super_admin\s*=\s*\{[\s\S]*Manage Risk Policy/);
   assert.match(commonJsx, /api\("agent\/history"\)/);
   assert.match(commonJsx, /api\("agent\/history",\s*null,\s*"DELETE"\)/);
   assert.doesNotMatch(adminJsx, /Chat with AI Assistant|type="text"/);
-  assert.match(mainJsx, /agent:\s*<AgentLog\s+ai=\{me\.ai\}\s+go=\{setTab\}\s+openChat=\{\(\) => setChatOpen\(true\)\}\s*\/>/);
+  assert.match(mainJsx, /agent:\s*<AgentLog\s+ai=\{me\.ai\}\s+go=\{(?:setTab|navigate)\}\s+openChat=\{\(\) => setChatOpen\(true\)\}\s*\/>/);
   assert.match(commonJsx, /Create Work Order/);
   const woDetailsJsx = readSrc("WorkOrderDetails.jsx");
   assert.match(woDetailsJsx, /WorkOrderDetailsModal/);

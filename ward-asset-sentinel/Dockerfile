@@ -4,6 +4,8 @@ WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY frontend ./frontend
+COPY scripts ./scripts
+COPY static/style.css static/hero-bg.jpg ./static/
 RUN npm run build
 
 # Stage 2: Production Python + Gunicorn runtime
@@ -27,6 +29,8 @@ COPY static ./static
 COPY --from=frontend-builder /build/static/app.js ./static/app.js
 COPY --from=frontend-builder /build/static/app.css ./static/app.css
 COPY --from=frontend-builder /build/static/app.js.LEGAL.txt ./static/app.js.LEGAL.txt
+COPY --from=frontend-builder /build/static/manifest.json ./static/manifest.json
+COPY --from=frontend-builder /build/static/dist ./static/dist
 
 RUN useradd --create-home --shell /bin/sh appuser \
     && mkdir -p /app/data/uploads \

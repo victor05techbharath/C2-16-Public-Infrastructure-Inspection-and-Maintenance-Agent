@@ -6,8 +6,18 @@ import { isValidCoordPair } from "./geo.js";
  */
 export function buildComplaintFormData(formData, coords = null) {
   const fd = new FormData();
-  fd.set("asset_id", String(formData.get("asset_id") || "").trim());
+  const rawAid = String(formData.get("asset_id") || "").trim();
+  fd.set("asset_id", rawAid === "__UNMATCHED__" ? "" : rawAid);
   fd.set("text", String(formData.get("text") || "").trim());
+
+  const reportedAddress = String(formData.get("reported_address") || "").trim();
+  if (reportedAddress) {
+    fd.set("reported_address", reportedAddress);
+  }
+  const issueCategory = String(formData.get("issue_category") || "").trim();
+  if (issueCategory) {
+    fd.set("issue_category", issueCategory);
+  }
 
   const file = formData.get("photo");
   if (file && typeof file === "object" && file.size > 0) {

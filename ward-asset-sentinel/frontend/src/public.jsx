@@ -1,8 +1,9 @@
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
 import { api, useData } from "./api";
 import { buildComplaintFormData } from "./complaintPayload";
-import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, Photo, Pill, Toast, useAction } from "./common";
+import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, Photo, Pill, ThemeControl, Toast, useAction } from "./common";
 import { OSM_TILE_POLICY_NOTE, isValidCoordPair } from "./geo";
+import { formatDistanceMeters, resolveLocationContext } from "./locationService";
 import { getComplaintCriticalityMeta } from "./policyContract";
 
 function statusTone(status) {
@@ -42,7 +43,7 @@ export function CitizenDashboard({ user, go, openChat }) {
               <div className="row between" style={{ alignItems: "flex-start" }}>
                 <div>
                   <h2>Report a New Issue</h2>
-                  <p className="muted" style={{ marginTop: 6 }}>All complaints are filed through the AI Chatbot with photo &amp; GPS.</p>
+                  <p className="muted" style={{ marginTop: 6 }}>Submit via the guided AI Assistant or the direct Report Issue form with photo &amp; GPS.</p>
                 </div>
                 <div className="feature-icon"><Icon name="ai" size={22} /></div>
               </div>
@@ -102,18 +103,114 @@ export function CitizenDashboard({ user, go, openChat }) {
   );
 }
 
+const ISSUE_CATEGORIES = [
+  "Streetlight",
+  "Road segment",
+  "Drain",
+  "Water pump",
+  "Public toilet",
+  "CCTV camera",
+  "Park equipment",
+  "Fire extinguisher",
+  "Other infrastructure",
+];
+
 export function Report({ go, openChat }) {
   const places = useData("places");
   const [where, setWhere] = useState(null);
   const [note, setNote] = useState("");
-  const [busy, run] = useAction();
+  const [geoStatus, setGeoStatus] = useState("idle"); // idle | locating | loading | resolved | denied | error
+  const [radiusM, setRadiusM] = useState(500);
+  const [locInfo, setLocInfo] = useState(null);
+  const [skipGeocode, setSkipGeocode] = useState(false);
+  const [reportedAddress, setReportedAddress] = useState("");
+  const [selectedAssetId, setSelectedAssetId] = useState("");
+  const [assetMode, setAssetMode] = useState("manual"); // manual | nearby | unmatched
+  const [issueCategory, setIssueCategory] = useState(ISSUE_CATEGORIES[0]);
+  const [busy, run, formError, clearError, setFormError] = useAction();
+
+  const resolveSeqRef = useRef(0);
+  const abortRef = useRef(null);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+  }, []);
+
+  const resolveCoords = async (coords, nextRadius = radiusM, nextSkip = skipGeocode) => {
+    if (!coords || !isValidCoordPair(coords.lat, coords.lng)) return;
+    const seq = ++resolveSeqRef.current;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setGeoStatus("loading");
+    try {
+      const res = await resolveLocationContext(coords.lat, coords.lng, {
+        radiusM: nextRadius,
+        skipGeocode: nextSkip,
+        signal: controller.signal,
+      });
+      if (seq !== resolveSeqRef.current) return;
+      setLocInfo(res);
+      setGeoStatus("resolved");
+      setReportedAddress(res.address_available && res.formatted_address ? res.formatted_address : "");
+      if (Array.isArray(res.nearby_assets) && res.nearby_assets.length > 0) {
+        setAssetMode("nearby");
+        setSelectedAssetId(res.nearby_assets[0].id);
+      } else {
+        setAssetMode("unmatched");
+        setSelectedAssetId("__UNMATCHED__");
+      }
+      setNote(
+        res.address_available && res.formatted_address
+          ? res.formatted_address
+          : res.fallback_text || "Address unavailable — coordinates saved",
+      );
+    } catch (err) {
+      if (err?.name === "AbortError" || seq !== resolveSeqRef.current) return;
+      setLocInfo({
+        address_available: false,
+        formatted_address: null,
+        fallback_text: "Address unavailable — coordinates saved",
+        nearby_assets: [],
+        radius_m: nextRadius,
+      });
+      setReportedAddress("");
+      setAssetMode("unmatched");
+      setSelectedAssetId("__UNMATCHED__");
+      setGeoStatus("resolved");
+      setNote("Address unavailable — coordinates saved");
+    }
+  };
+
+  const applyPinnedCoords = (coords) => {
+    clearError();
+    setWhere(coords);
+    setNote(`Pinned ${Number(coords.lat).toFixed(5)}, ${Number(coords.lng).toFixed(5)}`);
+    resolveCoords(coords, radiusM);
+  };
 
   const locate = () => {
-    if (!navigator.geolocation) return setNote("This browser cannot share a location.");
+    if (!navigator.geolocation) {
+      setGeoStatus("error");
+      setNote("This browser cannot share a location. Click anywhere on the map instead.");
+      return;
+    }
+    setGeoStatus("locating");
     setNote("Finding your location…");
     navigator.geolocation.getCurrentPosition(
-      (p) => { setWhere({ lat: p.coords.latitude, lng: p.coords.longitude }); setNote("Location pinned."); },
-      () => setNote("Location not shared. You can click the map or still submit."),
+      (p) => {
+        applyPinnedCoords({ lat: p.coords.latitude, lng: p.coords.longitude });
+      },
+      (err) => {
+        setGeoStatus(err?.code === 1 ? "denied" : "error");
+        setNote(
+          err?.code === 1
+            ? "Location permission denied. Click anywhere on the map to pin the location, or choose an asset below."
+            : "Location not shared. Click anywhere on the map or choose an asset below.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
     );
   };
 
@@ -121,7 +218,7 @@ export function Report({ go, openChat }) {
     ? [{
         id: "PIN",
         name: "Reported location pin",
-        place: `${Number(where.lat).toFixed(5)}, ${Number(where.lng).toFixed(5)}`,
+        place: reportedAddress || `${Number(where.lat).toFixed(5)}, ${Number(where.lng).toFixed(5)}`,
         lat: Number(where.lat),
         lng: Number(where.lng),
         markerColor: "#06b6d4",
@@ -134,51 +231,296 @@ export function Report({ go, openChat }) {
     <div className="grid-2" style={{ alignItems: "start" }}>
       <div className="panel">
         <h2>Report Infrastructure Issue</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>Submit a complaint directly with optional photo evidence and GPS location.</p>
-        <Loading state={places}>{(list) => (
-          <Form
-            onSubmit={(data, form) => {
-              const fd = buildComplaintFormData(data, where);
-              run("complaints", fd, (r) => `Complaint C-${r.id} submitted.`, () => {
-                form.reset();
-                setWhere(null);
-                setNote("");
-                window.dispatchEvent(new Event("ward-refresh"));
-                go("track");
-              });
-            }}
-          >
-            <Field label="What is broken">
-              <select name="asset_id">{list.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.place}</option>)}</select>
-            </Field>
-            <Field label="What is wrong (any language)">
-              <textarea name="text" rows="3" required maxLength="500" placeholder="Describe the issue..." />
-            </Field>
-            <Field label="Photo (optional)">
-              <input type="file" name="photo" accept="image/*" />
-            </Field>
-            <div className="row">
-              <button type="button" onClick={locate}>Add my GPS location</button>
-              <span className="muted">{note || (where ? `${where.lat.toFixed(4)}, ${where.lng.toFixed(4)}` : "Or click on the map")}</span>
-            </div>
-            <button className="primary" disabled={busy}>Submit Complaint →</button>
-          </Form>
-        )}</Loading>
+        <p className="muted" style={{ marginBottom: 10 }}>
+          Share GPS or click the OpenStreetMap street view to auto-detect the address and identify nearby registered assets.
+        </p>
+        {formError && <div role="alert" className="form-error">{formError}</div>}
+        <Loading state={places}>{(list) => {
+          const nearby = locInfo?.nearby_assets || [];
+          const hasPin = Boolean(where && isValidCoordPair(where.lat, where.lng));
+          const effectiveAssetId =
+            assetMode === "unmatched"
+              ? ""
+              : selectedAssetId && selectedAssetId !== "__UNMATCHED__"
+                ? selectedAssetId
+                : (!hasPin ? (list[0]?.id || "") : "");
+
+          return (
+            <Form
+              onValidationError={(msg) => setFormError(msg)}
+              onSubmit={(data, form) => {
+                const fd = buildComplaintFormData(data, where);
+                run("complaints", fd, (r) => `Complaint C-${r.id} submitted.`, () => {
+                  form.reset();
+                  setWhere(null);
+                  setNote("");
+                  setGeoStatus("idle");
+                  setLocInfo(null);
+                  setReportedAddress("");
+                  setAssetMode("manual");
+                  setSelectedAssetId(list[0]?.id || "");
+                  clearError();
+                  window.dispatchEvent(new Event("ward-refresh"));
+                  go("track");
+                });
+              }}
+            >
+              <div className="location-control-box stack" style={{ gap: 8 }}>
+                <div className="row between">
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" onClick={locate}>
+                      <Icon name="pin" size={15} /> Add my GPS location
+                    </button>
+                    {hasPin && (
+                      <button
+                        type="button"
+                        className="btn-sm"
+                        onClick={() => {
+                          abortRef.current?.abort();
+                          setWhere(null);
+                          setLocInfo(null);
+                          setReportedAddress("");
+                          setGeoStatus("idle");
+                          setAssetMode("manual");
+                          setSelectedAssetId(list[0]?.id || "");
+                          setNote("");
+                        }}
+                      >
+                        Clear GPS
+                      </button>
+                    )}
+                  </div>
+                  {hasPin && (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {where.lat.toFixed(5)}, {where.lng.toFixed(5)}
+                    </span>
+                  )}
+                </div>
+
+                {(geoStatus === "locating" || geoStatus === "loading") && (
+                  <div className="advice" role="status" aria-live="polite" style={{ margin: 0 }}>
+                    <b>{geoStatus === "locating" ? "Acquiring GPS coordinates…" : "Resolving street address & checking nearby registered assets…"}</b>
+                  </div>
+                )}
+
+                <label className="row setting-toggle" style={{ gap: 8, cursor: "pointer", fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={skipGeocode}
+                    onChange={(e) => {
+                      const nextSkip = e.target.checked;
+                      setSkipGeocode(nextSkip);
+                      if (hasPin) resolveCoords(where, radiusM, nextSkip);
+                    }}
+                  />
+                  <span className="muted">
+                    Skip external address lookup (keep GPS coordinates &amp; local registered-asset scan only)
+                  </span>
+                </label>
+                <p className="muted" style={{ fontSize: 11.5, margin: 0 }}>
+                  When enabled, selected coordinates may be transmitted to an external geocoding provider (© OpenStreetMap Nominatim) to suggest a street address; complaint text, photos, and personal details are never sent.
+                </p>
+
+                {(geoStatus === "denied" || geoStatus === "error") && (
+                  <div className="setting-note" role="status" aria-live="polite">
+                    <span style={{ fontSize: 12.5 }}>{note}</span>
+                  </div>
+                )}
+
+                {hasPin && geoStatus === "resolved" && locInfo && (
+                  <div className="location-resolved-card stack" style={{ gap: 6 }}>
+                    <div className="row between">
+                      <span className="muted" style={{ fontSize: 11.5, fontWeight: 600, textTransform: "uppercase" }}>
+                        Detected Location
+                      </span>
+                      <span className="muted" style={{ fontSize: 11 }}>
+                        {locInfo.attribution || (locInfo.address_available ? "© OpenStreetMap contributors (Nominatim)" : "Local fallback")}
+                      </span>
+                    </div>
+                    {locInfo.address_available ? (
+                      <>
+                        <div style={{ fontWeight: 600 }}>{locInfo.formatted_address}</div>
+                        <div className="row" style={{ gap: 6 }}>
+                          {locInfo.components?.road && <Pill tone="Info">{locInfo.components.road}</Pill>}
+                          {locInfo.components?.neighbourhood && <Pill tone="Info">{locInfo.components.neighbourhood}</Pill>}
+                          {locInfo.components?.city && <Pill tone="Low">{locInfo.components.city}</Pill>}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="muted" style={{ fontWeight: 600 }}>
+                        {locInfo.fallback_text || "Address unavailable — coordinates saved"}
+                      </div>
+                    )}
+                    <Field label="Confirm / Edit Location Address">
+                      <input
+                        name="reported_address"
+                        maxLength={240}
+                        placeholder="Street, locality, or landmark"
+                        value={reportedAddress}
+                        onChange={(e) => {
+                          setReportedAddress(e.target.value);
+                          clearError();
+                        }}
+                      />
+                    </Field>
+                  </div>
+                )}
+              </div>
+
+              {hasPin && geoStatus === "resolved" ? (
+                <div className="stack" style={{ gap: 8 }}>
+                  <input type="hidden" name="asset_id" value={effectiveAssetId} />
+                  <div className="row between">
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>
+                      Nearby Registered Infrastructure Assets (within {locInfo?.radius_m || radiusM} m)
+                    </span>
+                    <button
+                      type="button"
+                      className="link"
+                      style={{ fontSize: 12 }}
+                      onClick={() => {
+                        const nextR = radiusM >= 1500 ? 500 : 1500;
+                        setRadiusM(nextR);
+                        resolveCoords(where, nextR);
+                      }}
+                    >
+                      {radiusM >= 1500 ? "Narrow to 500 m" : "Expand search to 1.5 km"}
+                    </button>
+                  </div>
+
+                  {nearby.length > 0 ? (
+                    <div className="nearby-list stack" style={{ gap: 6 }}>
+                      {nearby.map((a) => {
+                        const active = assetMode === "nearby" && selectedAssetId === a.id;
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            className={`nearby-asset-btn ${active ? "selected" : ""}`}
+                            aria-pressed={active}
+                            onClick={() => {
+                              setAssetMode("nearby");
+                              setSelectedAssetId(a.id);
+                              clearError();
+                            }}
+                          >
+                            <div className="row between" style={{ width: "100%" }}>
+                              <b>{a.name}</b>
+                              <Pill tone="Info">{formatDistanceMeters(a.distance_m)}</Pill>
+                            </div>
+                            <span className="muted" style={{ fontSize: 12 }}>
+                              {a.id} · {a.type} · {a.place}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="advice" role="status">
+                      <b>No registered asset found near this location</b>
+                      <p className="muted" style={{ marginTop: 4, fontSize: 12.5 }}>
+                        No municipal asset is registered within {locInfo?.radius_m || radiusM} m of ({where.lat.toFixed(4)}, {where.lng.toFixed(4)}).
+                        You can submit this as an unlisted location issue with your exact GPS and resolved address.
+                      </p>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    className={`nearby-asset-btn ${assetMode === "unmatched" ? "selected" : ""}`}
+                    aria-pressed={assetMode === "unmatched"}
+                    onClick={() => {
+                      setAssetMode("unmatched");
+                      setSelectedAssetId("__UNMATCHED__");
+                      clearError();
+                    }}
+                  >
+                    <b>No registered asset found near this location — report unlisted issue here</b>
+                  </button>
+
+                  {assetMode === "unmatched" && (
+                    <Field label="Infrastructure Issue Category">
+                      <select
+                        name="issue_category"
+                        value={issueCategory}
+                        onChange={(e) => {
+                          setIssueCategory(e.target.value);
+                          clearError();
+                        }}
+                      >
+                        {ISSUE_CATEGORIES.map((cat) => <option key={cat} value={cat}>{cat}</option>)}
+                      </select>
+                    </Field>
+                  )}
+
+                  {list.length > 0 && (
+                    <div>
+                      <button
+                        type="button"
+                        className="link"
+                        style={{ fontSize: 12 }}
+                        onClick={() => {
+                          setAssetMode("manual");
+                          if (!selectedAssetId || selectedAssetId === "__UNMATCHED__") {
+                            setSelectedAssetId(list[0].id);
+                          }
+                        }}
+                      >
+                        Or manually select from all {list.length} registered ward assets
+                      </button>
+                      {assetMode === "manual" && (
+                        <Field label="Registered Ward Asset">
+                          <select
+                            value={selectedAssetId}
+                            onChange={(e) => {
+                              setSelectedAssetId(e.target.value);
+                              clearError();
+                            }}
+                          >
+                            {list.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.place}</option>)}
+                          </select>
+                        </Field>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <Field label="What is broken (or pin on map to match nearby assets)">
+                  <select
+                    name="asset_id"
+                    value={selectedAssetId || list[0]?.id || ""}
+                    onChange={(e) => {
+                      setSelectedAssetId(e.target.value);
+                      clearError();
+                    }}
+                  >
+                    {list.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.place}</option>)}
+                  </select>
+                </Field>
+              )}
+
+              <Field label="What is wrong (any language)">
+                <textarea name="text" rows="3" required maxLength="500" placeholder="Describe the issue..." onChange={clearError} />
+              </Field>
+              <Field label="Photo (optional)">
+                <input type="file" name="photo" accept="image/*" />
+              </Field>
+              <button type="submit" className="primary" disabled={busy || geoStatus === "loading"}>Submit Complaint →</button>
+            </Form>
+          );
+        }}</Loading>
       </div>
 
       <div className="panel">
         <h2>Pin Location on Map</h2>
-        <p className="muted" style={{ marginBottom: 10 }}>Click anywhere on the OpenStreetMap street view to attach GPS coordinates.</p>
+        <p className="muted" style={{ marginBottom: 10 }}>Click anywhere on the OpenStreetMap street view to attach GPS coordinates and detect location details.</p>
         <LeafletMapWidget
           mode="picker"
           points={mapPoints}
           selectedId={mapPoints.length ? "PIN" : null}
-          height={330}
-          provenanceNotice={where ? "Captured complaint pin (GPS)" : "Click map to drop exact complaint GPS pin"}
-          onMapClick={(coords) => {
-            setWhere(coords);
-            setNote(`Pinned ${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`);
-          }}
+          height={360}
+          provenanceNotice={where ? (reportedAddress || "Captured complaint pin (GPS)") : "Click map to drop exact complaint GPS pin"}
+          onMapClick={(coords) => applyPinnedCoords(coords)}
         />
       </div>
     </div>
@@ -189,8 +531,8 @@ function hasValidCoords(c) {
   return isValidCoordPair(c?.lat, c?.lng);
 }
 
-function inferAssetType(assetId = "") {
-  const prefix = String(assetId).split("-")[0].toUpperCase();
+function inferAssetType(assetId = "", complaint = null) {
+  const prefix = String(assetId || "").split("-")[0].toUpperCase();
   const map = {
     SL: "Streetlight",
     WP: "Water pump",
@@ -201,7 +543,7 @@ function inferAssetType(assetId = "") {
     PK: "Park equipment",
     FX: "Fire extinguisher",
   };
-  return map[prefix] || "Infrastructure asset";
+  return map[prefix] || complaint?.issue_category || complaint?.ai_category || "Unlisted infrastructure";
 }
 
 function complaintMarkerStyle(c) {
@@ -284,6 +626,9 @@ export function Complaints({ go, openOnMap }) {
                       <Icon name="pin" size={14} /> {isOpen ? "Close Location" : "View Location"}
                     </button>
                   )}
+                  {c.match_review_required && (
+                    <Pill tone="Info">Needs asset match</Pill>
+                  )}
                   {crit && crit.isCritical && (
                     <Pill tone="Critical">Critical · {crit.score}/{crit.threshold}</Pill>
                   )}
@@ -292,7 +637,7 @@ export function Complaints({ go, openOnMap }) {
               </div>
               <p style={{ marginTop: 6 }}>{c.text}</p>
               <p className="muted">
-                {c.place} · {c.created_on}
+                {c.reported_address || c.place} · {c.created_on}
                 {c.ai_category && ` · AI triage: ${c.ai_category} (${c.ai_urgency} urgency)`}
                 {crit && ` · Criticality ${crit.score}/${crit.threshold}`}
               </p>
@@ -503,7 +848,7 @@ export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
                     <div className="row between">
                       <div>
                         <h2>C-{selected.id} · {selected.asset_name}</h2>
-                        <p className="muted">{inferAssetType(selected.asset_id)} ({selected.asset_id}) · Reported {selected.created_on}</p>
+                        <p className="muted">{inferAssetType(selected.asset_id, selected)} ({selected.asset_id || "Unlisted"}) · Reported {selected.created_on}</p>
                       </div>
                       <div className="row" style={{ gap: 8 }}>
                         {selected.ai_urgency && (
@@ -519,7 +864,7 @@ export function ComplaintMapView({ go, selectedComplaintId, selectComplaint }) {
 
                     <div className="row between">
                       <span className="muted">
-                        Location: <b>{selected.place}</b>
+                        Location: <b>{selected.reported_address || selected.place}</b>
                         {selected.ai_category && ` · Category: ${selected.ai_category}`}
                       </span>
                     </div>
@@ -615,26 +960,41 @@ export function Profile({ user }) {
         <div className="row between"><span className="muted">Role</span><Pill tone="Info">{user.role}</Pill></div>
         {user.team && <div className="row between"><span className="muted">Assigned Team</span><b>{user.team}</b></div>}
       </div>
+      <div className="stack" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>
+        <b>Appearance</b>
+        <p className="muted" style={{ fontSize: 12.5 }}>
+          Choose Light (default), Dark, or System display mode across this browser.
+        </p>
+        <ThemeControl />
+      </div>
       <form className="stack" style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }} onSubmit={submitPw}>
         <b>Change Password</b>
-        {actErr && <div style={{ color: "#fca5a5", fontSize: 13 }}>{actErr}</div>}
+        {actErr && <div role="alert" className="form-error">{actErr}</div>}
         <Field label="Current Password">
-          <input
-            type="password"
+          <PasswordInput
+            name="current_password"
+            autoComplete="current-password"
+            required
             value={pw.current_password}
             onChange={(e) => setPw({ ...pw, current_password: e.target.value })}
           />
         </Field>
         <Field label="New Password (min 8 chars)">
-          <input
-            type="password"
+          <PasswordInput
+            name="new_password"
+            autoComplete="new-password"
+            minLength={8}
+            required
             value={pw.new_password}
             onChange={(e) => setPw({ ...pw, new_password: e.target.value })}
           />
         </Field>
         <Field label="Confirm New Password">
-          <input
-            type="password"
+          <PasswordInput
+            name="confirm_password"
+            autoComplete="new-password"
+            minLength={8}
+            required
             value={pw.confirm_password}
             onChange={(e) => setPw({ ...pw, confirm_password: e.target.value })}
           />
