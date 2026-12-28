@@ -116,25 +116,25 @@ export function Orders({ user }) {
   return (
     <div className="stack">
       <Loading state={state} empty="No work orders yet. Run the agent.">{(list) => (
-        <div className="panel scroll">
+        <div className="panel resp-table-panel">
           <h2>Work Orders</h2>
-          <table style={{ marginTop: 10 }}>
-            <thead><tr><th>Order</th><th>Asset</th><th>Task and reason</th><th>Due</th><th>Status</th><th>Team</th><th>Lifecycle</th></tr></thead>
-            <tbody>{list.map((o) => (
-              <tr key={o.id}>
-                <td><b>{formatOrderId(o.id)}</b>{o.escalated ? " ⚠" : ""}</td>
-                <td>{o.asset_name}</td>
-                <td className="wide"><b>{o.kind}</b><br /><span className="muted">{o.reason}</span></td>
-                <td>{o.due_on}</td>
-                <td><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
-                <td>{o.status === "queued" || o.status === "assigned" || o.status === "in_progress" ? (
+          <table className="resp-table resp-table-wide" role="table" style={{ marginTop: 10 }}>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader">Order</th><th role="columnheader">Asset</th><th role="columnheader">Task and reason</th><th role="columnheader">Due</th><th role="columnheader">Status</th><th role="columnheader">Team</th><th role="columnheader">Lifecycle</th></tr></thead>
+            <tbody role="rowgroup">{list.map((o) => (
+              <tr key={o.id} role="row">
+                <td role="cell" data-label="Order" className="wo-id-cell"><b>{formatOrderId(o.id)}</b>{o.escalated ? " ⚠" : ""}</td>
+                <td role="cell" data-label="Asset">{o.asset_name}</td>
+                <td role="cell" data-label="Task & reason" className="wide"><b>{o.kind}</b><br /><span className="muted">{o.reason}</span></td>
+                <td role="cell" data-label="Due">{o.due_on}</td>
+                <td role="cell" data-label="Status"><Pill tone={o.status === "closed" ? "Resolved" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending"}>{o.status}</Pill><Photo name={o.photo} label="Proof" /></td>
+                <td role="cell" data-label="Team" className="wo-team-cell">{o.status === "queued" || o.status === "assigned" || o.status === "in_progress" ? (
                   <select aria-label={`Team for ${formatOrderId(o.id)}`} value={o.team ?? ""} disabled={busy}
                     onChange={(e) => run(`orders/${o.id}/assign`, { team: e.target.value }, "Assigned.", () => { state.reload(); teamsState.reload(); })}>
                     <option value="" disabled>Choose team</option>
                     {teams.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
                   </select>
                 ) : o.team}</td>
-                <td><button type="button" className="btn-sm" onClick={() => setActiveOrderId(o.id)}>Details</button></td>
+                <td role="cell" data-label="Lifecycle"><button type="button" className="btn-sm" onClick={() => setActiveOrderId(o.id)}>Details</button></td>
               </tr>
             ))}</tbody>
           </table>
@@ -172,9 +172,9 @@ export function Users({ currentUser }) {
     ? ["employee", "technician", "admin", "super_admin", "public"]
     : ["employee", "technician", "admin", "public"];
   return (
-    <div className="split">
+    <div className="split split-table-first">
       <Loading state={state}>{(list) => (
-        <div className="panel scroll">
+        <div className="panel resp-table-panel">
           <h2>Registered Users</h2>
           {issuedTemp && (
             <div className="advice" style={{ marginTop: 10 }}>
@@ -182,33 +182,34 @@ export function Users({ currentUser }) {
               <span className="muted" style={{ marginLeft: 8 }}>(Copy now; it will not be shown again.)</span>
             </div>
           )}
-          <table style={{ marginTop: 10 }}>
-            <thead><tr><th>User</th><th>Contact</th><th>Role / Team</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>{list.map((u) => {
+          <table className="resp-table resp-table-users" role="table" style={{ marginTop: 10 }}>
+            <thead role="rowgroup"><tr role="row"><th role="columnheader">User</th><th role="columnheader">Contact</th><th role="columnheader">Role / Team</th><th role="columnheader">Status</th><th role="columnheader">Actions</th></tr></thead>
+            <tbody role="rowgroup">{list.map((u) => {
               const active = u.is_active !== false && u.status !== "disabled";
               const isSelf = currentUser && (u.username === currentUser.username);
               return (
-                <tr key={u.id}>
-                  <td>
+                <tr key={u.id} role="row">
+                  <td role="cell" data-label="User" className="user-identity-cell">
                     <b>{u.username}</b><br />
                     <span className="muted">{u.name}</span>
                   </td>
-                  <td>
+                  <td role="cell" data-label="Contact" className="wrap-cell">
                     <span className="muted">{u.email || "—"}</span>
                     {u.phone && <><br /><span className="muted">{u.phone}</span></>}
                   </td>
-                  <td>
+                  <td role="cell" data-label="Role / Team" className="user-identity-cell">
                     <Pill tone="Info">{u.role}</Pill>
                     {u.team && <><br /><span className="muted">{u.team}</span></>}
                   </td>
-                  <td>
+                  <td role="cell" data-label="Status">
                     <Pill tone={active ? "Low" : "Critical"}>{active ? "Active" : "Disabled"}</Pill>
                     {u.must_change_password && <><br /><span className="muted">Temp PW</span></>}
                   </td>
-                  <td>
+                  <td role="cell" data-label="Actions" className="wo-actions-cell">
                     <div className="row" style={{ gap: 6 }}>
                       {!isSelf && u.role !== "super_admin" && (
                         <button
+                          type="button"
                           className="btn-sm"
                           disabled={busy}
                           onClick={() =>
@@ -226,6 +227,7 @@ export function Users({ currentUser }) {
                       )}
                       {!isSelf && (u.role !== "super_admin" || currentUser?.role === "super_admin") && (
                         <button
+                          type="button"
                           className="btn-sm"
                           disabled={busy}
                           onClick={() =>
@@ -629,36 +631,36 @@ export function Settings({ ai, user, onSettingsSaved }) {
         </div>
       </div>
 
-      <div className="panel">
+      <div className="panel resp-table-panel">
         <h2>2. Maintenance Team Capacity & Dispatch Rules</h2>
-        <div style={{ overflowX: "auto", marginTop: 12 }}>
-          <table>
-            <thead>
-              <tr>
-                <th>Crew Name</th>
-                <th>Skill</th>
-                <th>Active Load</th>
-                <th>Max Capacity (1–50)</th>
-                <th>Action</th>
+        <div style={{ marginTop: 12 }}>
+          <table className="resp-table resp-table-compact" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">Crew Name</th>
+                <th role="columnheader">Skill</th>
+                <th role="columnheader">Active Load</th>
+                <th role="columnheader">Max Capacity (1–50)</th>
+                <th role="columnheader">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {teams.map((t) => (
-                <tr key={t.name}>
-                  <td><b>{t.name}</b></td>
-                  <td><Pill tone="Info">{t.skill}</Pill></td>
-                  <td>{t.load} open / {t.capacity}</td>
-                  <td>
+                <tr key={t.name} role="row">
+                  <td role="cell" data-label="Crew Name" className="wrap-cell"><b>{t.name}</b></td>
+                  <td role="cell" data-label="Skill"><Pill tone="Info">{t.skill}</Pill></td>
+                  <td role="cell" data-label="Active Load">{t.load} open / {t.capacity}</td>
+                  <td role="cell" data-label="Max Capacity (1–50)" className="cap-cell">
                     <input
                       type="number"
                       min="1"
                       max="50"
-                      style={{ width: 88 }}
+                      className="cap-num-input"
                       value={teamCaps[t.name] ?? String(t.capacity)}
                       onChange={(e) => setTeamCaps({ ...teamCaps, [t.name]: e.target.value })}
                     />
                   </td>
-                  <td>
+                  <td role="cell" data-label="Action">
                     <button className="btn-sm primary" type="button" onClick={() => saveTeamCapacity(t.name)}>
                       Update
                     </button>
@@ -668,7 +670,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
             </tbody>
           </table>
         </div>
-        <form className="row" style={{ marginTop: 14, flexWrap: "wrap", gap: 10, alignItems: "flex-end" }} onSubmit={addCrew}>
+        <form className="add-crew-form" style={{ marginTop: 14 }} onSubmit={addCrew}>
           <Field label="New Crew Name">
             <input
               placeholder="e.g. Ward East Lighting Crew"
@@ -688,19 +690,19 @@ export function Settings({ ai, user, onSettingsSaved }) {
               type="number"
               min="1"
               max="50"
-              style={{ width: 90 }}
+              className="cap-num-input"
               value={newTeam.capacity}
               onChange={(e) => setNewTeam({ ...newTeam, capacity: e.target.value })}
             />
           </Field>
-          <button className="btn primary" type="submit">Add Crew</button>
+          <button className="primary add-crew-btn" type="submit">Add Crew</button>
         </form>
       </div>
 
       <div className="grid-2">
         <div className="panel">
           <h2>4. Database, MongoDB Health & Exports</h2>
-          <div className="stack" style={{ marginTop: 12 }}>
+          <div className="stack storage-rows" style={{ marginTop: 12 }}>
             <div className="row between"><span className="muted">Database Target</span><b>{storage.db_file || "ward.db"}</b></div>
             <div className="row between"><span className="muted">Database Size</span><b>{storage.db_size_kb != null ? `${storage.db_size_kb} KB` : "Unavailable (Atlas managed)"}</b></div>
             <div className="row between"><span className="muted">Uploaded Photos</span><b>{storage.uploads_count ?? 0} files ({storage.uploads_kb != null ? `${storage.uploads_kb} KB` : "size unavailable"})</b></div>
@@ -708,7 +710,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
               <span className="muted">Records</span>
               <b>{counts.assets ?? 0} assets · {counts.complaints ?? 0} complaints · {counts.orders ?? 0} orders · {counts.users ?? 0} users</b>
             </div>
-            <div className="row" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
+            <div className="row storage-actions" style={{ flexWrap: "wrap", gap: 8, marginTop: 6 }}>
               <button className="btn-sm primary" type="button" onClick={runMongoTest}>Test MongoDB Connection</button>
               <a className="btn-sm" href="/api/settings/export/complaints">Export Complaints CSV</a>
               <a className="btn-sm" href="/api/settings/export/orders">Export Orders CSV</a>
@@ -942,7 +944,7 @@ function RiskPolicyConsole() {
             </div>
           </div>
 
-          <div className="panel scroll">
+          <div className="panel resp-table-panel">
             <div className="row between" style={{ marginBottom: 10 }}>
               <h2>Immutable Policy Audit History</h2>
               <span className="muted" style={{ fontSize: 12 }}>{auditRows.length} change record(s)</span>
@@ -950,30 +952,30 @@ function RiskPolicyConsole() {
             {auditRows.length === 0 ? (
               <p className="muted">No policy threshold changes recorded yet.</p>
             ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Audit ID</th>
-                    <th>Timestamp</th>
-                    <th>Actor</th>
-                    <th>Action</th>
-                    <th>Target</th>
-                    <th>Threshold</th>
-                    <th>Version</th>
-                    <th>Reason</th>
+              <table className="resp-table resp-table-wide" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader">Audit ID</th>
+                    <th role="columnheader">Timestamp</th>
+                    <th role="columnheader">Actor</th>
+                    <th role="columnheader">Action</th>
+                    <th role="columnheader">Target</th>
+                    <th role="columnheader">Threshold</th>
+                    <th role="columnheader">Version</th>
+                    <th role="columnheader">Reason</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {auditRows.map((row) => (
-                    <tr key={row.audit_id}>
-                      <td><b>{row.audit_id}</b></td>
-                      <td className="muted">{row.timestamp}</td>
-                      <td>{row.actor_id} <span className="muted">({row.actor_role})</span></td>
-                      <td><Pill tone="Info">{row.action}</Pill></td>
-                      <td>{row.target_id}</td>
-                      <td>{row.previous_threshold} → <b>{row.new_threshold}</b></td>
-                      <td>v{row.previous_version} → <b>v{row.new_version}</b></td>
-                      <td>{row.reason || "—"}</td>
+                    <tr key={row.audit_id} role="row">
+                      <td role="cell" data-label="Audit ID" className="wo-id-cell"><b>{row.audit_id}</b></td>
+                      <td role="cell" data-label="Timestamp" className="muted">{row.timestamp}</td>
+                      <td role="cell" data-label="Actor" className="wrap-cell">{row.actor_id} <span className="muted">({row.actor_role})</span></td>
+                      <td role="cell" data-label="Action"><Pill tone="Info">{row.action}</Pill></td>
+                      <td role="cell" data-label="Target">{row.target_id}</td>
+                      <td role="cell" data-label="Threshold">{row.previous_threshold} → <b>{row.new_threshold}</b></td>
+                      <td role="cell" data-label="Version">v{row.previous_version} → <b>v{row.new_version}</b></td>
+                      <td role="cell" data-label="Reason" className="wide wrap-cell">{row.reason || "—"}</td>
                     </tr>
                   ))}
                 </tbody>

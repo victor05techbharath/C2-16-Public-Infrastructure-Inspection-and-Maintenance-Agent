@@ -450,7 +450,7 @@ export function LeafletMapWidget({
       <div
         ref={hostRef}
         className="leaflet-canvas"
-        style={{ width: "100%", height: "100%", minHeight: expanded ? "100%" : height }}
+        style={{ width: "100%", height: "100%" }}
         aria-label="Interactive OpenStreetMap geographic map"
       />
 

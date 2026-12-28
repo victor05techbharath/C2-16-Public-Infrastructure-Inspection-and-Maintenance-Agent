@@ -92,9 +92,9 @@ export function OfficerDashboard({ go, openAsset }) {
                     const crit = getComplaintCriticalityMeta(c);
                     return (
                       <li key={c.id} className="row between">
-                        <div style={{ minWidth: 0 }}>
+                        <div style={{ minWidth: 0, flex: "1 1 140px" }}>
                           <div><b>{c.asset_name}</b></div>
-                          <div className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 200 }}>{c.text}</div>
+                          <div className="muted" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.text}</div>
                         </div>
                         <div className="row" style={{ gap: 8 }}>
                           {crit && crit.isCritical && <Pill tone="Critical">Critical {crit.score}/{crit.threshold}</Pill>}
@@ -151,7 +151,17 @@ function Detail({ id, changed }) {
       const polVer = a.risk?.policy_version;
       const polThresh = a.risk?.complaint_criticality_threshold;
       return (
-        <div className="panel">
+        <div className="panel" id="asset-detail-panel">
+          <div className="mobile-detail-bar" style={{ marginBottom: 10 }}>
+            <span className="muted" style={{ fontSize: 12 }}>Asset Detail</span>
+            <button
+              type="button"
+              className="btn-sm"
+              onClick={() => document.getElementById("assets-list-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              ↑ Back to Assets
+            </button>
+          </div>
           <div className="row between">
             <h2>{a.name}</h2>
             <div className="row">
@@ -184,17 +194,17 @@ function Detail({ id, changed }) {
           </div>
         ))}
         <h3>Record an inspection</h3>
-        <Form className="row" onSubmit={(d, form) => run(`assets/${id}/inspections`, values(d), "Inspection recorded.", done(form))}>
+        <Form className="row wrap-form" onSubmit={(d, form) => run(`assets/${id}/inspections`, values(d), "Inspection recorded.", done(form))}>
           <select name="condition" aria-label="Condition" defaultValue={a.condition}>
             {["Unsafe", "Poor", "Worn", "Fair", "Good"].map((t, i) => <option key={t} value={i + 1}>{i + 1} · {t}</option>)}
           </select>
-          <input name="findings" placeholder="Findings" aria-label="Findings" style={{ flex: 1 }} />
-          <button className="primary" disabled={busy}>Save inspection</button>
+          <input name="findings" placeholder="Findings" aria-label="Findings" style={{ flex: "1 1 160px" }} />
+          <button type="submit" className="primary" disabled={busy}>Save inspection</button>
         </Form>
         <h3>Report a failure</h3>
-        <Form className="row" onSubmit={(d, form) => run(`assets/${id}/failures`, values(d), "Failure recorded.", done(form))}>
-          <input name="text" placeholder="What failed" aria-label="What failed" required style={{ flex: 1 }} />
-          <button disabled={busy}>Save failure</button>
+        <Form className="row wrap-form" onSubmit={(d, form) => run(`assets/${id}/failures`, values(d), "Failure recorded.", done(form))}>
+          <input name="text" placeholder="What failed" aria-label="What failed" required style={{ flex: "1 1 160px" }} />
+          <button type="submit" disabled={busy}>Save failure</button>
         </Form>
         <h3>History</h3>
         <ul className="clean">
@@ -244,15 +254,30 @@ export function Assets({ user, types, selected, select }) {
       const samplePolicyAsset = list.find((item) => item.risk?.policy_version != null || item.risk?.complaint_criticality_threshold != null);
       const polVer = samplePolicyAsset?.risk?.policy_version;
       const polThresh = samplePolicyAsset?.risk?.complaint_criticality_threshold;
+      const selectedAsset = list.find((a) => a.id === id);
       return (
         <div className="split">
-          <div className="panel">
+          <div className="panel" id="assets-list-panel">
             <h2>Assets by risk</h2>
             {polVer != null && (
               <p className="muted" style={{ fontSize: 12 }}>
                 Deterministic scores under Policy v{polVer}
                 {polThresh != null ? ` (critical complaint cutoff ${polThresh}/100)` : ""}.
               </p>
+            )}
+            {selectedAsset && (
+              <div className="mobile-detail-bar" style={{ marginTop: 8 }}>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  Selected: <b>{selectedAsset.name}</b>
+                </span>
+                <button
+                  type="button"
+                  className="btn-sm primary"
+                  onClick={() => document.getElementById("asset-detail-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                >
+                  View Detail ↓
+                </button>
+              </div>
             )}
             <div style={{ marginTop: 8 }}>
               {list.map((a) => {
@@ -427,23 +452,23 @@ export function Schedule() {
   };
   return (
     <Loading state={state}>{(list) => (
-      <div className="panel scroll">
+      <div className="panel resp-table-panel">
         <div className="row between" style={{ marginBottom: 12 }}>
           <div>
             <h2>Inspection Schedule & Reports</h2>
             <p className="muted">Sorted by earliest inspection due date.</p>
           </div>
-          <button onClick={() => exportCsv(list)}>Export CSV</button>
+          <button type="button" onClick={() => exportCsv(list)}>Export CSV</button>
         </div>
-        <table>
-          <thead><tr><th>Asset</th><th>Type</th><th>Last inspected</th><th>Next due</th><th>State</th></tr></thead>
-          <tbody>{[...list].sort((a, b) => a.next_inspection.localeCompare(b.next_inspection)).map((a) => (
-            <tr key={a.id}>
-              <td><b>{a.id}</b> · {a.name}</td>
-              <td>{a.type}</td>
-              <td>{a.last_inspected}</td>
-              <td>{a.next_inspection}</td>
-              <td><Pill tone={a.next_inspection < today ? "Critical" : "Low"}>{a.next_inspection < today ? "Overdue" : "On schedule"}</Pill></td>
+        <table className="resp-table resp-table-med" role="table">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader">Asset</th><th role="columnheader">Type</th><th role="columnheader">Last inspected</th><th role="columnheader">Next due</th><th role="columnheader">State</th></tr></thead>
+          <tbody role="rowgroup">{[...list].sort((a, b) => a.next_inspection.localeCompare(b.next_inspection)).map((a) => (
+            <tr key={a.id} role="row">
+              <td role="cell" data-label="Asset" className="wrap-cell"><b>{a.id}</b> · {a.name}</td>
+              <td role="cell" data-label="Type">{a.type}</td>
+              <td role="cell" data-label="Last inspected">{a.last_inspected}</td>
+              <td role="cell" data-label="Next due">{a.next_inspection}</td>
+              <td role="cell" data-label="State"><Pill tone={a.next_inspection < today ? "Critical" : "Low"}>{a.next_inspection < today ? "Overdue" : "On schedule"}</Pill></td>
             </tr>
           ))}</tbody>
         </table>
@@ -489,25 +514,25 @@ export function Jobs({ user }) {
               <button className={`tab-btn ${filter === "closed" ? "active" : ""}`} onClick={() => setFilter("closed")}>Completed ({counts.closed})</button>
             </div>
 
-            <div className="panel scroll">
-              <table>
-                <thead>
-                  <tr><th>ID</th><th>Asset</th><th>Issue / Task</th><th>Priority</th><th>Status</th><th>Due Date</th><th>Action</th></tr>
+            <div className="panel resp-table-panel">
+              <table className="resp-table resp-table-wide" role="table">
+                <thead role="rowgroup">
+                  <tr role="row"><th role="columnheader">ID</th><th role="columnheader">Asset</th><th role="columnheader">Issue / Task</th><th role="columnheader">Priority</th><th role="columnheader">Status</th><th role="columnheader">Due Date</th><th role="columnheader">Action</th></tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {visible.map((o) => {
                     const statusLabel = o.status === "closed" ? "Completed" : o.status === "review" ? "In Review" : o.status === "in_progress" ? "In Progress" : "Pending";
                     const statusTone = o.status === "closed" ? "Completed" : o.status === "review" || o.status === "in_progress" ? "InProgress" : "Pending";
                     return (
-                      <tr key={o.id}>
-                        <td><b>#{formatOrderId(o.id)}</b></td>
-                        <td>{o.asset_name}<br /><span className="muted" style={{ fontSize: 12 }}>{o.place}</span></td>
-                        <td className="wide"><b>{o.kind}</b><br /><span className="muted" style={{ fontSize: 12 }}>{o.complaints?.[0] || o.reason}</span></td>
-                        <td><Pill tone={o.risk.band}>{o.escalated ? "Escalated" : o.risk.band}</Pill></td>
-                        <td><Pill tone={statusTone}>{statusLabel}</Pill></td>
-                        <td>{o.due_on}</td>
-                        <td>
-                          <button className={o.status === "assigned" || o.status === "in_progress" ? "primary btn-sm" : "btn-sm"} onClick={() => setActiveId(o.id)}>
+                      <tr key={o.id} role="row">
+                        <td role="cell" data-label="Order" className="wo-id-cell"><b>#{formatOrderId(o.id)}</b></td>
+                        <td role="cell" data-label="Asset" className="wrap-cell">{o.asset_name}<br /><span className="muted" style={{ fontSize: 12 }}>{o.place}</span></td>
+                        <td role="cell" data-label="Issue / Task" className="wide wrap-cell"><b>{o.kind}</b><br /><span className="muted" style={{ fontSize: 12 }}>{o.complaints?.[0] || o.reason}</span></td>
+                        <td role="cell" data-label="Priority"><Pill tone={o.risk.band}>{o.escalated ? "Escalated" : o.risk.band}</Pill></td>
+                        <td role="cell" data-label="Status"><Pill tone={statusTone}>{statusLabel}</Pill></td>
+                        <td role="cell" data-label="Due Date">{o.due_on}</td>
+                        <td role="cell" data-label="Action" className="wo-actions-cell">
+                          <button type="button" className={o.status === "assigned" || o.status === "in_progress" ? "primary btn-sm" : "btn-sm"} onClick={() => setActiveId(o.id)}>
                             {o.status === "assigned" || o.status === "in_progress" ? "Update" : "View"}
                           </button>
                         </td>
