@@ -258,18 +258,8 @@ def create_app(
         res.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)"
         if request.is_secure or app.config.get("SESSION_COOKIE_SECURE"):
             res.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        # Baseline enforced CSP kept active while strengthened target CSP validates in Report-Only mode first.
-        res.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline'; "
-            "worker-src 'self' blob:; "
-            "img-src 'self' blob: data: https://tile.openstreetmap.org; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' data: https://fonts.gstatic.com; "
-            "connect-src 'self'"
-        )
         # style-src keeps 'unsafe-inline' intentionally because Leaflet and React runtime styling use inline attributes.
-        res.headers["Content-Security-Policy-Report-Only"] = (
+        target_csp = (
             "default-src 'self'; "
             "script-src 'self'; "
             "worker-src 'self' blob:; "
@@ -283,6 +273,19 @@ def create_app(
             "object-src 'none'; "
             "report-uri /api/csp-report"
         )
+        if os.environ.get("CSP_REPORT_ONLY") == "1":
+            res.headers["Content-Security-Policy"] = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline'; "
+                "worker-src 'self' blob:; "
+                "img-src 'self' blob: data: https://tile.openstreetmap.org; "
+                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+                "font-src 'self' data: https://fonts.gstatic.com; "
+                "connect-src 'self'"
+            )
+            res.headers["Content-Security-Policy-Report-Only"] = target_csp
+        else:
+            res.headers["Content-Security-Policy"] = target_csp
         if request.path.startswith("/api/"):
             res.headers["Cache-Control"] = "no-store"
         return res

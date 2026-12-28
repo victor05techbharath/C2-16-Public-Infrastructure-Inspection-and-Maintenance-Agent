@@ -4,6 +4,8 @@ WORKDIR /build
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY frontend ./frontend
+COPY scripts ./scripts
+COPY static/style.css static/hero-bg.jpg ./static/
 RUN npm run build
 
 # Stage 2: Production Python + Gunicorn runtime

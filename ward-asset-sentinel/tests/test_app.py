@@ -199,15 +199,24 @@ def test_csp_permits_osm_tiles_and_security_headers(app, monkeypatch):
     assert "max-age=31536000" in home.headers["Strict-Transport-Security"]
 
     csp = home.headers.get("Content-Security-Policy", "")
+    assert "script-src 'self';" in csp
+    assert "'unsafe-inline'" not in csp.split("script-src", 1)[1].split(";", 1)[0]
+    assert "style-src 'self' 'unsafe-inline'" in csp
     assert "https://tile.openstreetmap.org" in csp
     assert "maps.googleapis.com" not in csp
-    ro_csp = home.headers.get("Content-Security-Policy-Report-Only", "")
-    assert "script-src 'self';" in ro_csp
-    assert "frame-ancestors 'none'" in ro_csp
-    assert "object-src 'none'" in ro_csp
-    assert "report-uri /api/csp-report" in ro_csp
+    assert "frame-ancestors 'none'" in csp
+    assert "base-uri 'self'" in csp
+    assert "form-action 'self'" in csp
+    assert "object-src 'none'" in csp
+    assert "report-uri /api/csp-report" in csp
+    assert not home.headers.get("Content-Security-Policy-Report-Only")
+    assert "camera=(), microphone=(), geolocation=(self)" in home.headers["Permissions-Policy"]
     ref_policy = home.headers.get("Referrer-Policy", "").lower()
     assert "no-referrer" not in ref_policy
+
+    monkeypatch.setenv("CSP_REPORT_ONLY", "1")
+    ro_home = client.get("/", base_url="https://wardsense.example.test")
+    assert "script-src 'self';" in ro_home.headers.get("Content-Security-Policy-Report-Only", "")
 
     report_res = client.post(
         "/api/csp-report",
