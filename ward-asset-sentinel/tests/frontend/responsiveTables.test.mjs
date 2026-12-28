@@ -32,9 +32,11 @@ test("Settings mobile layout, asset detail jump helper, and map bounds stay stru
   const commonJsx = readSrc("common.jsx");
   const css = readCss();
 
-  // Phase E items must remain untouched in Phase D: Settings still preserves existing headings & SQLite labels
-  assert.match(adminJsx, /<h2>3\. Map & Ward Configuration<\/h2>/);
-  assert.match(adminJsx, /Auto-triage new complaints with AI \(SQLite\)/);
+  // Phase E Settings headings & backend-accurate labels + responsive Audit table
+  assert.match(adminJsx, /<h2>2\. Map &amp; Ward Configuration<\/h2>/);
+  assert.match(adminJsx, /<h2>3\. Maintenance Team Capacity &amp; Dispatch Rules<\/h2>/);
+  assert.match(adminJsx, /<span>Auto-triage new complaints with AI<\/span>/);
+  assert.match(adminJsx, /Recent Settings &amp; Security Audit/);
 
   // Asset detail mobile jump helper
   assert.match(staffJsx, /id="assets-list-panel"/);

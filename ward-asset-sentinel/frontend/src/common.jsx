@@ -13,6 +13,7 @@ import {
   normalizeCoordPair,
   reduceTileState,
 } from "./geo";
+import { formatChatTime } from "./phaseEUtils";
 
 export const Toast = createContext(() => {});
 
@@ -584,7 +585,7 @@ const DEPARTMENTS = [
 ];
 
 function nowLabel() {
-  return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatChatTime(new Date());
 }
 
 /** Docked right-hand AI Assistant chatbot panel with step-by-step guided workflows for all roles. */
@@ -630,7 +631,7 @@ export function AssistantPanel({ user, ai, open, onClose, onOpen, isOverlay = fa
           role: h.role === "user" ? "user" : "ai",
           text: h.text || "",
           actions: Array.isArray(h.actions) ? h.actions : [],
-          time: h.time || nowLabel(),
+          time: formatChatTime(h.time),
         }));
         setMessages((prev) => (wizardActiveRef.current ? [...restored, ...prev] : [...restored, ...makeWelcome()]));
       })
@@ -1625,7 +1626,7 @@ export function AssistantPanel({ user, ai, open, onClose, onOpen, isOverlay = fa
                   </div>
                 )}
               </div>
-              <span className="assistant-time">{m.time}</span>
+              {m.time && <span className="assistant-time">{m.time}</span>}
             </div>
           );
         })}
@@ -1674,6 +1675,7 @@ export function AssistantPanel({ user, ai, open, onClose, onOpen, isOverlay = fa
             ref={fileRef}
             type="file"
             accept="image/*"
+            aria-label="Select photo attachment"
             style={{ display: "none" }}
             onChange={(e) => {
               const file = e.target.files?.[0] || null;
@@ -1704,6 +1706,7 @@ export function AssistantPanel({ user, ai, open, onClose, onOpen, isOverlay = fa
           <input
             ref={inputRef}
             value={input}
+            aria-label="Message AI Assistant"
             onChange={(e) => setInput(e.target.value)}
             placeholder={meta.placeholder}
             disabled={busy}

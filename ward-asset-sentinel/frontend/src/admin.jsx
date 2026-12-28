@@ -4,6 +4,7 @@ import { Field, Form, Icon, KpiCard, LeafletMapWidget, Loading, PasswordInput, P
 import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { buildRiskPolicyPatchPayload } from "./policyContract";
+import { filterOrders, filterUsers } from "./phaseEUtils";
 
 function TrendChart({ trend = [] }) {
   const w = 460;
@@ -108,19 +109,101 @@ export function AdminAnalytics({ openAsset }) {
 }
 
 export function Orders({ user }) {
-  const state = useData("orders");
+  const [includeClosed, setIncludeClosed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [teamFilter, setTeamFilter] = useState("all");
+  const state = useData(includeClosed ? "orders?include_closed=1" : "orders");
   const teamsState = useData("work-order-teams");
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [busy, run] = useAction();
   const teams = teamsState.data ?? [];
+  const hasFilters = Boolean(query.trim() || statusFilter !== "all" || teamFilter !== "all" || includeClosed);
+  const clearFilters = () => {
+    setQuery("");
+    setStatusFilter("all");
+    setTeamFilter("all");
+    setIncludeClosed(false);
+  };
   return (
     <div className="stack">
-      <Loading state={state} empty="No work orders yet. Run the agent.">{(list) => (
+      <Loading state={state} empty={includeClosed ? "No work orders found." : "No active work orders right now."}>{(list) => {
+        const filtered = filterOrders(list, {
+          query,
+          status: statusFilter,
+          team: teamFilter,
+          includeClosed,
+        });
+        const teamOptions = Array.from(new Set([
+          ...teams.map((t) => t.name),
+          ...list.map((o) => o.team).filter(Boolean),
+        ]));
+        return (
         <div className="panel resp-table-panel">
-          <h2>Work Orders</h2>
+          <div className="row between" style={{ gap: 10 }}>
+            <h2>Work Orders</h2>
+            <span className="muted filter-count" style={{ fontSize: 12 }}>
+              Showing {filtered.length} of {list.length} work orders
+            </span>
+          </div>
+          <div className="filter-bar" role="search" aria-label="Filter work orders">
+            <input
+              type="search"
+              aria-label="Search work orders"
+              placeholder="Search order ID, asset, task, or reason…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              aria-label="Filter work orders by status"
+              value={statusFilter}
+              onChange={(e) => {
+                const next = e.target.value;
+                setStatusFilter(next);
+                if (next === "closed") setIncludeClosed(true);
+              }}
+            >
+              <option value="all">All Statuses</option>
+              <option value="queued">queued</option>
+              <option value="assigned">assigned</option>
+              <option value="in_progress">in_progress</option>
+              <option value="review">review</option>
+              <option value="closed">closed</option>
+            </select>
+            <select
+              aria-label="Filter work orders by team"
+              value={teamFilter}
+              onChange={(e) => setTeamFilter(e.target.value)}
+            >
+              <option value="all">All Teams</option>
+              <option value="unassigned">Unassigned</option>
+              {teamOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <label className="row filter-check">
+              <input
+                type="checkbox"
+                checked={includeClosed}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setIncludeClosed(next);
+                  if (!next && statusFilter === "closed") setStatusFilter("all");
+                }}
+              />
+              <span>Show completed</span>
+            </label>
+            <button type="button" className="btn-sm" disabled={!hasFilters} onClick={clearFilters}>
+              Clear Filters
+            </button>
+          </div>
+          {filtered.length === 0 ? (
+            <div className="empty-filter-state">
+              <p className="muted">No work orders match the active filters.</p>
+              <button type="button" className="btn-sm" onClick={clearFilters}>Clear Filters</button>
+            </div>
+          ) : (
           <table className="resp-table resp-table-wide" role="table" style={{ marginTop: 10 }}>
             <thead role="rowgroup"><tr role="row"><th role="columnheader">Order</th><th role="columnheader">Asset</th><th role="columnheader">Task and reason</th><th role="columnheader">Due</th><th role="columnheader">Status</th><th role="columnheader">Team</th><th role="columnheader">Lifecycle</th></tr></thead>
-            <tbody role="rowgroup">{list.map((o) => (
+            <tbody role="rowgroup">{filtered.map((o) => (
               <tr key={o.id} role="row">
                 <td role="cell" data-label="Order" className="wo-id-cell"><b>{formatOrderId(o.id)}</b>{o.escalated ? " ⚠" : ""}</td>
                 <td role="cell" data-label="Asset">{o.asset_name}</td>
@@ -138,8 +221,10 @@ export function Orders({ user }) {
               </tr>
             ))}</tbody>
           </table>
+          )}
         </div>
-      )}</Loading>
+        );
+      }}</Loading>
       <div className="panel">
         <h2>Team workload</h2>
         {teams.map((t) => (
@@ -166,25 +251,77 @@ export function Users({ currentUser }) {
   const state = useData("users");
   const teamsState = useData("work-order-teams");
   const [role, setRole] = useState("employee");
+  const [query, setQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [issuedTemp, setIssuedTemp] = useState(null);
   const [busy, run, addUserErr, clearAddUserErr, setAddUserErr] = useAction();
   const roles = currentUser?.role === "super_admin"
     ? ["employee", "technician", "admin", "super_admin", "public"]
     : ["employee", "technician", "admin", "public"];
+  const hasFilters = Boolean(query.trim() || roleFilter !== "all" || statusFilter !== "all");
+  const clearFilters = () => {
+    setQuery("");
+    setRoleFilter("all");
+    setStatusFilter("all");
+  };
   return (
     <div className="split split-table-first">
-      <Loading state={state}>{(list) => (
+      <Loading state={state}>{(list) => {
+        const filtered = filterUsers(list, { query, role: roleFilter, status: statusFilter });
+        const roleOptions = Array.from(new Set(["super_admin", "admin", "employee", "technician", "public", ...list.map((u) => u.role).filter(Boolean)]));
+        return (
         <div className="panel resp-table-panel">
-          <h2>Registered Users</h2>
+          <div className="row between" style={{ gap: 10 }}>
+            <h2>Registered Users</h2>
+            <span className="muted filter-count" style={{ fontSize: 12 }}>
+              Showing {filtered.length} of {list.length} users
+            </span>
+          </div>
+          <div className="filter-bar" role="search" aria-label="Filter users">
+            <input
+              type="search"
+              aria-label="Search users"
+              placeholder="Search name, username, email, phone…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              aria-label="Filter users by role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            >
+              <option value="all">All Roles</option>
+              {roleOptions.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+            <select
+              aria-label="Filter users by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="disabled">Disabled</option>
+            </select>
+            <button type="button" className="btn-sm" disabled={!hasFilters} onClick={clearFilters}>
+              Clear Filters
+            </button>
+          </div>
           {issuedTemp && (
             <div className="advice" style={{ marginTop: 10 }}>
               <b>Temporary Password for {issuedTemp.username}:</b> <code>{issuedTemp.password}</code>
               <span className="muted" style={{ marginLeft: 8 }}>(Copy now; it will not be shown again.)</span>
             </div>
           )}
+          {filtered.length === 0 ? (
+            <div className="empty-filter-state">
+              <p className="muted">No users match the active search or filter criteria.</p>
+              <button type="button" className="btn-sm" onClick={clearFilters}>Clear Filters</button>
+            </div>
+          ) : (
           <table className="resp-table resp-table-users" role="table" style={{ marginTop: 10 }}>
             <thead role="rowgroup"><tr role="row"><th role="columnheader">User</th><th role="columnheader">Contact</th><th role="columnheader">Role / Team</th><th role="columnheader">Status</th><th role="columnheader">Actions</th></tr></thead>
-            <tbody role="rowgroup">{list.map((u) => {
+            <tbody role="rowgroup">{filtered.map((u) => {
               const active = u.is_active !== false && u.status !== "disabled";
               const isSelf = currentUser && (u.username === currentUser.username);
               return (
@@ -253,8 +390,10 @@ export function Users({ currentUser }) {
               );
             })}</tbody>
           </table>
+          )}
         </div>
-      )}</Loading>
+        );
+      }}</Loading>
       <div className="panel">
         <h2>Add a user</h2>
         {addUserErr && <div role="alert" className="form-error">{addUserErr}</div>}
@@ -515,6 +654,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
   if (state.loading && !state.data) return <Loading />;
   const data = state.data || {};
   const storage = data.storage || {};
+  const isSqlite = (storage.backend || "sqlite") === "sqlite";
   const counts = storage.counts || {};
   const security = data.security || {};
   const teams = data.teams || [];
@@ -556,22 +696,36 @@ export function Settings({ ai, user, onSettingsSaved }) {
                 <option value="503">Simulate 503 Unavailable Fallback</option>
               </select>
             </Field>
-            <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+            <label className="row setting-toggle" style={{ gap: 8, cursor: "pointer" }}>
               <input
                 type="checkbox"
                 checked={aiForm.ai_auto_triage}
                 onChange={(e) => setAiForm({ ...aiForm, ai_auto_triage: e.target.checked })}
               />
-              <span>Auto-triage new complaints with AI (SQLite)</span>
+              <span>Auto-triage new complaints with AI</span>
             </label>
-            <label className="row" style={{ gap: 8, cursor: "pointer" }}>
+            <label
+              className={`row setting-toggle ${isSqlite ? "" : "is-unsupported"}`}
+              style={{ gap: 8, cursor: isSqlite ? "pointer" : "not-allowed" }}
+            >
               <input
                 type="checkbox"
                 checked={aiForm.ai_photo_check}
+                disabled={!isSqlite}
                 onChange={(e) => setAiForm({ ...aiForm, ai_photo_check: e.target.checked })}
               />
-              <span>Enable AI proof-of-work photo verification (SQLite)</span>
+              <span>
+                {isSqlite
+                  ? "Enable AI proof-of-work photo verification (SQLite only)"
+                  : "Enable AI proof-of-work photo verification (SQLite only — unavailable on MongoDB)"}
+              </span>
+              {!isSqlite && <Pill tone="Pending">SQLite Only</Pill>}
             </label>
+            {!ai && (
+              <p className="muted" style={{ fontSize: 12 }}>
+                Gemini API key is not active; deterministic rules and simulation fallbacks remain enabled.
+              </p>
+            )}
             <div className="row">
               <button className="btn primary" type="submit">Save AI Controls</button>
             </div>
@@ -579,7 +733,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
         </div>
 
         <div className="panel">
-          <h2>3. Map & Ward Configuration</h2>
+          <h2>2. Map &amp; Ward Configuration</h2>
           <form className="stack" style={{ marginTop: 12 }} onSubmit={saveMap}>
             <Field label="Ward Display Label (Topbar)">
               <input
@@ -632,7 +786,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
       </div>
 
       <div className="panel resp-table-panel">
-        <h2>2. Maintenance Team Capacity & Dispatch Rules</h2>
+        <h2>3. Maintenance Team Capacity &amp; Dispatch Rules</h2>
         <div style={{ marginTop: 12 }}>
           <table className="resp-table resp-table-compact" role="table">
             <thead role="rowgroup">
@@ -655,6 +809,7 @@ export function Settings({ ai, user, onSettingsSaved }) {
                       type="number"
                       min="1"
                       max="50"
+                      aria-label={`Max capacity for ${t.name}`}
                       className="cap-num-input"
                       value={teamCaps[t.name] ?? String(t.capacity)}
                       onChange={(e) => setTeamCaps({ ...teamCaps, [t.name]: e.target.value })}
@@ -723,7 +878,12 @@ export function Settings({ ai, user, onSettingsSaved }) {
                 {mongoRes.error ? ` · ${mongoRes.error}` : ""}
               </div>
             )}
-            {user?.role === "super_admin" && storage.backend === "sqlite" && (
+            {!isSqlite && user?.role === "super_admin" && (
+              <div className="setting-note muted" style={{ fontSize: 12, marginTop: 4 }}>
+                Reset Demo Ward is disabled in MongoDB mode to protect shared Atlas staging/production data.
+              </div>
+            )}
+            {user?.role === "super_admin" && isSqlite && (
               <div className="row between" style={{ marginTop: 8, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
                 <span className="muted" style={{ fontSize: 12 }}>Restore synthetic SQLite demo ward records (Super Admin only)</span>
                 {!confirmReset ? (
@@ -788,24 +948,22 @@ export function Settings({ ai, user, onSettingsSaved }) {
       </div>
 
       {audit.length > 0 && (
-        <div className="panel">
-          <h2>Recent Settings & Security Audit</h2>
-          <div style={{ overflowX: "auto", marginTop: 10 }}>
-            <table>
-              <thead>
-                <tr><th>Timestamp</th><th>Actor</th><th>Change</th></tr>
-              </thead>
-              <tbody>
-                {audit.map((a, idx) => (
-                  <tr key={idx}>
-                    <td className="muted">{a.at}</td>
-                    <td><b>{a.who}</b></td>
-                    <td>{a.what}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="panel resp-table-panel">
+          <h2>Recent Settings &amp; Security Audit</h2>
+          <table className="resp-table resp-table-compact" role="table" style={{ marginTop: 10 }}>
+            <thead role="rowgroup">
+              <tr role="row"><th role="columnheader">Timestamp</th><th role="columnheader">Actor</th><th role="columnheader">Change</th></tr>
+            </thead>
+            <tbody role="rowgroup">
+              {audit.map((a, idx) => (
+                <tr key={idx} role="row">
+                  <td role="cell" data-label="Timestamp" className="muted user-identity-cell">{a.at}</td>
+                  <td role="cell" data-label="Actor" className="user-identity-cell"><b>{a.who}</b></td>
+                  <td role="cell" data-label="Change" className="wrap-cell">{a.what}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

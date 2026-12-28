@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useData } from "./api";
 import { Field, Form, KpiCard, LeafletMapWidget, Loading, Photo, Pill, formatOrderId, useAction, values } from "./common";
 import { WorkOrderDetailsModal } from "./WorkOrderDetails";
 import { OSM_TILE_POLICY_NOTE } from "./geo";
 import { getComplaintCriticalityMeta, getCriticalComplaintCount, isPhotoCheckSupported } from "./policyContract";
+import { filterAssets } from "./phaseEUtils";
 
 function RiskDonut({ high = 0, medium = 0, low = 0 }) {
   const total = Math.max(1, high + medium + low);
@@ -248,19 +249,71 @@ function RegisterAsset({ types, changed }) {
 
 export function Assets({ user, types, selected, select }) {
   const state = useData("assets");
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [bandFilter, setBandFilter] = useState("all");
+  const hasFilters = Boolean(query.trim() || typeFilter !== "all" || bandFilter !== "all");
+  const clearFilters = () => {
+    setQuery("");
+    setTypeFilter("all");
+    setBandFilter("all");
+  };
+  const rawList = Array.isArray(state.data) ? state.data : [];
+  const filteredIds = filterAssets(rawList, { query, type: typeFilter, riskBand: bandFilter }).map((a) => a.id);
+  useEffect(() => {
+    if (Array.isArray(state.data) && filteredIds.length > 0 && !filteredIds.includes(selected)) {
+      select(filteredIds[0]);
+    }
+  }, [state.data, query, typeFilter, bandFilter, selected]);
+
   return (
     <Loading state={state}>{(list) => {
-      const id = selected ?? list[0]?.id;
+      const filtered = filterAssets(list, { query, type: typeFilter, riskBand: bandFilter });
+      const id = filtered.some((a) => a.id === selected) ? selected : (filtered[0]?.id ?? null);
+      const typeOptions = Array.from(new Set([...(types || []), ...list.map((a) => a.type).filter(Boolean)]));
       const samplePolicyAsset = list.find((item) => item.risk?.policy_version != null || item.risk?.complaint_criticality_threshold != null);
       const polVer = samplePolicyAsset?.risk?.policy_version;
       const polThresh = samplePolicyAsset?.risk?.complaint_criticality_threshold;
-      const selectedAsset = list.find((a) => a.id === id);
+      const selectedAsset = filtered.find((a) => a.id === id);
       return (
         <div className="split">
           <div className="panel" id="assets-list-panel">
-            <h2>Assets by risk</h2>
+            <div className="row between" style={{ gap: 10 }}>
+              <h2>Assets by risk</h2>
+              <span className="muted filter-count" style={{ fontSize: 12 }}>
+                Showing {filtered.length} of {list.length} assets
+              </span>
+            </div>
+            <div className="filter-bar" role="search" aria-label="Filter assets">
+              <input
+                type="search"
+                aria-label="Search assets"
+                placeholder="Search ID, name, or location…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select
+                aria-label="Filter assets by type"
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+              >
+                <option value="all">All Types</option>
+                {typeOptions.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+              <select
+                aria-label="Filter assets by risk band"
+                value={bandFilter}
+                onChange={(e) => setBandFilter(e.target.value)}
+              >
+                <option value="all">All Risk Bands</option>
+                {["Critical", "High", "Medium", "Low"].map((b) => <option key={b} value={b}>{b}</option>)}
+              </select>
+              <button type="button" className="btn-sm" disabled={!hasFilters} onClick={clearFilters}>
+                Clear Filters
+              </button>
+            </div>
             {polVer != null && (
-              <p className="muted" style={{ fontSize: 12 }}>
+              <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>
                 Deterministic scores under Policy v{polVer}
                 {polThresh != null ? ` (critical complaint cutoff ${polThresh}/100)` : ""}.
               </p>
@@ -280,7 +333,12 @@ export function Assets({ user, types, selected, select }) {
               </div>
             )}
             <div style={{ marginTop: 8 }}>
-              {list.map((a) => {
+              {filtered.length === 0 ? (
+                <div className="empty-filter-state">
+                  <p className="muted">No assets match the active search or filters.</p>
+                  <button type="button" className="btn-sm" onClick={clearFilters}>Clear Filters</button>
+                </div>
+              ) : filtered.map((a) => {
                 const critCount = getCriticalComplaintCount(a);
                 return (
                   <button className="item" key={a.id} aria-current={a.id === id} onClick={() => select(a.id)}>
@@ -301,7 +359,12 @@ export function Assets({ user, types, selected, select }) {
             </div>
             {(user.role === "admin" || user.role === "super_admin") && <RegisterAsset types={types} changed={state.reload} />}
           </div>
-          {id && <Detail key={id} id={id} changed={state.reload} />}
+          {id ? <Detail key={id} id={id} changed={state.reload} /> : (
+            <div className="panel" id="asset-detail-panel">
+              <h2>Asset Details</h2>
+              <p className="muted" style={{ marginTop: 8 }}>Select an asset or adjust filters to inspect risk details.</p>
+            </div>
+          )}
         </div>
       );
     }}</Loading>
